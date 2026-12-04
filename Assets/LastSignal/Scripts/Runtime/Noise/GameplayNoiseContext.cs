@@ -1,13 +1,23 @@
+using System;
 using UnityEngine;
+
 namespace LastSignal.Noise
 {
-    /// <summary>Explicit session dependency carried by its player for existing actor Bind(player) seams.</summary>
+    /// <summary>Explicit gameplay noise & audio seam carried by the player actor for Bind(player).</summary>
     [DisallowMultipleComponent]
     public sealed class GameplayNoiseContext : MonoBehaviour
     {
-        public SessionFlow Session { get; private set; }
-        public void Bind(SessionFlow session) => Session = session;
-        public GameplayNoiseSystem System => Session ? Session.Noise : null;
-        public double SimulationTime => Session ? Session.NoiseSimulationTime : double.NaN;
+        private Func<double> _simulationClock;
+
+        public GameplayNoiseSystem System { get; private set; }
+        public Audio.ProductionAudio AudioDirector { get; private set; }
+        public double SimulationTime => _simulationClock != null ? _simulationClock() : Time.timeAsDouble;
+
+        public void Bind(GameplayNoiseSystem system, Func<double> simulationClock = null, Audio.ProductionAudio audioDirector = null)
+        {
+            System = system;
+            _simulationClock = simulationClock;
+            AudioDirector = audioDirector;
+        }
     }
 }

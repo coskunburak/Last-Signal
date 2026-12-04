@@ -49,32 +49,12 @@ namespace LastSignal
         bool boneOffsetApplied;
         float impactGain = 1;
         Vector3 visualBasePosition;
-        bool flyingDeath, vehicleKnockdown, vehicleDeath;
-        float vehicleDeathStart;
-        static readonly int VehicleFall = Animator.StringToHash("VehicleFall");
-        static readonly int VehicleGetUp = Animator.StringToHash("VehicleGetUp");
-        public bool VehicleKnockdown => vehicleKnockdown;
-        public void BeginVehicleKnockdown(ZombieImpactReaction impact)
-        {
-            if (!HasAnimator || dead || vehicleKnockdown) return;
-            BeginDamage(false, impact);
-            vehicleKnockdown = true; proceduralReaction = false;
-            animator.SetLayerWeight(1, 0);
-            current = VehicleFall; animator.Play(VehicleFall, 0, 0); animator.Update(0);
-        }
-        public void BeginVehicleDeath(ZombieImpactReaction impact)
-        {
-            if (!HasAnimator || dead) return;
-            float phase = vehicleKnockdown ? Mathf.Clamp01(damageTime / tuning.VehicleFallDuration) : 0;
-            BeginDamage(true, impact);
-            vehicleDeath = true; vehicleDeathStart = phase;
-            current = VehicleFall; animator.Play(current, 0, phase); animator.Update(0);
-        }
+        bool flyingDeath;
         ZombieImpactReaction reaction;
 
         public bool CorpseSettled { get; private set; }
         public float DamageTime => damageTime;
-        public float DeathPresentationRemaining => dead ? Mathf.Max(0, (vehicleDeath ? .55f : activeDeathDuration) - damageTime) : 0;
+        public float DeathPresentationRemaining => dead ? Mathf.Max(0, activeDeathDuration - damageTime) : 0;
         public bool HasAnimator => animator && animator.runtimeAnimatorController;
         public void Configure(Animator value) => animator = value;
 
@@ -100,8 +80,7 @@ namespace LastSignal
             rightArmBone = animator.GetBoneTransform(HumanBodyBones.RightUpperArm);
             boneOffsetApplied = false;
             visualBasePosition = animator.transform.localPosition;
-            damagePresentation = dead = paused = attacking = proceduralReaction = vehicleKnockdown = CorpseSettled = false;
-            vehicleDeath = false; vehicleDeathStart = 0;
+            damagePresentation = dead = paused = attacking = proceduralReaction = CorpseSettled = false;
             damageTime = smoothedSpeed = 0; locomotionPlayback = 1; current = Idle;
             animator.enabled = true; animator.applyRootMotion = false;
             var culling = animator.cullingMode; animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
@@ -132,7 +111,7 @@ namespace LastSignal
         {
             if (!animator || dead) return;
             RestorePosture(); RestoreBoneOffset();
-            EndAttack(); vehicleKnockdown = false;
+            EndAttack();
             impactGain = 1;
             reactionBone = impact.Part == ZombieBodyPart.Head ? headBone :
                 impact.Part == ZombieBodyPart.LeftArm || impact.Part == ZombieBodyPart.LeftHand ? leftArmBone :
@@ -171,25 +150,6 @@ namespace LastSignal
         {
             if (!animator || !damagePresentation || paused || CorpseSettled || seconds <= 0) return;
             RestoreBoneOffset();
-            if (vehicleDeath)
-            {
-                damageTime = Mathf.Min(damageTime + seconds, .55f);
-                animator.Play(VehicleFall, 0, Mathf.Lerp(vehicleDeathStart, 1, damageTime / .55f));
-                animator.Update(0);
-                if (damageTime >= .55f) { CorpseSettled = true; animator.enabled = false; }
-                return;
-            }
-            if (vehicleKnockdown && !dead)
-            {
-                damageTime = Mathf.Min(damageTime + seconds, tuning.VehicleReactionDuration);
-                float getUpStart = tuning.VehicleFallDuration + tuning.VehicleGroundDuration;
-                bool rising = damageTime >= getUpStart;
-                current = rising ? VehicleGetUp : VehicleFall;
-                float phase = rising ? (damageTime - getUpStart) / tuning.VehicleGetUpDuration
-                    : damageTime / tuning.VehicleFallDuration;
-                animator.Play(current, 0, Mathf.Clamp01(phase)); animator.Update(0);
-                return;
-            }
             float duration = dead ? activeDeathDuration : tuning.HitReactDuration;
             float step = Mathf.Min(seconds, Mathf.Max(0, duration - damageTime));
             damageTime += step;
@@ -223,7 +183,7 @@ namespace LastSignal
 
         // A repeated hit can reinforce the current pose without restarting its clock or gameplay stun.
         public void CoalesceImpact()
-        { if (damagePresentation && !dead && !vehicleKnockdown) impactGain = Mathf.Min(1.35f, impactGain + .1f); }
+        { if (damagePresentation && !dead) impactGain = Mathf.Min(1.35f, impactGain + .1f); }
         void RestoreBoneOffset()
         {
             if (boneOffsetApplied && reactionBone) reactionBone.localRotation = boneBaseRotation;
@@ -235,9 +195,7 @@ namespace LastSignal
         {
             if (!animator || !damagePresentation || dead) return;
             RestoreBoneOffset();
-            bool wasKnockedDown = vehicleKnockdown;
-            damagePresentation = proceduralReaction = vehicleKnockdown = false;
-            if (wasKnockedDown) { current = Idle; animator.CrossFadeInFixedTime(Idle, tuning.AnimationBlendTime); }
+            damagePresentation = proceduralReaction = false;
             animator.SetLayerWeight(1, 0);
             animator.cullingMode = savedCulling;
             animator.speed = paused ? 0 : locomotionPlayback;
@@ -272,7 +230,7 @@ namespace LastSignal
         public void Present(float actualSpeed, float seconds, bool isPaused) => Present(actualSpeed, false, seconds, isPaused);
         public void Present(float actualSpeed, bool running, float seconds, bool isPaused)
         {
-            if (!animator || !tuning || attacking || dead || vehicleKnockdown) return;
+            if (!animator || !tuning || attacking || dead) return;
             using (Marker.Auto())
             {
                 if (isPaused || paused) { animator.speed = 0; return; }

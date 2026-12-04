@@ -69,10 +69,10 @@ namespace LastSignal
         }
         void PositionCamera()
         {
-            Vector3 target = transform.position + Vector3.up * (state && state.SeatedNow ? .35f : state && state.Crouching ? .65f : .95f);
+            Vector3 target = transform.position + Vector3.up * (state && state.Crouching ? .65f : .95f);
             Vector3 delta = transform.rotation * Angles[angle].normalized * distance;
             // Layer 2 player is excluded; character visuals have no colliders.
-            if (!(input && input.InVehicle) && Physics.SphereCast(target, .12f, delta.normalized, out var hit, distance, ~(1 << 2), QueryTriggerInteraction.Ignore))
+            if (Physics.SphereCast(target, .12f, delta.normalized, out var hit, distance, ~(1 << 2), QueryTriggerInteraction.Ignore))
                 delta = delta.normalized * Mathf.Max(.2f, hit.distance - .1f);
             inspection.transform.SetPositionAndRotation(target + delta, Quaternion.LookRotation(-delta, Vector3.up));
         }

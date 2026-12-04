@@ -20,13 +20,11 @@ namespace LastSignal
         GameObject instigator;
         bool fireInputHeld;
         bool dryFireReported;
-        LastSignal.Inventory.PlayerInventory inventory;
         PlayerInputReader input;
         PlayerHealth health;
-        PlayerSurvival survival;
         public event Action AmmoChanged;
         bool GameplayAllowed => isActiveAndEnabled && instigator && instigator.activeInHierarchy &&
-            Time.timeScale > 0 && (!input || input.GameplayActive) && (!health || health.IsAlive) && (!survival || !survival.ApplyingTreatment);
+            Time.timeScale > 0 && (!input || input.GameplayActive) && (!health || health.IsAlive);
 
         // ── Public state (read-only for presentation) ───────────────────
         public WeaponRuntimeState RuntimeState => runtimeState;
@@ -62,14 +60,10 @@ namespace LastSignal
             runtimeState?.ForceHolster();
             cameraTransform = camera;
             instigator = shooter;
-            inventory = shooter ? shooter.GetComponent<LastSignal.Inventory.PlayerInventory>() : null;
             input = shooter ? shooter.GetComponent<PlayerInputReader>() : null;
             health = shooter ? shooter.GetComponent<PlayerHealth>() : null;
-            survival = shooter ? shooter.GetComponent<PlayerSurvival>() : null;
-            if (!inventory)
-            { Debug.LogError("WeaponController requires the shooter's PlayerInventory.", this); enabled = false; return; }
             int mag = magazine >= 0 ? magazine : definition.StartingMagazine;
-            runtimeState = new WeaponRuntimeState(definition, mag, inventory);
+            runtimeState = new WeaponRuntimeState(definition, mag, definition.DefaultReserveAmmo);
             runtimeState.RestoreCondition(condition);
             fireInputHeld = dryFireReported = false;
             SubscribeAmmo();
@@ -232,12 +226,10 @@ namespace LastSignal
         void SubscribeAmmo()
         {
             UnsubscribeAmmo();
-            if (inventory) inventory.InventoryChanged += NotifyAmmoChanged;
             if (runtimeState != null) runtimeState.MagazineChanged += NotifyAmmoChanged;
         }
         void UnsubscribeAmmo()
         {
-            if (inventory) inventory.InventoryChanged -= NotifyAmmoChanged;
             if (runtimeState != null) runtimeState.MagazineChanged -= NotifyAmmoChanged;
         }
         void OnEnable() => SubscribeAmmo();

@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace LastSignal.Noise
 {
-    public enum GameplayNoiseCategory { Footstep, SprintFootstep, MeleeImpact, Gunshot, Generator, VehicleEngine, VehicleHorn, VehicleImpact, TreeChop, TreeImpact }
+    public enum GameplayNoiseCategory { Footstep, SprintFootstep, MeleeImpact, Gunshot, Generator }
 
     public readonly struct GameplayNoiseId : IEquatable<GameplayNoiseId>
     {
@@ -44,7 +44,7 @@ namespace LastSignal.Noise
             float.IsFinite(TtlSeconds) && TtlSeconds > 0 && TtlSeconds <= 30;
     }
 
-    /// <summary>INITIAL PRODUCTION TUNING — NOT FINAL BALANCE. One serialized owner on SessionFlow.</summary>
+    /// <summary>INITIAL PRODUCTION TUNING — NOT FINAL BALANCE.</summary>
     [Serializable]
     public sealed class GameplayNoiseTuning
     {
@@ -52,11 +52,9 @@ namespace LastSignal.Noise
         public GameplayNoiseProfile Sprint = new GameplayNoiseProfile(12, .4f, 2);
         public GameplayNoiseProfile Crouch = new GameplayNoiseProfile(3, .1f, 2);
         public GameplayNoiseProfile Melee = new GameplayNoiseProfile(10, .35f, 2);
-        public GameplayNoiseProfile TreeChop = new GameplayNoiseProfile(12,.35f,2);
-        public GameplayNoiseProfile TreeImpact = new GameplayNoiseProfile(24,.65f,3);
         public GameplayNoiseProfile Gunshot = new GameplayNoiseProfile(96, 1, 3);
         public float StrideMeters = 1.6f;
-        public bool Valid => Walk.Valid && Sprint.Valid && Crouch.Valid && Melee.Valid && Gunshot.Valid && TreeChop.Valid && TreeImpact.Valid &&
+        public bool Valid => Walk.Valid && Sprint.Valid && Crouch.Valid && Melee.Valid && Gunshot.Valid &&
             float.IsFinite(StrideMeters) && StrideMeters >= .5f && StrideMeters <= 3;
     }
 

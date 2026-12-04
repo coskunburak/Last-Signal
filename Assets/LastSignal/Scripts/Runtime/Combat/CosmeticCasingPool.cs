@@ -1,57 +1,206 @@
 using UnityEngine;
 using UnityEngine.Rendering;
+
 namespace LastSignal
 {
-    /// <summary>Ten cosmetic shells, with bounded swept contact and no physics/AI participation.</summary>
+    /// <summary>Pre-warmed cosmetic shell casing ring buffer with zero-alloc swept raycasts and no physics/AI participation.</summary>
     public sealed class CosmeticCasingPool : MonoBehaviour
     {
-        const int Capacity = 10;
-        readonly Transform[] shells = new Transform[Capacity];
-        readonly Vector3[] velocity = new Vector3[Capacity];
-        readonly float[] expiry = new float[Capacity];
-        int next;
-        public void Initialize(Material material)
+        public const int DefaultCapacity = 48;
+
+        private Transform[] shells;
+        private Vector3[] velocity;
+        private float[] expiry;
+        private bool[] active;
+        private readonly RaycastHit[] raycastHits = new RaycastHit[4];
+        private int next;
+
+        public int Capacity => shells != null ? shells.Length : 0;
+        public int ActiveCount { get; private set; }
+        public int TotalEjected { get; private set; }
+        public int EvictionCount { get; private set; }
+
+        public void Initialize(Material material, int capacity = DefaultCapacity)
         {
-            for (int i = 0; i < Capacity; i++)
+            int targetCapacity = Mathf.Max(1, capacity);
+
+            if (shells != null)
+            {
+                for (int i = 0; i < shells.Length; i++)
+                {
+                    if (shells[i] != null)
+                    {
+                        if (Application.isPlaying)
+                            Destroy(shells[i].gameObject);
+                        else
+                            DestroyImmediate(shells[i].gameObject);
+                    }
+                }
+            }
+
+            shells = new Transform[targetCapacity];
+            velocity = new Vector3[targetCapacity];
+            expiry = new float[targetCapacity];
+            active = new bool[targetCapacity];
+            next = 0;
+            ActiveCount = 0;
+            TotalEjected = 0;
+            EvictionCount = 0;
+
+            for (int i = 0; i < targetCapacity; i++)
             {
                 var shell = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                shell.name = "Cosmetic brass"; shell.layer = 2; shell.transform.SetParent(transform, false);
-                var collider = shell.GetComponent<Collider>(); collider.enabled = false; Destroy(collider);
+                shell.name = "Cosmetic brass";
+                shell.layer = 2;
+                shell.transform.SetParent(transform, false);
+
+                var col = shell.GetComponent<Collider>();
+                if (col != null)
+                {
+                    col.enabled = false;
+                    if (Application.isPlaying)
+                        Destroy(col);
+                    else
+                        DestroyImmediate(col);
+                }
+
                 shell.transform.localScale = new Vector3(.008f, .009f, .008f);
-                var renderer = shell.GetComponent<Renderer>(); renderer.sharedMaterial = material;
-                renderer.shadowCastingMode = ShadowCastingMode.Off;
-                shells[i] = shell.transform; shell.SetActive(false);
+                var meshRenderer = shell.GetComponent<Renderer>();
+                meshRenderer.sharedMaterial = material;
+                meshRenderer.shadowCastingMode = ShadowCastingMode.Off;
+                shells[i] = shell.transform;
+                shell.SetActive(false);
             }
         }
+
         public void Eject(Transform point)
         {
-            if (!point || !shells[0]) return;
-            int i = next; next = (next + 1) % Capacity;
-            shells[i].SetPositionAndRotation(point.position, point.rotation);
-            velocity[i] = point.right * 1.2f + Vector3.up * .65f;
-            expiry[i] = Time.time + 2.5f; shells[i].gameObject.SetActive(true);
-        }
-        void Update()
-        {
-            float dt = Mathf.Min(Time.deltaTime, .05f);
-            for (int i = 0; i < Capacity; i++)
+            if (!point || shells == null || shells.Length == 0 || !shells[0])
+                return;
+
+            int cap = shells.Length;
+            int chosen = -1;
+
+            if (ActiveCount < cap)
             {
-                if (!shells[i] || !shells[i].gameObject.activeSelf) continue;
-                if (Time.time >= expiry[i]) { shells[i].gameObject.SetActive(false); continue; }
-                if (velocity[i] == Vector3.zero || dt <= 0) continue;
+                for (int offset = 0; offset < cap; offset++)
+                {
+                    int idx = (next + offset) % cap;
+                    if (!active[idx])
+                    {
+                        chosen = idx;
+                        break;
+                    }
+                }
+            }
+
+            if (chosen >= 0)
+            {
+                ActiveCount++;
+            }
+            else
+            {
+                chosen = next;
+                EvictionCount++;
+            }
+
+            next = (chosen + 1) % cap;
+            TotalEjected++;
+
+            active[chosen] = true;
+            shells[chosen].SetPositionAndRotation(point.position, point.rotation);
+            velocity[chosen] = point.right * 1.2f + Vector3.up * .65f;
+            expiry[chosen] = Time.time + 2.5f;
+            shells[chosen].gameObject.SetActive(true);
+        }
+
+        private void Update()
+        {
+            if (shells == null)
+                return;
+
+            float dt = Mathf.Min(Time.deltaTime, .05f);
+            float now = Time.time;
+
+            for (int i = 0; i < shells.Length; i++)
+            {
+                if (!active[i] || !shells[i] || !shells[i].gameObject.activeSelf)
+                    continue;
+
+                if (now >= expiry[i])
+                {
+                    shells[i].gameObject.SetActive(false);
+                    active[i] = false;
+                    if (ActiveCount > 0)
+                        ActiveCount--;
+                    continue;
+                }
+
+                if (velocity[i] == Vector3.zero || dt <= 0f)
+                    continue;
+
                 velocity[i] += Physics.gravity * dt;
                 Vector3 motion = velocity[i] * dt;
-                if (Physics.Raycast(shells[i].position, motion.normalized, out var hit, motion.magnitude + .005f, 1, QueryTriggerInteraction.Ignore))
+                float distance = motion.magnitude;
+
+                if (distance > 0.0001f)
                 {
-                    shells[i].position = hit.point + hit.normal * .004f;
-                    Vector3 tangent = Vector3.Cross(hit.normal, Mathf.Abs(hit.normal.x) > .9f ? Vector3.forward : Vector3.right).normalized;
-                    shells[i].rotation = Quaternion.FromToRotation(shells[i].up, tangent) * shells[i].rotation;
-                    velocity[i] = Vector3.zero;
+                    int hitCount = Physics.RaycastNonAlloc(
+                        shells[i].position,
+                        motion / distance,
+                        raycastHits,
+                        distance + .005f,
+                        1,
+                        QueryTriggerInteraction.Ignore);
+
+                    if (hitCount > 0)
+                    {
+                        int bestIdx = 0;
+                        float bestDist = raycastHits[0].distance;
+                        for (int h = 1; h < hitCount; h++)
+                        {
+                            if (raycastHits[h].distance < bestDist)
+                            {
+                                bestDist = raycastHits[h].distance;
+                                bestIdx = h;
+                            }
+                        }
+
+                        RaycastHit hit = raycastHits[bestIdx];
+                        shells[i].position = hit.point + hit.normal * .004f;
+                        Vector3 tangent = Vector3.Cross(hit.normal, Mathf.Abs(hit.normal.x) > .9f ? Vector3.forward : Vector3.right).normalized;
+                        shells[i].rotation = Quaternion.FromToRotation(shells[i].up, tangent) * shells[i].rotation;
+                        velocity[i] = Vector3.zero;
+                        continue;
+                    }
                 }
-                else { shells[i].position += motion; shells[i].Rotate(180 * dt, 340 * dt, 0); }
+
+                shells[i].position += motion;
+                shells[i].Rotate(180f * dt, 340f * dt, 0f);
             }
         }
-        public void Clear() { foreach (var shell in shells) if (shell) shell.gameObject.SetActive(false); }
-        void OnDisable() => Clear();
+
+        public void Clear()
+        {
+            if (shells == null)
+                return;
+
+            for (int i = 0; i < shells.Length; i++)
+            {
+                if (shells[i] != null)
+                    shells[i].gameObject.SetActive(false);
+                if (active != null)
+                    active[i] = false;
+                if (velocity != null)
+                    velocity[i] = Vector3.zero;
+                if (expiry != null)
+                    expiry[i] = 0f;
+            }
+
+            ActiveCount = 0;
+            next = 0;
+        }
+
+        private void OnDisable() => Clear();
     }
 }

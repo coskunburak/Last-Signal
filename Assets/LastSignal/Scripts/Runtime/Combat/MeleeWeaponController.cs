@@ -8,21 +8,17 @@ namespace LastSignal
         [SerializeField] MeleeWeaponDefinition definition;
         [SerializeField] Transform meleeOrigin;
         PlayerInputReader input; PlayerHealth health; PlayerStamina stamina;
-        PlayerSurvival survival;
         Transform eye; GameObject player;
         readonly MeleeAttackResolver resolver = new MeleeAttackResolver();
         public MeleeAttackState Simulation { get; private set; }
         public MeleeWeaponDefinition Definition => definition;
         public string LastRejectionReason { get; private set; } = "None";
         public string LastMeleeResult => resolver.LastResult;
-        public bool TreeOwnsImpactAudio => resolver.TreeOwnsImpactAudio;
         public MeleeTargetOutcome LastMeleeOutcome => resolver.LastOutcome;
         public IDamageable LastMeleeTarget => resolver.LastTarget;
         public GameObject Owner => player;
         public Transform Eye => eye;
         public Transform Origin => meleeOrigin;
-        public Gathering.GatheringWorld GatheringAuthority { get; private set; }
-        public void BindGathering(Gathering.GatheringWorld authority) => GatheringAuthority = authority;
         Noise.GameplayNoiseSystem noise;
         Noise.GameplayNoiseTuning noiseTuning;
         ulong noiseSource;
@@ -31,12 +27,11 @@ namespace LastSignal
         public event Action AttackCommitted;
         public event Action ImpactCommitted;
         public bool Allowed => isActiveAndEnabled && player && player.activeInHierarchy && Time.timeScale > 0 &&
-            (!input || input.GameplayActive) && (!health || health.IsAlive) && (!survival || !survival.ApplyingTreatment);
+            (!input || input.GameplayActive) && (!health || health.IsAlive);
         public void Initialize(GameObject owner, Transform camera)
         {
             player=owner; eye=camera;
             stamina=owner.GetComponent<PlayerStamina>(); input=owner.GetComponent<PlayerInputReader>(); health=owner.GetComponent<PlayerHealth>();
-            survival=owner.GetComponent<PlayerSurvival>();
             Simulation=new MeleeAttackState(definition);
             Simulation.ActiveWindow += Resolve;
         }
@@ -57,8 +52,8 @@ namespace LastSignal
             if (Allowed && resolver.Resolve(eye, meleeOrigin, definition, player, Simulation.SwingId, this))
             {
                 noise?.TryEmit(new Noise.GameplayNoiseRequest(noiseSource, resolver.LastImpactPosition,
-                    resolver.LastOutcome==MeleeTargetOutcome.HarvestHit?Noise.GameplayNoiseCategory.TreeChop:Noise.GameplayNoiseCategory.MeleeImpact,
-                    resolver.LastOutcome==MeleeTargetOutcome.HarvestHit?noiseTuning.TreeChop:noiseTuning.Melee, Simulation.SwingId), out _);
+                    Noise.GameplayNoiseCategory.MeleeImpact,
+                    noiseTuning.Melee, Simulation.SwingId), out _);
                 ImpactCommitted?.Invoke();
             }
         }

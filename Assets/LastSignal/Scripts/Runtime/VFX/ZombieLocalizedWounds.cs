@@ -6,6 +6,25 @@ using UnityEngine.Rendering;
 
 namespace LastSignal
 {
+    [Serializable]
+    public struct ZombieWoundEntry
+    {
+        public string surface;
+        public int triangle;
+        public Vector3 barycentric;
+        public float radius;
+        public float severity;
+        public float seed;
+    }
+
+    [Serializable]
+    public sealed class ZombieWoundSnapshot
+    {
+        public int version;
+        public ZombieWoundEntry[] entries;
+        public static bool Valid(ZombieWoundSnapshot s) => s != null && s.version == 1 && s.entries != null;
+    }
+
     [DisallowMultipleComponent]
     public sealed class ZombieLocalizedWounds : MonoBehaviour
     {
@@ -172,20 +191,20 @@ namespace LastSignal
                 }
             }
         }
-        public Persistence.ZombieWoundSnapshot CaptureState()
+        public ZombieWoundSnapshot CaptureState()
         {
-            var data = new Persistence.ZombieWoundSnapshot { version = 1, entries = new Persistence.ZombieWoundEntry[WoundCount] };
+            var data = new ZombieWoundSnapshot { version = 1, entries = new ZombieWoundEntry[WoundCount] };
             for (int i = 0; i < WoundCount; i++)
             {
-                var w = wounds[i]; data.entries[i] = new Persistence.ZombieWoundEntry { surface = w.contact.surface.name,
+                var w = wounds[i]; data.entries[i] = new ZombieWoundEntry { surface = w.contact.surface.name,
                     triangle = w.contact.triangle, barycentric = w.contact.barycentric, radius = w.radius, severity = w.severity, seed = w.seed };
             }
             return data;
         }
-        public void RestoreState(Persistence.ZombieWoundSnapshot data)
+        public void RestoreState(ZombieWoundSnapshot data)
         {
             Clear();
-            if (!ZombieGorePreference.GraphicGoreEnabled || Resolver == null || !Persistence.ZombieWoundSnapshot.Valid(data) || data?.entries == null) return;
+            if (!ZombieGorePreference.GraphicGoreEnabled || Resolver == null || !ZombieWoundSnapshot.Valid(data) || data?.entries == null) return;
             foreach (var entry in data.entries)
             {
                 if (WoundCount >= Budget) break;

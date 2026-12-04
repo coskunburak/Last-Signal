@@ -78,7 +78,6 @@ namespace LastSignal
         PlayerInputReader input;
         FirstPersonLook look;
         PlayerHealth health;
-        PlayerSurvival survival;
         float sprint, pistolSupportWeight, pistolReloadBlend;
         public float SupportHandWeight => HasPose && Profile && (Profile.TwoHandedFirearm || Profile.TwoHandedMelee)
             ? 1 : pistolSupportWeight;
@@ -112,7 +111,6 @@ namespace LastSignal
             firearm = GetComponent<WeaponController>(); melee = GetComponent<MeleeWeaponController>();
             input = GetComponentInParent<PlayerInputReader>(); look = GetComponentInParent<FirstPersonLook>();
             motor = GetComponentInParent<FirstPersonMotor>(); health = GetComponentInParent<PlayerHealth>();
-            survival = GetComponentInParent<PlayerSurvival>();
             if (!ValidAuthoring)
             { Debug.LogError("Incomplete FPS grip authoring.", this); enabled = false; return; }
             rightPalm = Calibrate(RightHand, RightFingers, RightFingerRest, false);
@@ -149,8 +147,7 @@ namespace LastSignal
         void LateUpdate()
         {
             if (!initialized || rightPalm == null || !rightPalm.Valid || !Profile || !Sockets || !Sockets.ValidFor(Profile) ||
-                (input && input.InVehicle) || (health && !health.IsAlive) ||
-                (survival && survival.ApplyingTreatment && !Profile.FpsWeaponOwnsContacts)) return;
+                (health && !health.IsAlive)) return;
             if (firearm && (firearm.RuntimeState == null || firearm.RuntimeState.State == WeaponState.Holstered)) return;
             if (melee && !melee.isActiveAndEnabled) return;
             for (int i = 0; i < bones.Length; i++) { previous[i] = bones[i].localRotation; previousPositions[i] = bones[i].localPosition; }

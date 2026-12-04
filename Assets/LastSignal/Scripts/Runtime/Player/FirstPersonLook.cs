@@ -6,7 +6,6 @@ namespace LastSignal
     [DefaultExecutionOrder(-50)]
     public sealed class FirstPersonLook : MonoBehaviour
     {
-        static readonly ProfilerMarker VehicleCameraMarker = new ProfilerMarker("LastSignal.Vehicle.Camera");
         [SerializeField] PlayerInputReader input;
         [SerializeField] Camera view;
         [SerializeField, Range(0, 1)] float degreesPerMousePixel = .12f;
@@ -40,32 +39,6 @@ namespace LastSignal
                 new Vector2(gamepadInvertX ? -1 : 1, gamepadInvertY ? -1 : 1)) * (seconds * sensitivityMultiplier);
         }
 
-        Vehicles.VehicleActor feelVehicle;
-        Vector3 appliedFeelPosition;
-        Quaternion appliedFeelRotation = Quaternion.identity;
-        bool feelApplied;
-        void RemoveVehicleFeel()
-        {
-            if (!feelApplied || !view) return;
-            view.transform.localPosition -= appliedFeelPosition;
-            view.transform.localRotation *= Quaternion.Inverse(appliedFeelRotation);
-            feelApplied = false;
-        }
-        void LateUpdate()
-        {
-            if (!input || !input.DrivingActive || !view) return;
-            if (!feelVehicle) feelVehicle = GetComponentInParent<Vehicles.VehicleActor>();
-            if (!feelVehicle || !feelVehicle.Ready || !feelVehicle.Occupied) return;
-            appliedFeelPosition = view.transform.parent.InverseTransformVector(
-                feelVehicle.transform.TransformVector(feelVehicle.BodyFeelPosition));
-            appliedFeelRotation = Quaternion.Euler(feelVehicle.BodyFeelAngles);
-            view.transform.localPosition += appliedFeelPosition;
-            view.transform.localRotation *= appliedFeelRotation;
-            feelApplied = true;
-        }
-        internal void ResetVehicleBodyFeel() { RemoveVehicleFeel(); feelVehicle = null; }
-        void OnDisable() => ResetVehicleBodyFeel();
-
         float fovOverride = -1; // Negative means no override.
         float sensitivityMultiplier = 1;
 
@@ -80,12 +53,9 @@ namespace LastSignal
 
         void Update()
         {
-            RemoveVehicleFeel();
-            if (!input.DrivingActive) feelVehicle = null;
             float targetFov = fovOverride > 0 ? fovOverride : fieldOfViewDegrees;
             view.fieldOfView = targetFov;
-            if (input.DrivingActive) { using (VehicleCameraMarker.Auto()) ApplyInputLook(); }
-            else if (input.GameplayActive) ApplyInputLook();
+            if (input.GameplayActive) ApplyInputLook();
         }
 
         void ApplyInputLook() => ApplyAngles(CalculateLookDegrees(input.Look, input.LookUsesGamepad, Time.deltaTime));
@@ -96,11 +66,8 @@ namespace LastSignal
         void ApplyAngles(Vector2 degrees)
         {
             float yaw = degrees.x;
-            if (input && input.DrivingActive)
-                transform.localRotation = Quaternion.Euler(0, Mathf.Clamp(Mathf.DeltaAngle(0, transform.localEulerAngles.y) + yaw, -110, 110), 0);
-            else transform.Rotate(0, yaw, 0, Space.World);
-            float pitchLimit = input && input.DrivingActive ? Mathf.Min(pitchLimitDegrees, 60) : pitchLimitDegrees;
-            Pitch = Mathf.Clamp(Pitch - degrees.y, -pitchLimit, pitchLimit);
+            transform.Rotate(0, yaw, 0, Space.World);
+            Pitch = Mathf.Clamp(Pitch - degrees.y, -pitchLimitDegrees, pitchLimitDegrees);
             view.transform.localRotation = Quaternion.Euler(Pitch, 0, 0);
         }
 

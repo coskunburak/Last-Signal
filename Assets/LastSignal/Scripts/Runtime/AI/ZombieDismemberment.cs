@@ -1,9 +1,20 @@
 using System;
-using LastSignal.Persistence;
 using UnityEngine;
 
 namespace LastSignal
 {
+    public sealed class ZombieAnatomySnapshot
+    {
+        public int severedMask;
+        public float torsoDamage;
+        public bool suppressLegacyTorsoWound;
+        public float[] regionalDamage;
+        public ZombieWoundSnapshot wounds;
+
+        public static bool IsValid(ZombieAnatomySnapshot s) =>
+            s != null && s.regionalDamage != null && s.regionalDamage.Length == 9 &&
+            float.IsFinite(s.torsoDamage) && s.torsoDamage >= 0f;
+    }
     // Presentation preference only. Logical sever, health, attack legality and hearing never read it.
     public static class ZombieGorePreference
     {
@@ -146,7 +157,7 @@ namespace LastSignal
         {
             ResetState();
             if (state == null) return;
-            if (!SaveValidation.ValidZombieAnatomy(state))
+            if (!ZombieAnatomySnapshot.IsValid(state))
                 throw new ArgumentException("Invalid zombie anatomy snapshot.", nameof(state));
             torsoDamage = state.torsoDamage; suppressLegacyTorsoWound = state.suppressLegacyTorsoWound;
             Array.Copy(state.regionalDamage, regionalDamage, regionalDamage.Length);

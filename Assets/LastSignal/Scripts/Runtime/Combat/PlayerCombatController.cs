@@ -153,12 +153,11 @@ namespace LastSignal
             var next = FindFirearm(id);
             if (!next) return false;
             if (activeWeapon == next) return SelectSlot(CombatSlot.Firearm);
-            GetComponent<PlayerSurvival>()?.CancelTreatment("Ekipman değişti; bandaj tüketilmedi.");
             if (activeWeapon) { activeWeapon.OnFireReleased(); activeWeapon.RequestUnequip(); activeWeapon.gameObject.SetActive(false); }
             if (melee) { melee.Cancel(); melee.gameObject.SetActive(false); }
             activeWeapon = next;
             SelectedSlot = CombatSlot.Firearm;
-            if (!vehicleHolstered) { next.gameObject.SetActive(true); next.RequestEquip(); }
+            if (!holstered) { next.gameObject.SetActive(true); next.RequestEquip(); }
             if (look) { look.SetFOVOverride(-1); look.SetSensitivityMultiplier(1); }
             WeaponChanged?.Invoke();
             return true;
@@ -172,7 +171,7 @@ namespace LastSignal
             if (activeWeapon) { activeWeapon.OnFireReleased(); activeWeapon.RequestUnequip(); activeWeapon.gameObject.SetActive(false); }
             melee = next;
             SelectedSlot = CombatSlot.Melee;
-            if (!vehicleHolstered) melee.gameObject.SetActive(true);
+            if (!holstered) melee.gameObject.SetActive(true);
             if (look) { look.SetFOVOverride(-1); look.SetSensitivityMultiplier(1); }
             WeaponChanged?.Invoke();
             return true;
@@ -206,10 +205,10 @@ namespace LastSignal
             if (look) look.SetSensitivityMultiplier(1);
         }
 
-        bool vehicleHolstered;
-        public void SetVehicleHolstered(bool value)
+        bool holstered;
+        public void SetHolstered(bool value)
         {
-            vehicleHolstered = value; CancelGameplayActions(false);
+            holstered = value; CancelGameplayActions(false);
             foreach (var weapon in meleeWeapons) if (weapon) weapon.gameObject.SetActive(!value && SelectedSlot == CombatSlot.Melee && weapon == melee);
             foreach (var weapon in firearms)
             {
@@ -231,7 +230,7 @@ namespace LastSignal
 
         void Update()
         {
-            if (vehicleHolstered) return;
+            if (holstered) return;
             if (!input || !input.GameplayActive) { if (melee) melee.Cancel(); }
             if (SelectedSlot != CombatSlot.Firearm || !activeWeapon || activeWeapon.RuntimeState == null) return;
             // Update aim amount (smooth interpolation).
@@ -279,15 +278,14 @@ namespace LastSignal
             if (slot != CombatSlot.Firearm && slot != CombatSlot.Melee) return false;
             if (slot == CombatSlot.Melee && !melee) return false;
             if (slot == SelectedSlot) return true;
-            GetComponent<PlayerSurvival>()?.CancelTreatment("Ekipman değişti; bandaj tüketilmedi.");
 #if UNITY_EDITOR
             evidenceAimHeld = false;
 #endif
             if (melee) { melee.Cancel(); melee.gameObject.SetActive(false); }
             if (activeWeapon) { activeWeapon.OnFireReleased(); activeWeapon.RequestUnequip(); activeWeapon.gameObject.SetActive(false); }
             SelectedSlot = slot;
-            if (!vehicleHolstered && slot == CombatSlot.Melee) melee.gameObject.SetActive(true);
-            else if (!vehicleHolstered && activeWeapon) { activeWeapon.gameObject.SetActive(true); activeWeapon.RequestEquip(); }
+            if (!holstered && slot == CombatSlot.Melee) melee.gameObject.SetActive(true);
+            else if (!holstered && activeWeapon) { activeWeapon.gameObject.SetActive(true); activeWeapon.RequestEquip(); }
             if (look) { look.SetFOVOverride(-1); look.SetSensitivityMultiplier(1); }
             WeaponChanged?.Invoke();
             return true;
