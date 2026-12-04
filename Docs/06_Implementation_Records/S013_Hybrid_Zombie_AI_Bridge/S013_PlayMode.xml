@@ -1,0 +1,561 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="57" result="Failed(Child)" total="57" passed="51" failed="6" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-04 11:40:14Z" end-time="2026-12-04 11:40:16Z" duration="1.6146876">
+  <test-suite type="TestSuite" id="1074" name="Last Signal" fullname="Last Signal" runstate="Runnable" testcasecount="57" result="Failed" site="Child" start-time="2026-12-04 11:40:14Z" end-time="2026-12-04 11:40:16Z" duration="1.614688" total="57" passed="51" failed="6" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="PlayMode" />
+    </properties>
+    <failure>
+      <message><![CDATA[One or more child tests had errors]]></message>
+    </failure>
+    <test-suite type="Assembly" id="1067" name="LastSignal.CoopZombies.PlayModeTests.dll" fullname="/Users/burakcoskun/Last Signal/Library/ScriptAssemblies/LastSignal.CoopZombies.PlayModeTests.dll" runstate="Runnable" testcasecount="57" result="Failed" site="Child" start-time="2026-12-04 11:40:14Z" end-time="2026-12-04 11:40:16Z" duration="1.609287" total="57" passed="51" failed="6" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="87059" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="PlayMode" />
+        <property name="EditorOnly" value="False" />
+      </properties>
+      <failure>
+        <message><![CDATA[One or more child tests had errors]]></message>
+      </failure>
+      <test-suite type="TestSuite" id="1068" name="LastSignal" fullname="LastSignal" runstate="Runnable" testcasecount="57" result="Failed" site="Child" start-time="2026-12-04 11:40:14Z" end-time="2026-12-04 11:40:16Z" duration="1.608934" total="57" passed="51" failed="6" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <failure>
+          <message><![CDATA[One or more child tests had errors]]></message>
+        </failure>
+        <test-suite type="TestSuite" id="1069" name="CoopZombies" fullname="LastSignal.CoopZombies" runstate="Runnable" testcasecount="57" result="Failed" site="Child" start-time="2026-12-04 11:40:14Z" end-time="2026-12-04 11:40:16Z" duration="1.608812" total="57" passed="51" failed="6" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <failure>
+            <message><![CDATA[One or more child tests had errors]]></message>
+          </failure>
+          <test-suite type="TestSuite" id="1070" name="PlayModeTests" fullname="LastSignal.CoopZombies.PlayModeTests" runstate="Runnable" testcasecount="57" result="Failed" site="Child" start-time="2026-12-04 11:40:14Z" end-time="2026-12-04 11:40:16Z" duration="1.608655" total="57" passed="51" failed="6" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <failure>
+              <message><![CDATA[One or more child tests had errors]]></message>
+            </failure>
+            <test-suite type="TestFixture" id="1001" name="CoopAudioPriorityPlayModeTests" fullname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests" classname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests" runstate="Runnable" testcasecount="9" result="Failed" site="Child" start-time="2026-12-04 11:40:14Z" end-time="2026-12-04 11:40:15Z" duration="0.543691" total="9" passed="6" failed="3" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <failure>
+                <message><![CDATA[One or more child tests had errors]]></message>
+              </failure>
+              <test-case id="1004" name="FootstepAudioPresenter_DetectsAsphaltConcreteWoodMetal_WithZeroGcAlloc" fullname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests.FootstepAudioPresenter_DetectsAsphaltConcreteWoodMetal_WithZeroGcAlloc" methodname="FootstepAudioPresenter_DetectsAsphaltConcreteWoodMetal_WithZeroGcAlloc" classname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests" runstate="Runnable" seed="1282413892" result="Passed" start-time="2026-12-04 11:40:14Z" end-time="2026-12-04 11:40:14Z" duration="0.095234" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[There are no audio listeners in the scene. Please ensure there is always one audio listener in the scene
+]]></output>
+              </test-case>
+              <test-case id="1010" name="FootstepPresenter_ActualDisplacement_IgnoresWallPushAndEmitsOnRealMovement" fullname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests.FootstepPresenter_ActualDisplacement_IgnoresWallPushAndEmitsOnRealMovement" methodname="FootstepPresenter_ActualDisplacement_IgnoresWallPushAndEmitsOnRealMovement" classname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests" runstate="Runnable" seed="578286410" result="Failed" start-time="2026-12-04 11:40:14Z" end-time="2026-12-04 11:40:14Z" duration="0.006262" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <failure>
+                  <message><![CDATA[  Actual horizontal displacement past WalkStrideMeters must emit footsteps.
+  Expected: greater than or equal to 1
+  But was:  0
+]]></message>
+                  <stack-trace><![CDATA[at LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests+<FootstepPresenter_ActualDisplacement_IgnoresWallPushAndEmitsOnRealMovement>d__13.MoveNext () [0x001e5] in /Users/burakcoskun/Last Signal/Assets/LastSignal/Scripts/Tests/CoopZombiesPlayMode/CoopAudioPriorityPlayModeTests.cs:495
+at UnityEngine.TestTools.TestEnumerator+<Execute>d__7.MoveNext () [0x0003a] in ./Library/PackageCache/com.unity.test-framework@f3e6c9a02477/UnityEngine.TestRunner/NUnitExtensions/Attributes/TestEnumerator.cs:44
+]]></stack-trace>
+                </failure>
+                <output><![CDATA[There are no audio listeners in the scene. Please ensure there is always one audio listener in the scene
+]]></output>
+              </test-case>
+              <test-case id="1002" name="FourPlayerFullAutoSaturation_NeverDropsTier1_AndDucksWeaponsAndAmbience" fullname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests.FourPlayerFullAutoSaturation_NeverDropsTier1_AndDucksWeaponsAndAmbience" methodname="FourPlayerFullAutoSaturation_NeverDropsTier1_AndDucksWeaponsAndAmbience" classname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests" runstate="Runnable" seed="1706659983" result="Passed" start-time="2026-12-04 11:40:14Z" end-time="2026-12-04 11:40:14Z" duration="0.035232" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[There are no audio listeners in the scene. Please ensure there is always one audio listener in the scene
+]]></output>
+              </test-case>
+              <test-case id="1005" name="FourTierHitmarkerAudio_DifferentiatesAllFourTiersByClipAndPitch" fullname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests.FourTierHitmarkerAudio_DifferentiatesAllFourTiersByClipAndPitch" methodname="FourTierHitmarkerAudio_DifferentiatesAllFourTiersByClipAndPitch" classname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests" runstate="Runnable" seed="1819500765" result="Passed" start-time="2026-12-04 11:40:14Z" end-time="2026-12-04 11:40:14Z" duration="0.080346" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[There are no audio listeners in the scene. Please ensure there is always one audio listener in the scene
+]]></output>
+              </test-case>
+              <test-case id="1009" name="OcclusionRaycast_IgnoresZombieHitboxAndPlayerColliders_WhileOccludingBehindWalls" fullname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests.OcclusionRaycast_IgnoresZombieHitboxAndPlayerColliders_WhileOccludingBehindWalls" methodname="OcclusionRaycast_IgnoresZombieHitboxAndPlayerColliders_WhileOccludingBehindWalls" classname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests" runstate="Runnable" seed="997280448" result="Failed" start-time="2026-12-04 11:40:14Z" end-time="2026-12-04 11:40:14Z" duration="0.016262" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <failure>
+                  <message><![CDATA[  Voice behind solid wall must enable AudioLowPassFilter.
+  Expected: True
+  But was:  False
+]]></message>
+                  <stack-trace><![CDATA[at LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests+<OcclusionRaycast_IgnoresZombieHitboxAndPlayerColliders_WhileOccludingBehindWalls>d__12.MoveNext () [0x00243] in /Users/burakcoskun/Last Signal/Assets/LastSignal/Scripts/Tests/CoopZombiesPlayMode/CoopAudioPriorityPlayModeTests.cs:449
+at UnityEngine.TestTools.TestEnumerator+<Execute>d__7.MoveNext () [0x0003a] in ./Library/PackageCache/com.unity.test-framework@f3e6c9a02477/UnityEngine.TestRunner/NUnitExtensions/Attributes/TestEnumerator.cs:44
+]]></stack-trace>
+                </failure>
+                <output><![CDATA[There are no audio listeners in the scene. Please ensure there is always one audio listener in the scene
+]]></output>
+              </test-case>
+              <test-case id="1008" name="PitchDownClip_ScalesDurationByPitch_AndDoesNotTruncatePastClipLength" fullname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests.PitchDownClip_ScalesDurationByPitch_AndDoesNotTruncatePastClipLength" methodname="PitchDownClip_ScalesDurationByPitch_AndDoesNotTruncatePastClipLength" classname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests" runstate="Runnable" seed="386999990" result="Passed" start-time="2026-12-04 11:40:14Z" end-time="2026-12-04 11:40:14Z" duration="0.024039" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[There are no audio listeners in the scene. Please ensure there is always one audio listener in the scene
+]]></output>
+              </test-case>
+              <test-case id="1007" name="PlayClipNull_AndPlayClipAtPointNull_DoNotStealVoicesOrTriggerDucking" fullname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests.PlayClipNull_AndPlayClipAtPointNull_DoNotStealVoicesOrTriggerDucking" methodname="PlayClipNull_AndPlayClipAtPointNull_DoNotStealVoicesOrTriggerDucking" classname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests" runstate="Runnable" seed="708217395" result="Passed" start-time="2026-12-04 11:40:14Z" end-time="2026-12-04 11:40:14Z" duration="0.025671" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[There are no audio listeners in the scene. Please ensure there is always one audio listener in the scene
+]]></output>
+              </test-case>
+              <test-case id="1006" name="SixtyConsecutiveAudioPlayAndStepSimulationTicks_AllocateZeroBytes_AndEmitZeroWarnings" fullname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests.SixtyConsecutiveAudioPlayAndStepSimulationTicks_AllocateZeroBytes_AndEmitZeroWarnings" methodname="SixtyConsecutiveAudioPlayAndStepSimulationTicks_AllocateZeroBytes_AndEmitZeroWarnings" classname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests" runstate="Runnable" seed="421540045" result="Failed" start-time="2026-12-04 11:40:14Z" end-time="2026-12-04 11:40:14Z" duration="0.103230" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <failure>
+                  <message><![CDATA[Unhandled log message: '[Log] There are no audio listeners in the scene. Please ensure there is always one audio listener in the scene'. Use UnityEngine.TestTools.LogAssert.Expect]]></message>
+                  <stack-trace><![CDATA[
+]]></stack-trace>
+                </failure>
+                <output><![CDATA[There are no audio listeners in the scene. Please ensure there is always one audio listener in the scene
+]]></output>
+              </test-case>
+              <test-case id="1003" name="WeaponAudioPresenter_LayeredFireAndAllFiveReloadStages_TriggerCleanly" fullname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests.WeaponAudioPresenter_LayeredFireAndAllFiveReloadStages_TriggerCleanly" methodname="WeaponAudioPresenter_LayeredFireAndAllFiveReloadStages_TriggerCleanly" classname="LastSignal.CoopZombies.PlayModeTests.CoopAudioPriorityPlayModeTests" runstate="Runnable" seed="1238350718" result="Passed" start-time="2026-12-04 11:40:14Z" end-time="2026-12-04 11:40:15Z" duration="0.146108" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[There are no audio listeners in the scene. Please ensure there is always one audio listener in the scene
+]]></output>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="1011" name="CoopBallisticsPlayModeTests" fullname="LastSignal.CoopZombies.PlayModeTests.CoopBallisticsPlayModeTests" classname="LastSignal.CoopZombies.PlayModeTests.CoopBallisticsPlayModeTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.075250" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1012" name="ContinuousFullAutoFiring_60Shots_AllocatesZeroBytes" fullname="LastSignal.CoopZombies.PlayModeTests.CoopBallisticsPlayModeTests.ContinuousFullAutoFiring_60Shots_AllocatesZeroBytes" methodname="ContinuousFullAutoFiring_60Shots_AllocatesZeroBytes" classname="LastSignal.CoopZombies.PlayModeTests.CoopBallisticsPlayModeTests" runstate="Runnable" seed="579934663" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.023005" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1013" name="Mk14Scout_PenetratesFirstZombieAndHitsSecond_WhileM9StopsAtFirst" fullname="LastSignal.CoopZombies.PlayModeTests.CoopBallisticsPlayModeTests.Mk14Scout_PenetratesFirstZombieAndHitsSecond_WhileM9StopsAtFirst" methodname="Mk14Scout_PenetratesFirstZombieAndHitsSecond_WhileM9StopsAtFirst" classname="LastSignal.CoopZombies.PlayModeTests.CoopBallisticsPlayModeTests" runstate="Runnable" seed="1562901468" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.050411" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="1014" name="CoopHitmarkerPlayModeTests" fullname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests" classname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests" runstate="Runnable" testcasecount="9" result="Failed" site="Child" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.072593" total="9" passed="8" failed="1" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <failure>
+                <message><![CDATA[One or more child tests had errors]]></message>
+              </failure>
+              <test-case id="1022" name="ColorblindMode_PersistsViaPlayerPrefs_AndSpLabelsCacheArbitraryPositiveDeltas" fullname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests.ColorblindMode_PersistsViaPlayerPrefs_AndSpLabelsCacheArbitraryPositiveDeltas" methodname="ColorblindMode_PersistsViaPlayerPrefs_AndSpLabelsCacheArbitraryPositiveDeltas" classname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests" runstate="Runnable" seed="1261714855" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.003039" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1017" name="ColorblindPalettes_ProduceDistinctTierColorsAcrossAllFourModes" fullname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests.ColorblindPalettes_ProduceDistinctTierColorsAcrossAllFourModes" methodname="ColorblindPalettes_ProduceDistinctTierColorsAcrossAllFourModes" classname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests" runstate="Runnable" seed="1257388646" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.002765" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1016" name="DynamicCrosshairBloom_ExpandsOnFireAndSprint_TightensOnAdsAndDeadEye" fullname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests.DynamicCrosshairBloom_ExpandsOnFireAndSprint_TightensOnAdsAndDeadEye" methodname="DynamicCrosshairBloom_ExpandsOnFireAndSprint_TightensOnAdsAndDeadEye" classname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests" runstate="Runnable" seed="1292012793" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.001222" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1018" name="FloatingSpToasts_PoolClampsCapacityAndExpiresCleanly" fullname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests.FloatingSpToasts_PoolClampsCapacityAndExpiresCleanly" methodname="FloatingSpToasts_PoolClampsCapacityAndExpiresCleanly" classname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests" runstate="Runnable" seed="131176803" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.000673" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1015" name="FourHitFeedbackTiers_FirearmAndMelee_ClassifyAndMitigateCorrectly" fullname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests.FourHitFeedbackTiers_FirearmAndMelee_ClassifyAndMitigateCorrectly" methodname="FourHitFeedbackTiers_FirearmAndMelee_ClassifyAndMitigateCorrectly" classname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests" runstate="Runnable" seed="1450685097" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.009935" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1023" name="HudSpAwardedSubscription_PushesFloatingSpToastToPresenter" fullname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests.HudSpAwardedSubscription_PushesFloatingSpToastToPresenter" methodname="HudSpAwardedSubscription_PushesFloatingSpToastToPresenter" classname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests" runstate="Runnable" seed="535625020" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.002669" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1020" name="PlayerControllerFirearmHit_UpdatesHitmarkerPresenter_AndTracksHeadshotStrictly" fullname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests.PlayerControllerFirearmHit_UpdatesHitmarkerPresenter_AndTracksHeadshotStrictly" methodname="PlayerControllerFirearmHit_UpdatesHitmarkerPresenter_AndTracksHeadshotStrictly" classname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests" runstate="Runnable" seed="429512970" result="Failed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.046635" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <failure>
+                  <message><![CDATA[  Expected: True
+  But was:  False
+]]></message>
+                  <stack-trace><![CDATA[at LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests+<PlayerControllerFirearmHit_UpdatesHitmarkerPresenter_AndTracksHeadshotStrictly>d__10.MoveNext () [0x001eb] in /Users/burakcoskun/Last Signal/Assets/LastSignal/Scripts/Tests/CoopZombiesPlayMode/CoopHitmarkerPlayModeTests.cs:410
+at UnityEngine.TestTools.TestEnumerator+<Execute>d__7.MoveNext () [0x0003a] in ./Library/PackageCache/com.unity.test-framework@f3e6c9a02477/UnityEngine.TestRunner/NUnitExtensions/Attributes/TestEnumerator.cs:44
+]]></stack-trace>
+                </failure>
+              </test-case>
+              <test-case id="1021" name="ShotgunMultiPellet_AggregatesSingleHitConfirmedPerShot_WithHighestTier" fullname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests.ShotgunMultiPellet_AggregatesSingleHitConfirmedPerShot_WithHighestTier" methodname="ShotgunMultiPellet_AggregatesSingleHitConfirmedPerShot_WithHighestTier" classname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests" runstate="Runnable" seed="24908319" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.003463" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1019" name="SteadyState60Frames_HitmarkerAndSpToasts_AllocateZeroBytes" fullname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests.SteadyState60Frames_HitmarkerAndSpToasts_AllocateZeroBytes" methodname="SteadyState60Frames_HitmarkerAndSpToasts_AllocateZeroBytes" classname="LastSignal.CoopZombies.PlayModeTests.CoopHitmarkerPlayModeTests" runstate="Runnable" seed="974891368" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.000732" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="1024" name="CoopMeleePlayModeTests" fullname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests" classname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests" runstate="Runnable" testcasecount="7" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.045136" total="7" passed="7" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1029" name="QuickMelee_60ConsecutiveConeSweeps_AllocateZeroBytes" fullname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests.QuickMelee_60ConsecutiveConeSweeps_AllocateZeroBytes" methodname="QuickMelee_60ConsecutiveConeSweeps_AllocateZeroBytes" classname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests" runstate="Runnable" seed="1210326132" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.002649" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1027" name="QuickMelee_Enforces075sCooldown_Spends25Stamina_AndBlocksWhenInsufficientStamina" fullname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests.QuickMelee_Enforces075sCooldown_Spends25Stamina_AndBlocksWhenInsufficientStamina" methodname="QuickMelee_Enforces075sCooldown_Spends25Stamina_AndBlocksWhenInsufficientStamina" classname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests" runstate="Runnable" seed="453584835" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.001255" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1028" name="QuickMelee_InterruptsActiveReload_PreservingStage2MagOut_AndAnimatesCrowbarPresenter" fullname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests.QuickMelee_InterruptsActiveReload_PreservingStage2MagOut_AndAnimatesCrowbarPresenter" methodname="QuickMelee_InterruptsActiveReload_PreservingStage2MagOut_AndAnimatesCrowbarPresenter" classname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests" runstate="Runnable" seed="2112198051" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.001364" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1025" name="QuickMelee_KillsZombieIn18mForwardCone_Awards130Sp_AndIgnoresBehindOrOutOfRange" fullname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests.QuickMelee_KillsZombieIn18mForwardCone_Awards130Sp_AndIgnoresBehindOrOutOfRange" methodname="QuickMelee_KillsZombieIn18mForwardCone_Awards130Sp_AndIgnoresBehindOrOutOfRange" classname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests" runstate="Runnable" seed="766147032" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.002221" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1031" name="QuickMelee_RealCrowbarPrefab_LoadsImportedMesh_OnLayer29_WithoutColliders" fullname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests.QuickMelee_RealCrowbarPrefab_LoadsImportedMesh_OnLayer29_WithoutColliders" methodname="QuickMelee_RealCrowbarPrefab_LoadsImportedMesh_OnLayer29_WithoutColliders" classname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests" runstate="Runnable" seed="1834784145" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.032027" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[The referenced script on this Behaviour (Game Object 'Hitbox_Torso') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_RightLeg') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_LeftLeg') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_Head') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_Torso') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_Head') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_RightLeg') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_LeftLeg') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_Torso') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_Head') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_RightLeg') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_LeftLeg') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_LeftLeg') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_Head') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_RightLeg') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_Torso') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_Torso') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_Head') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_RightLeg') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_LeftLeg') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_Torso') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_Head') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_RightLeg') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_BossNodule') is missing!
+The referenced script on this Behaviour (Game Object 'Hitbox_LeftLeg') is missing!
+]]></output>
+              </test-case>
+              <test-case id="1026" name="QuickMelee_SurvivingZombieAndAdjacentConeZombie_ReceiveEmergencyShoveStagger_WhileBossResists" fullname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests.QuickMelee_SurvivingZombieAndAdjacentConeZombie_ReceiveEmergencyShoveStagger_WhileBossResists" methodname="QuickMelee_SurvivingZombieAndAdjacentConeZombie_ReceiveEmergencyShoveStagger_WhileBossResists" classname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests" runstate="Runnable" seed="331803159" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.002519" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1030" name="QuickMelee_TriggersFeedbackSink_CameraPunch_AndCancelsPendingStrikeWhenDowned" fullname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests.QuickMelee_TriggersFeedbackSink_CameraPunch_AndCancelsPendingStrikeWhenDowned" methodname="QuickMelee_TriggersFeedbackSink_CameraPunch_AndCancelsPendingStrikeWhenDowned" classname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests" runstate="Runnable" seed="637767424" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.001763" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="1032" name="CoopReloadAndSwarmGracePlayModeTests" fullname="LastSignal.CoopZombies.PlayModeTests.CoopReloadAndSwarmGracePlayModeTests" classname="LastSignal.CoopZombies.PlayModeTests.CoopReloadAndSwarmGracePlayModeTests" runstate="Runnable" testcasecount="2" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.008611" total="2" passed="2" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1033" name="Adapter_PreservesMagOutStageOnInterrupt_AndSupportsM870FireCancel" fullname="LastSignal.CoopZombies.PlayModeTests.CoopReloadAndSwarmGracePlayModeTests.Adapter_PreservesMagOutStageOnInterrupt_AndSupportsM870FireCancel" methodname="Adapter_PreservesMagOutStageOnInterrupt_AndSupportsM870FireCancel" classname="LastSignal.CoopZombies.PlayModeTests.CoopReloadAndSwarmGracePlayModeTests" runstate="Runnable" seed="1226601454" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.001627" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1034" name="SwarmGrace_HitsCloseRangeZombieAt030m_EvenWithWallBehind" fullname="LastSignal.CoopZombies.PlayModeTests.CoopReloadAndSwarmGracePlayModeTests.SwarmGrace_HitsCloseRangeZombieAt030m_EvenWithWallBehind" methodname="SwarmGrace_HitsCloseRangeZombieAt030m_EvenWithWallBehind" classname="LastSignal.CoopZombies.PlayModeTests.CoopReloadAndSwarmGracePlayModeTests" runstate="Runnable" seed="1985775363" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.006211" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="1035" name="CoopVfxZeroAllocPlayModeTests" fullname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests" classname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests" runstate="Runnable" testcasecount="11" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.147289" total="11" passed="11" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1039" name="ArmorDeflectAndOverclockTiers_EmitDistinctRicochetSparksAndTracers" fullname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests.ArmorDeflectAndOverclockTiers_EmitDistinctRicochetSparksAndTracers" methodname="ArmorDeflectAndOverclockTiers_EmitDistinctRicochetSparksAndTracers" classname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests" runstate="Runnable" seed="218444370" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.020177" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1045" name="CoopVfxBridge_ImplementsICoopVfxSessionResettable_AndSyncsPlayerPrefsRefresh" fullname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests.CoopVfxBridge_ImplementsICoopVfxSessionResettable_AndSyncsPlayerPrefsRefresh" methodname="CoopVfxBridge_ImplementsICoopVfxSessionResettable_AndSyncsPlayerPrefsRefresh" classname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests" runstate="Runnable" seed="1935296797" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.008993" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1042" name="DecalsAndCasings_IgnoreCoopZombieHitboxAndCharacterController_AndLandOnFloor" fullname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests.DecalsAndCasings_IgnoreCoopZombieHitboxAndCharacterController_AndLandOnFloor" methodname="DecalsAndCasings_IgnoreCoopZombieHitboxAndCharacterController_AndLandOnFloor" classname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests" runstate="Runnable" seed="899696379" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.008079" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1036" name="PrewarmedPoolCapacities_MatchBalanceCatalogAndS012Specs" fullname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests.PrewarmedPoolCapacities_MatchBalanceCatalogAndS012Specs" methodname="PrewarmedPoolCapacities_MatchBalanceCatalogAndS012Specs" classname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests" runstate="Runnable" seed="1290233020" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.008365" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1038" name="ReducedGoreMode_SwapsBloodToDust_SpawnsZeroDecals_AndClearsActiveBloodMidMatch" fullname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests.ReducedGoreMode_SwapsBloodToDust_SpawnsZeroDecals_AndClearsActiveBloodMidMatch" methodname="ReducedGoreMode_SwapsBloodToDust_SpawnsZeroDecals_AndClearsActiveBloodMidMatch" classname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests" runstate="Runnable" seed="759212671" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.005683" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1041" name="ResetAllPools_AndDisableReenable_ZeroAllActiveCountsWithZeroLeakedChildren" fullname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests.ResetAllPools_AndDisableReenable_ZeroAllActiveCountsWithZeroLeakedChildren" methodname="ResetAllPools_AndDisableReenable_ZeroAllActiveCountsWithZeroLeakedChildren" classname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests" runstate="Runnable" seed="847058970" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.005020" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1043" name="SafeLookRotation_OnVerticalNormals_ProducesZeroWarnings" fullname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests.SafeLookRotation_OnVerticalNormals_ProducesZeroWarnings" methodname="SafeLookRotation_OnVerticalNormals_ProducesZeroWarnings" classname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests" runstate="Runnable" seed="1589552988" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.006371" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1044" name="SeveredLimbPool_RespectsMax24FifoCap_EvictsOldest_AndResetsCleanly" fullname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests.SeveredLimbPool_RespectsMax24FifoCap_EvictsOldest_AndResetsCleanly" methodname="SeveredLimbPool_RespectsMax24FifoCap_EvictsOldest_AndResetsCleanly" classname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests" runstate="Runnable" seed="1760928790" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.006118" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1037" name="Spawning100BloodImpacts_EnforcesStrictFifo64DecalCap_AndEvictsOldest" fullname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests.Spawning100BloodImpacts_EnforcesStrictFifo64DecalCap_AndEvictsOldest" methodname="Spawning100BloodImpacts_EnforcesStrictFifo64DecalCap_AndEvictsOldest" classname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests" runstate="Runnable" seed="864398136" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.009749" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1040" name="SteadyState_60SecondsFullAuto600ShotsAnd3600Ticks_AllocatesZeroBytes" fullname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests.SteadyState_60SecondsFullAuto600ShotsAnd3600Ticks_AllocatesZeroBytes" methodname="SteadyState_60SecondsFullAuto600ShotsAnd3600Ticks_AllocatesZeroBytes" classname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests" runstate="Runnable" seed="1951686689" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.060251" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1046" name="Update_DoesNotDoubleStepSimulatedTime_OnManualStepSimulationFrame" fullname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests.Update_DoesNotDoubleStepSimulatedTime_OnManualStepSimulationFrame" methodname="Update_DoesNotDoubleStepSimulatedTime_OnManualStepSimulationFrame" classname="LastSignal.CoopZombies.PlayModeTests.CoopVfxZeroAllocPlayModeTests" runstate="Runnable" seed="253976112" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.005995" asserts="0">
+                <properties>
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="1047" name="CoopViewModelAdsPlayModeTests" fullname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests" classname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests" runstate="Runnable" testcasecount="10" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.018881" total="10" passed="10" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1054" name="AllSevenGeneratedFirearmPrefabs_AlignRealAdsSightAnchorAcross75To105Fov_AndHaveForwardMuzzles" fullname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests.AllSevenGeneratedFirearmPrefabs_AlignRealAdsSightAnchorAcross75To105Fov_AndHaveForwardMuzzles" methodname="AllSevenGeneratedFirearmPrefabs_AlignRealAdsSightAnchorAcross75To105Fov_AndHaveForwardMuzzles" classname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests" runstate="Runnable" seed="1965616029" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.002613" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1049" name="FirstPersonWeaponGrip_AlignsAdsSightAnchorAcross75To105Fov_AndDeadEyeAccelerates070x" fullname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests.FirstPersonWeaponGrip_AlignsAdsSightAnchorAcross75To105Fov_AndDeadEyeAccelerates070x" methodname="FirstPersonWeaponGrip_AlignsAdsSightAnchorAcross75To105Fov_AndDeadEyeAccelerates070x" classname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests" runstate="Runnable" seed="630991133" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.000981" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1055" name="FirstPersonWeaponGrip_ArticulatesAllFiveMechanicalReloadStages_AndShellByShell_WithZeroAlloc" fullname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests.FirstPersonWeaponGrip_ArticulatesAllFiveMechanicalReloadStages_AndShellByShell_WithZeroAlloc" methodname="FirstPersonWeaponGrip_ArticulatesAllFiveMechanicalReloadStages_AndShellByShell_WithZeroAlloc" classname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests" runstate="Runnable" seed="1883870360" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.000875" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1052" name="FirstPersonWeaponGrip_ProceduralMotion_RespondsToBobJumpSprintRecoilAndEquipDraw" fullname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests.FirstPersonWeaponGrip_ProceduralMotion_RespondsToBobJumpSprintRecoilAndEquipDraw" methodname="FirstPersonWeaponGrip_ProceduralMotion_RespondsToBobJumpSprintRecoilAndEquipDraw" classname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests" runstate="Runnable" seed="1095941596" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.000901" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1051" name="FirstPersonWeaponGrip_TickPose_AllocatesZeroBytesAcross60ContinuousFrames" fullname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests.FirstPersonWeaponGrip_TickPose_AllocatesZeroBytesAcross60ContinuousFrames" methodname="FirstPersonWeaponGrip_TickPose_AllocatesZeroBytesAcross60ContinuousFrames" classname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests" runstate="Runnable" seed="1263961641" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.000601" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1053" name="PlayerController_BindsSharedLoadoutToWeaponRuntimeAdapter_AndEnforcesLayer29" fullname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests.PlayerController_BindsSharedLoadoutToWeaponRuntimeAdapter_AndEnforcesLayer29" methodname="PlayerController_BindsSharedLoadoutToWeaponRuntimeAdapter_AndEnforcesLayer29" classname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests" runstate="Runnable" seed="1159983888" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.001290" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1056" name="PlayerController_ScalesAdsMouseSensitivity_ClampsBaseFov75To105_AndAppliesOverclockMpbWithoutMaterialLeak" fullname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests.PlayerController_ScalesAdsMouseSensitivity_ClampsBaseFov75To105_AndAppliesOverclockMpbWithoutMaterialLeak" methodname="PlayerController_ScalesAdsMouseSensitivity_ClampsBaseFov75To105_AndAppliesOverclockMpbWithoutMaterialLeak" classname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests" runstate="Runnable" seed="27243928" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.001294" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1048" name="ThemeCatalog_ResolvesAllSevenFirearmsAndCrowbarProxy_WithLayer29RigAndNoColliders" fullname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests.ThemeCatalog_ResolvesAllSevenFirearmsAndCrowbarProxy_WithLayer29RigAndNoColliders" methodname="ThemeCatalog_ResolvesAllSevenFirearmsAndCrowbarProxy_WithLayer29RigAndNoColliders" classname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests" runstate="Runnable" seed="955963504" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.006398" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1057" name="ViewModelCameraRig_ConfiguresIsolatedLayer29FillLight_WithZeroShadows" fullname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests.ViewModelCameraRig_ConfiguresIsolatedLayer29FillLight_WithZeroShadows" methodname="ViewModelCameraRig_ConfiguresIsolatedLayer29FillLight_WithZeroShadows" classname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests" runstate="Runnable" seed="1670509200" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.000922" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1050" name="ViewModelCameraRig_ConfiguresLayer29OverlayCamera_IdempotentlyInUrpStack" fullname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests.ViewModelCameraRig_ConfiguresLayer29OverlayCamera_IdempotentlyInUrpStack" methodname="ViewModelCameraRig_ConfiguresLayer29OverlayCamera_IdempotentlyInUrpStack" classname="LastSignal.CoopZombies.PlayModeTests.CoopViewModelAdsPlayModeTests" runstate="Runnable" seed="1627474165" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.000782" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="1058" name="CoopWeaponBridgePlayModeTests" fullname="LastSignal.CoopZombies.PlayModeTests.CoopWeaponBridgePlayModeTests" classname="LastSignal.CoopZombies.PlayModeTests.CoopWeaponBridgePlayModeTests" runstate="Runnable" testcasecount="1" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.001923" total="1" passed="1" failed="0" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <test-case id="1059" name="WeaponRuntimeAdapter_EquipsAllSevenCatalogWeapons_AndEnforcesSwapCooldown" fullname="LastSignal.CoopZombies.PlayModeTests.CoopWeaponBridgePlayModeTests.WeaponRuntimeAdapter_EquipsAllSevenCatalogWeapons_AndEnforcesSwapCooldown" methodname="WeaponRuntimeAdapter_EquipsAllSevenCatalogWeapons_AndEnforcesSwapCooldown" classname="LastSignal.CoopZombies.PlayModeTests.CoopWeaponBridgePlayModeTests" runstate="Runnable" seed="905771288" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.001580" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+            </test-suite>
+            <test-suite type="TestFixture" id="1060" name="CoopZombieBridgePlayModeTests" fullname="LastSignal.CoopZombies.PlayModeTests.CoopZombieBridgePlayModeTests" classname="LastSignal.CoopZombies.PlayModeTests.CoopZombieBridgePlayModeTests" runstate="Runnable" testcasecount="6" result="Failed" site="Child" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:16Z" duration="0.693506" total="6" passed="4" failed="2" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <failure>
+                <message><![CDATA[One or more child tests had errors]]></message>
+              </failure>
+              <test-case id="1061" name="WP01_ZombieRuntimeAdapter_ImplementsDriverAndSyncsWithZombieHealth" fullname="LastSignal.CoopZombies.PlayModeTests.CoopZombieBridgePlayModeTests.WP01_ZombieRuntimeAdapter_ImplementsDriverAndSyncsWithZombieHealth" methodname="WP01_ZombieRuntimeAdapter_ImplementsDriverAndSyncsWithZombieHealth" classname="LastSignal.CoopZombies.PlayModeTests.CoopZombieBridgePlayModeTests" runstate="Runnable" seed="1766847966" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.004282" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[Failed to create agent because there is no valid NavMesh
+]]></output>
+              </test-case>
+              <test-case id="1062" name="WP02_CoopZombieAgent_UsesRuntimeAdapterAnimatorStates_AndSignalHuskHasBossNodule" fullname="LastSignal.CoopZombies.PlayModeTests.CoopZombieBridgePlayModeTests.WP02_CoopZombieAgent_UsesRuntimeAdapterAnimatorStates_AndSignalHuskHasBossNodule" methodname="WP02_CoopZombieAgent_UsesRuntimeAdapterAnimatorStates_AndSignalHuskHasBossNodule" classname="LastSignal.CoopZombies.PlayModeTests.CoopZombieBridgePlayModeTests" runstate="Runnable" seed="151478644" result="Failed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.001303" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <failure>
+                  <message><![CDATA[  Expected: not null
+  But was:  null
+]]></message>
+                  <stack-trace><![CDATA[at LastSignal.CoopZombies.PlayModeTests.CoopZombieBridgePlayModeTests+<WP02_CoopZombieAgent_UsesRuntimeAdapterAnimatorStates_AndSignalHuskHasBossNodule>d__8.MoveNext () [0x00111] in /Users/burakcoskun/Last Signal/Assets/LastSignal/Scripts/Tests/CoopZombiesPlayMode/CoopZombieBridgePlayModeTests.cs:161
+at UnityEngine.TestTools.TestEnumerator+<Execute>d__7.MoveNext () [0x0003a] in ./Library/PackageCache/com.unity.test-framework@f3e6c9a02477/UnityEngine.TestRunner/NUnitExtensions/Attributes/TestEnumerator.cs:44
+]]></stack-trace>
+                </failure>
+              </test-case>
+              <test-case id="1063" name="WP03_HostOnlyNavMeshAuthority_DisablesNavMeshAgentOnRemoteClient_AndTimeSlices4BucketsAt10Hz" fullname="LastSignal.CoopZombies.PlayModeTests.CoopZombieBridgePlayModeTests.WP03_HostOnlyNavMeshAuthority_DisablesNavMeshAgentOnRemoteClient_AndTimeSlices4BucketsAt10Hz" methodname="WP03_HostOnlyNavMeshAuthority_DisablesNavMeshAgentOnRemoteClient_AndTimeSlices4BucketsAt10Hz" classname="LastSignal.CoopZombies.PlayModeTests.CoopZombieBridgePlayModeTests" runstate="Runnable" seed="383708982" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:15Z" duration="0.012567" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1064" name="WP04_ExteriorBarricadeBreach_TearsAt1Point8SecondsPerPlank_AndVaultsToInterior" fullname="LastSignal.CoopZombies.PlayModeTests.CoopZombieBridgePlayModeTests.WP04_ExteriorBarricadeBreach_TearsAt1Point8SecondsPerPlank_AndVaultsToInterior" methodname="WP04_ExteriorBarricadeBreach_TearsAt1Point8SecondsPerPlank_AndVaultsToInterior" classname="LastSignal.CoopZombies.PlayModeTests.CoopZombieBridgePlayModeTests" runstate="Runnable" seed="1329606151" result="Passed" start-time="2026-12-04 11:40:15Z" end-time="2026-12-04 11:40:16Z" duration="0.654924" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1065" name="WP05_ZombieHealthDamageIntake_AwardsEscrowSpAndSalvage_WithZeroDoubleAward" fullname="LastSignal.CoopZombies.PlayModeTests.CoopZombieBridgePlayModeTests.WP05_ZombieHealthDamageIntake_AwardsEscrowSpAndSalvage_WithZeroDoubleAward" methodname="WP05_ZombieHealthDamageIntake_AwardsEscrowSpAndSalvage_WithZeroDoubleAward" classname="LastSignal.CoopZombies.PlayModeTests.CoopZombieBridgePlayModeTests" runstate="Runnable" seed="967041758" result="Passed" start-time="2026-12-04 11:40:16Z" end-time="2026-12-04 11:40:16Z" duration="0.002206" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1066" name="WP06_TwentyFourActiveZombies_PathCleanlyOnRuntimeNavMesh_WithZeroConsoleExceptions" fullname="LastSignal.CoopZombies.PlayModeTests.CoopZombieBridgePlayModeTests.WP06_TwentyFourActiveZombies_PathCleanlyOnRuntimeNavMesh_WithZeroConsoleExceptions" methodname="WP06_TwentyFourActiveZombies_PathCleanlyOnRuntimeNavMesh_WithZeroConsoleExceptions" classname="LastSignal.CoopZombies.PlayModeTests.CoopZombieBridgePlayModeTests" runstate="Runnable" seed="812017978" result="Failed" start-time="2026-12-04 11:40:16Z" end-time="2026-12-04 11:40:16Z" duration="0.017265" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <failure>
+                  <message><![CDATA[  Zombie 1 failed to path along runtime NavMesh.
+  Expected: greater than 0.150000006f
+  But was:  0.000355668104f
+]]></message>
+                  <stack-trace><![CDATA[at LastSignal.CoopZombies.PlayModeTests.CoopZombieBridgePlayModeTests+<WP06_TwentyFourActiveZombies_PathCleanlyOnRuntimeNavMesh_WithZeroConsoleExceptions>d__12.MoveNext () [0x002bc] in /Users/burakcoskun/Last Signal/Assets/LastSignal/Scripts/Tests/CoopZombiesPlayMode/CoopZombieBridgePlayModeTests.cs:514
+at UnityEngine.TestTools.TestEnumerator+<Execute>d__7.MoveNext () [0x0003a] in ./Library/PackageCache/com.unity.test-framework@f3e6c9a02477/UnityEngine.TestRunner/NUnitExtensions/Attributes/TestEnumerator.cs:44
+]]></stack-trace>
+                </failure>
+                <output><![CDATA[<b><color=#2EA3FF>MCP-FOR-UNITY</color></b>: [TestRunnerNoThrottle] Restored Interaction Mode after test run.
+Saving results to: /Users/burakcoskun/Library/Application Support/DefaultCompany/Last Signal/TestResults.xml
+]]></output>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

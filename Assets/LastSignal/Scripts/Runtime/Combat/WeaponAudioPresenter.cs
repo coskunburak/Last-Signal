@@ -68,14 +68,14 @@ namespace LastSignal
             // A handgun must not inherit the global rifle transient or magazine foley.
             if (weapon && weapon.Definition && weapon.Definition.Category == WeaponCategory.Pistol && fallback && audioSource)
             { audioSource.PlayOneShot(fallback, gain); PresentedCueCount++; return; }
-            if(!director) director=GetComponentInParent<Noise.GameplayNoiseContext>()?.Session?.GetComponent<Audio.ProductionAudio>();
+            if(!director) director=GetComponentInParent<Noise.GameplayNoiseContext>()?.AudioDirector;
             if(director) { if(director.Play(cue,transform,gain)) PresentedCueCount++; }
             else if(fallback && audioSource) { audioSource.PlayOneShot(fallback,gain); PresentedCueCount++; }
         }
         void OnShotFired(WeaponFireResolver.ShotResult result)
         {
             Play(Audio.AudioCue.Fire, fireClip);
-            if (!director) director=GetComponentInParent<Noise.GameplayNoiseContext>()?.Session?.GetComponent<Audio.ProductionAudio>();
+            if (!director) director=GetComponentInParent<Noise.GameplayNoiseContext>()?.AudioDirector;
             if (!director || !result.Hit) return;
             bool organic = ImpactSurface.Organic(result.Surface);
             if (organic && !result.ImpactAccepted) return;

@@ -14,8 +14,8 @@ namespace LastSignal
         [NonSerialized] InputActionMap gameplay, ui;
         [NonSerialized] InputAction move, look, sprint, crouch, interact, pause, cancel;
         [NonSerialized] InputAction attack, aim, reload, inventory;
-        [NonSerialized] InputAction meleeSlot, firearmSlot;
-        public event Action MeleeSlotRequested, FirearmSlotRequested;
+        [NonSerialized] InputAction meleeSlot, firearmSlot, quickMelee;
+        public event Action MeleeSlotRequested, FirearmSlotRequested, QuickMeleeRequested;
         bool neutralRequired = true;
         public bool GameplayActive { get; private set; }
         public Vector2 Move { get; private set; }
@@ -68,9 +68,10 @@ namespace LastSignal
         public void LoadBindingOverrides(string json)
         {
             if (!instance) return;
-            bool active = GameplayActive || DrivingActive;
+            bool active = GameplayActive;
             instance.Disable();
-            InputBindingPolicy.LoadSafely(instance, json, out _);
+            if (!string.IsNullOrWhiteSpace(json))
+                instance.LoadBindingOverridesFromJson(json);
             SetGameplay(active);
         }
         public void Configure(InputActionAsset source) => actions = source;
@@ -99,6 +100,7 @@ namespace LastSignal
             journal = gameplay.FindAction("Journal", false);
             meleeSlot = gameplay.FindAction("MeleeSlot", false);
             firearmSlot = gameplay.FindAction("FirearmSlot", false);
+            quickMelee = gameplay.FindAction("QuickMelee", false);
         }
 
         void OnEnable()
@@ -120,6 +122,7 @@ namespace LastSignal
             if (reload != null) reload.performed += OnReload;
             if (meleeSlot != null) meleeSlot.performed += OnMeleeSlot;
             if (firearmSlot != null) firearmSlot.performed += OnFirearmSlot;
+            if (quickMelee != null) quickMelee.performed += OnQuickMelee;
             SetGameplay(false);
         }
 
@@ -141,29 +144,27 @@ namespace LastSignal
             if (reload != null) reload.performed -= OnReload;
             if (meleeSlot != null) meleeSlot.performed -= OnMeleeSlot;
             if (firearmSlot != null) firearmSlot.performed -= OnFirearmSlot;
+            if (quickMelee != null) quickMelee.performed -= OnQuickMelee;
             instance.Disable();
-            GameplayActive = DrivingActive = false;
-            ResetVehicleInput();
+            GameplayActive = false;
             Clear();
             Destroy(instance);
             instance = null;
             gameplay = ui = null;
             move = look = sprint = crouch = interact = pause = cancel = null;
-            attack = aim = reload = inventory = meleeSlot = firearmSlot = null;
+            attack = aim = reload = inventory = meleeSlot = firearmSlot = quickMelee = null;
         }
 
         void OnDestroy() { if (instance) Destroy(instance); }
 
         public void SetGameplay(bool active)
         {
-            DrivingActive = active && drivingContext && isActiveAndEnabled;
-            GameplayActive = active && !drivingContext && isActiveAndEnabled;
-            ResetVehicleInput();
+            GameplayActive = active && isActiveAndEnabled;
             Clear();
             neutralRequired = true;
             if (!instance) return;
             instance.Disable();
-            if (DrivingActive) vehicleMap?.Enable(); else if (GameplayActive) gameplay.Enable(); else ui.Enable();
+            if (GameplayActive) gameplay.Enable(); else ui.Enable();
         }
         void Clear()
         {
@@ -173,7 +174,6 @@ namespace LastSignal
         }
         void Update()
         {
-            if (DrivingActive) { UpdateVehicleInput(); return; }
             if (!GameplayActive) { Clear(); return; }
             // Require release after focus/menu transitions. Held keys cannot resume a stale intent.
             if (neutralRequired)
@@ -182,7 +182,8 @@ namespace LastSignal
                     GamepadLookHeld(look) || (journal != null && journal.IsPressed()) || pause.IsPressed() || (reload != null && reload.IsPressed()) ||
                     sprint.IsPressed() || crouch.IsPressed() || interact.IsPressed() ||
                     attack.IsPressed() || (aim != null && aim.IsPressed()) || (inventory != null && inventory.IsPressed()) ||
-                    (meleeSlot != null && meleeSlot.IsPressed()) || (firearmSlot != null && firearmSlot.IsPressed());
+                    (meleeSlot != null && meleeSlot.IsPressed()) || (firearmSlot != null && firearmSlot.IsPressed()) ||
+                    (quickMelee != null && quickMelee.IsPressed());
                 Clear();
                 return;
             }
@@ -196,6 +197,7 @@ namespace LastSignal
 
         void OnMeleeSlot(InputAction.CallbackContext _) { if (GameplayActive && !neutralRequired) MeleeSlotRequested?.Invoke(); }
         void OnFirearmSlot(InputAction.CallbackContext _) { if (GameplayActive && !neutralRequired) FirearmSlotRequested?.Invoke(); }
+        void OnQuickMelee(InputAction.CallbackContext _) { if (GameplayActive && !neutralRequired) QuickMeleeRequested?.Invoke(); }
         void OnInteract(InputAction.CallbackContext _) { if (GameplayActive && !neutralRequired) InteractRequested?.Invoke(); }
         void OnCrouch(InputAction.CallbackContext _) { if (GameplayActive && !neutralRequired) CrouchRequested?.Invoke(); }
         void OnSkipTutorial(InputAction.CallbackContext _) { if (GameplayActive && !neutralRequired) SkipTutorialRequested?.Invoke(); }

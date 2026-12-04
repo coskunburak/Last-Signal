@@ -26,6 +26,16 @@ AudioMixerController:
     name: VoiceVolume
   - guid: 12417effd3df49599d32f6bfe4256ac2
     name: MusicVolume
+  - guid: a1010002b2024c338d44000000000005
+    name: ThreatCriticalVolume
+  - guid: a1020002b2024c338d44000000000006
+    name: CombatFeedbackVolume
+  - guid: a1030002b2024c338d44000000000007
+    name: WeaponsPlayerVolume
+  - guid: a1040002b2024c338d44000000000008
+    name: StationsVoVolume
+  - guid: a1050002b2024c338d44000000000009
+    name: AmbienceFoleyVolume
   m_AudioMixerGroupViews:
   - guids:
     - 6aea792f395b4fe998b1c7d306d5fef1
@@ -33,6 +43,11 @@ AudioMixerController:
     - ff611ae0b08d43c18296941dd3acb230
     - 34d0532554f543348264314804b8c2da
     - 2e25b66537914cb7ad6a2a8a30e14299
+    - a1010001b2024c338d44000000000005
+    - a1020001b2024c338d44000000000006
+    - a1030001b2024c338d44000000000007
+    - a1040001b2024c338d44000000000008
+    - a1050001b2024c338d44000000000009
     name: User Mix
   m_CurrentViewIndex: 0
   m_TargetSnapshot: {fileID: 24500000}
@@ -50,6 +65,11 @@ AudioMixerGroupController:
   - {fileID: 24300002}
   - {fileID: 24300003}
   - {fileID: 24300004}
+  - {fileID: 24300005}
+  - {fileID: 24300006}
+  - {fileID: 24300007}
+  - {fileID: 24300008}
+  - {fileID: 24300009}
   m_Volume: 9f75fe7997c5438b80b1269f0f7bc6dd
   m_Pitch: e0b7957124b7454eb7aa1a2831f9a57b
   m_Effects:
@@ -200,6 +220,166 @@ AudioMixerEffectController:
   m_SendTarget: {fileID: 0}
   m_EnableWetMix: 0
   m_Bypass: 0
+--- !u!243 &24300005
+AudioMixerGroupController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: BUS_THREAT_CRITICAL
+  m_AudioMixer: {fileID: 24100000}
+  m_GroupID: a1010001b2024c338d44000000000005
+  m_Children: []
+  m_Volume: a1010002b2024c338d44000000000005
+  m_Pitch: a1010003b2024c338d44000000000005
+  m_Effects:
+  - {fileID: 24400005}
+  m_UserColorIndex: 0
+  m_Mute: 0
+  m_Solo: 0
+  m_BypassEffects: 0
+--- !u!244 &24400005
+AudioMixerEffectController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  m_EffectID: a1010004b2024c338d44000000000005
+  m_EffectName: Attenuation
+  m_MixLevel: a1010005b2024c338d44000000000005
+  m_Parameters: []
+  m_SendTarget: {fileID: 0}
+  m_EnableWetMix: 0
+  m_Bypass: 0
+--- !u!243 &24300006
+AudioMixerGroupController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: BUS_COMBAT_FEEDBACK
+  m_AudioMixer: {fileID: 24100000}
+  m_GroupID: a1020001b2024c338d44000000000006
+  m_Children: []
+  m_Volume: a1020002b2024c338d44000000000006
+  m_Pitch: a1020003b2024c338d44000000000006
+  m_Effects:
+  - {fileID: 24400006}
+  m_UserColorIndex: 0
+  m_Mute: 0
+  m_Solo: 0
+  m_BypassEffects: 0
+--- !u!244 &24400006
+AudioMixerEffectController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  m_EffectID: a1020004b2024c338d44000000000006
+  m_EffectName: Attenuation
+  m_MixLevel: a1020005b2024c338d44000000000006
+  m_Parameters: []
+  m_SendTarget: {fileID: 0}
+  m_EnableWetMix: 0
+  m_Bypass: 0
+--- !u!243 &24300007
+AudioMixerGroupController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: BUS_WEAPONS_PLAYER
+  m_AudioMixer: {fileID: 24100000}
+  m_GroupID: a1030001b2024c338d44000000000007
+  m_Children: []
+  m_Volume: a1030002b2024c338d44000000000007
+  m_Pitch: a1030003b2024c338d44000000000007
+  m_Effects:
+  - {fileID: 24400007}
+  m_UserColorIndex: 0
+  m_Mute: 0
+  m_Solo: 0
+  m_BypassEffects: 0
+--- !u!244 &24400007
+AudioMixerEffectController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  m_EffectID: a1030004b2024c338d44000000000007
+  m_EffectName: Attenuation
+  m_MixLevel: a1030005b2024c338d44000000000007
+  m_Parameters: []
+  m_SendTarget: {fileID: 0}
+  m_EnableWetMix: 0
+  m_Bypass: 0
+--- !u!243 &24300008
+AudioMixerGroupController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: BUS_STATIONS_VO
+  m_AudioMixer: {fileID: 24100000}
+  m_GroupID: a1040001b2024c338d44000000000008
+  m_Children: []
+  m_Volume: a1040002b2024c338d44000000000008
+  m_Pitch: a1040003b2024c338d44000000000008
+  m_Effects:
+  - {fileID: 24400008}
+  m_UserColorIndex: 0
+  m_Mute: 0
+  m_Solo: 0
+  m_BypassEffects: 0
+--- !u!244 &24400008
+AudioMixerEffectController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  m_EffectID: a1040004b2024c338d44000000000008
+  m_EffectName: Attenuation
+  m_MixLevel: a1040005b2024c338d44000000000008
+  m_Parameters: []
+  m_SendTarget: {fileID: 0}
+  m_EnableWetMix: 0
+  m_Bypass: 0
+--- !u!243 &24300009
+AudioMixerGroupController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: BUS_AMBIENCE_FOLEY
+  m_AudioMixer: {fileID: 24100000}
+  m_GroupID: a1050001b2024c338d44000000000009
+  m_Children: []
+  m_Volume: a1050002b2024c338d44000000000009
+  m_Pitch: a1050003b2024c338d44000000000009
+  m_Effects:
+  - {fileID: 24400009}
+  m_UserColorIndex: 0
+  m_Mute: 0
+  m_Solo: 0
+  m_BypassEffects: 0
+--- !u!244 &24400009
+AudioMixerEffectController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: 
+  m_EffectID: a1050004b2024c338d44000000000009
+  m_EffectName: Attenuation
+  m_MixLevel: a1050005b2024c338d44000000000009
+  m_Parameters: []
+  m_SendTarget: {fileID: 0}
+  m_EnableWetMix: 0
+  m_Bypass: 0
 --- !u!245 &24500000
 AudioMixerSnapshotController:
   m_ObjectHideFlags: 0
@@ -220,4 +400,14 @@ AudioMixerSnapshotController:
     72dbc33c4e074e32ab7813bec65f2354: 1
     12417effd3df49599d32f6bfe4256ac2: 0
     e9c9434bde804cd3a3358f64955704a7: 1
+    a1010002b2024c338d44000000000005: 0
+    a1010003b2024c338d44000000000005: 1
+    a1020002b2024c338d44000000000006: 0
+    a1020003b2024c338d44000000000006: 1
+    a1030002b2024c338d44000000000007: 0
+    a1030003b2024c338d44000000000007: 1
+    a1040002b2024c338d44000000000008: 0
+    a1040003b2024c338d44000000000008: 1
+    a1050002b2024c338d44000000000009: 0
+    a1050003b2024c338d44000000000009: 1
   m_TransitionOverrides: {}

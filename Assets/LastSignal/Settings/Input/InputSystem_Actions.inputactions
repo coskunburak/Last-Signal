@@ -158,6 +158,15 @@
                     "processors": "",
                     "interactions": "",
                     "initialStateCheck": false
+                },
+                {
+                    "name": "QuickMelee",
+                    "type": "Button",
+                    "id": "9f2a1d3e-6b4c-48a2-9e12-4c7d8b5a2f01",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
                 }
             ],
             "bindings": [
@@ -697,6 +706,28 @@
                     "processors": "",
                     "groups": "Gamepad",
                     "action": "FirearmSlot",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "c74a2b81-1e93-4f10-8a52-91d6e3f04c11",
+                    "path": "<Keyboard>/v",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "QuickMelee",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "d81b4c92-2f04-4a21-9b63-02e7f4a15d22",
+                    "path": "<Gamepad>/rightStickPress",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Gamepad",
+                    "action": "QuickMelee",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

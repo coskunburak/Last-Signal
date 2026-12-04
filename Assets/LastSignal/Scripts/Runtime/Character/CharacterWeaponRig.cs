@@ -281,10 +281,8 @@ namespace LastSignal
         }
         void OnAnimatorIK(int layerIndex)
         {
-            // Vehicle owns the Humanoid hand pass when seated. Firearms solve after all Animator
-            // layers in LateUpdate so imported muscle/IK curves cannot overwrite calibrated palms.
+            // Firearms solve after all Animator layers in LateUpdate so imported muscle/IK curves cannot overwrite calibrated palms.
             if (layerIndex != 0) return;
-            if (state && state.SeatedNow) return;
             ClearIK();
         }
         void ApplyFirearmPose(WeaponRuntimeState runtime)

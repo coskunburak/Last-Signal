@@ -18,7 +18,7 @@ namespace LastSignal
             if (controller && controller.Definition && controller.Definition.WeaponId != MeleeWeaponDefinition.CrowbarId &&
                 audioSource && fallback)
             { audioSource.PlayOneShot(fallback, gain); return; }
-            if(!director) director=GetComponentInParent<Noise.GameplayNoiseContext>()?.Session?.GetComponent<Audio.ProductionAudio>();
+            if(!director) director=GetComponentInParent<Noise.GameplayNoiseContext>()?.AudioDirector;
             if(director) director.Play(cue,transform);
             else if(audioSource && fallback) audioSource.PlayOneShot(fallback,gain);
         }
@@ -53,7 +53,7 @@ namespace LastSignal
             }
             PlayAudio(Audio.AudioCue.MeleeSwing,swing,.45f);
         }
-        void OnImpact() { if(controller && controller.TreeOwnsImpactAudio) return; PlayAudio(Audio.AudioCue.MeleeImpact,impact,.6f); }
+        void OnImpact() { PlayAudio(Audio.AudioCue.MeleeImpact,impact,.6f); }
         void Update()
         {
             if(!controller || controller.Simulation==null) return;

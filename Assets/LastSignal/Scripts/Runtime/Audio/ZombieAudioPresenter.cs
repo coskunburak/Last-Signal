@@ -18,7 +18,7 @@ namespace LastSignal.Audio
             if(boundTarget==zombie.Target && director) return;
             if (director) director.StopOwner(transform);
             boundTarget=zombie.Target;
-            director=boundTarget?boundTarget.GetComponent<Noise.GameplayNoiseContext>()?.Session?.GetComponent<ProductionAudio>():null;
+            director=boundTarget?boundTarget.GetComponent<Noise.GameplayNoiseContext>()?.AudioDirector:null;
         }
         AudioCue Telegraph => zombie.Definition.ArchetypeId == ZombieArchetypes.Lurker ? AudioCue.LurkerTelegraph :
             zombie.Definition.ArchetypeId == ZombieArchetypes.Runner ? AudioCue.RunnerTelegraph : AudioCue.ZombieTelegraph;

@@ -15,8 +15,8 @@ namespace LastSignal
 
         [Header("Ammunition")]
         [SerializeField, Min(1)] int magazineCapacity = 30;
-        [SerializeField] LastSignal.Inventory.Data.ItemDefinition ammunition;
         [SerializeField, Min(0)] int startingMagazine = 30;
+        [SerializeField, Min(0)] int defaultReserveAmmo = 120;
 
         [Header("Fire")]
         [SerializeField] FireMode fireMode = FireMode.SemiAutomatic;
@@ -52,10 +52,11 @@ namespace LastSignal
         public string WeaponId => weaponId;
         public WeaponCategory Category => category;
         public int MagazineCapacity => magazineCapacity;
-        public LastSignal.Inventory.Data.ItemDefinition Ammunition => ammunition;
         public int StartingMagazine => startingMagazine;
-        public bool HasValidAmmunitionConfiguration => !string.IsNullOrWhiteSpace(weaponId) && ammunition && ammunition.Id.IsValid &&
+        public int DefaultReserveAmmo => defaultReserveAmmo;
+        public bool HasValidAmmunitionConfiguration => !string.IsNullOrWhiteSpace(weaponId) &&
             magazineCapacity > 0 && startingMagazine >= 0 && startingMagazine <= magazineCapacity &&
+            defaultReserveAmmo >= 0 &&
             ValidDuration(tacticalReloadSeconds) && ValidDuration(emptyReloadSeconds) &&
             ValidFraction(reloadCommitNormalized) && ValidFraction(emptyReloadCommitNormalized);
         public bool HasValidCombatConfiguration => HasValidAmmunitionConfiguration &&

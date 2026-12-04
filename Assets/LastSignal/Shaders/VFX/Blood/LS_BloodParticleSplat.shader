@@ -1,9 +1,5 @@
 Shader "LastSignal/VFX/Blood/ParticleSplat"
 {
-    // Project-owned dual-pipeline replacement for the URP-only vendor graph
-    // "Vefects/SH_Vefects_URP_Free_Blood_01_Lit" used by the three PS_LS_Blood_* splat materials.
-    // Property names and defaults intentionally match the vendor graph so existing material
-    // values (LUT, erosion, distortion, opacity mask, blend/depth state) are preserved verbatim.
     Properties
     {
         _FlatColor("Flat Color", Range(0, 1)) = 0
@@ -46,24 +42,32 @@ Shader "LastSignal/VFX/Blood/ParticleSplat"
 
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Transparent" "Queue" = "Transparent" "IgnoreProjector" = "True" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Transparent" "Queue" = "Transparent" "IgnoreProjector" = "True" }
 
         Pass
         {
             Name "ForwardOnly"
-            Tags { "LightMode" = "ForwardOnly" }
+            Tags { "LightMode" = "UniversalForward" }
             Blend [_Src] [_Dst], One OneMinusSrcAlpha
             ZWrite [_ZWrite]
             ZTest [_ZTest]
             Cull [_Cull]
 
             HLSLPROGRAM
-            #pragma target 4.5
-            #pragma vertex HdrpVert
-            #pragma fragment HdrpFrag
+            #pragma target 3.0
+            #pragma vertex UrpVert
+            #pragma fragment UrpFrag
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
+            #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
             #pragma multi_compile_instancing
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
 
-            #include "Assets/LastSignal/Scripts/Runtime/Rendering/HdrpCustomLighting.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/DeclareDepthTexture.hlsl"
             #include "Assets/LastSignal/Shaders/VFX/Blood/LS_BloodParticleSplatCommon.hlsl"
 
             struct Attributes
@@ -78,61 +82,76 @@ Shader "LastSignal/VFX/Blood/ParticleSplat"
             struct Varyings
             {
                 float4 positionCS : SV_POSITION;
-                float3 positionRWS : TEXCOORD0;
+                float3 positionWS : TEXCOORD0;
                 float3 normalWS : TEXCOORD1;
                 float4 uv : TEXCOORD2;
+                float fogCoord : TEXCOORD3;
                 float4 color : COLOR;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
-            Varyings HdrpVert(Attributes v)
+            Varyings UrpVert(Attributes v)
             {
                 Varyings o;
                 UNITY_SETUP_INSTANCE_ID(v);
                 UNITY_TRANSFER_INSTANCE_ID(v, o);
-                o.positionRWS = TransformObjectToWorld(v.positionOS.xyz);
-                o.positionCS = TransformWorldToHClip(o.positionRWS);
+                o.positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                o.positionCS = TransformWorldToHClip(o.positionWS);
                 o.normalWS = TransformObjectToWorldNormal(v.normalOS);
                 o.uv = v.uv;
+                o.fogCoord = ComputeFogFactor(o.positionCS.z);
                 o.color = v.color;
                 return o;
             }
 
-            float4 HdrpFrag(Varyings i) : SV_Target0
+            half4 UrpFrag(Varyings i) : SV_Target
             {
                 UNITY_SETUP_INSTANCE_ID(i);
 
                 float depthFade01 = 1.0;
                 if (_DepthFade > 0.0)
                 {
-                    float sceneEyeDepth = LinearEyeDepth(LoadCameraDepth(uint2(i.positionCS.xy)), _ZBufferParams);
+                    float2 screenUV = GetNormalizedScreenSpaceUV(i.positionCS);
+                    float rawDepth = SampleSceneDepth(screenUV);
+                    float sceneEyeDepth = LinearEyeDepth(rawDepth, _ZBufferParams);
                     depthFade01 = saturate((sceneEyeDepth - i.positionCS.w) / _DepthFade);
                 }
 
                 LS_BloodSplatSample splat = LS_EvaluateBloodSplat(i.uv, i.color, depthFade01, _Time.y);
                 clip(splat.alpha - 0.002);
 
-                float3 viewDirWS = GetWorldSpaceNormalizeViewDir(i.positionRWS);
+                float3 viewDirWS = GetWorldSpaceNormalizeViewDir(i.positionWS);
                 float3 geometricNormal = SafeNormalize(i.normalWS);
                 geometricNormal = dot(geometricNormal, viewDirWS) < 0.0 ? -geometricNormal : geometricNormal;
+                float3 perturbedNormal = LS_BloodSplatPerturbNormal(geometricNormal, i.positionWS, i.uv.xy, splat.normalTS);
 
-                LS_HdrpSurface s = (LS_HdrpSurface)0;
-                s.albedo = splat.baseColor;
-                s.normalWS = LS_BloodSplatPerturbNormal(geometricNormal, i.positionRWS, i.uv.xy, splat.normalTS);
-                s.emission = splat.baseColor * _EmissionMultiply;
-                s.metallic = saturate(_Metallic);
-                s.smoothness = saturate(_Smoothness);
-                s.occlusion = 1.0;
-                s.alpha = splat.alpha;
+                InputData inputData = (InputData)0;
+                inputData.positionWS = i.positionWS;
+                inputData.positionCS = i.positionCS;
+                inputData.normalWS = perturbedNormal;
+                inputData.viewDirectionWS = viewDirWS;
+                inputData.shadowCoord = TransformWorldToShadowCoord(i.positionWS);
+                inputData.fogCoord = i.fogCoord;
+                inputData.normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(i.positionCS);
+                inputData.bakedGI = SampleSH(perturbedNormal);
 
-                float3 color = LS_EvaluateHdrpLit(i.positionCS.xy, i.positionRWS, viewDirWS, s);
-                return float4(color, splat.alpha);
+                SurfaceData surfaceData = (SurfaceData)0;
+                surfaceData.albedo = splat.baseColor;
+                surfaceData.metallic = saturate(_Metallic);
+                surfaceData.smoothness = saturate(_Smoothness);
+                surfaceData.normalTS = float3(0, 0, 1);
+                surfaceData.emission = splat.baseColor * _EmissionMultiply;
+                surfaceData.occlusion = 1.0;
+                surfaceData.alpha = splat.alpha;
+
+                half4 color = UniversalFragmentPBR(inputData, surfaceData);
+                color.rgb = MixFog(color.rgb, inputData.fogCoord);
+                color.a = splat.alpha;
+                return color;
             }
             ENDHLSL
         }
     }
-
-
 
     Fallback Off
 }

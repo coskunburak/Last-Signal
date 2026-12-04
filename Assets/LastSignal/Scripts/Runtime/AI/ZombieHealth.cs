@@ -9,16 +9,8 @@ namespace LastSignal
     {
         static readonly ProfilerMarker Marker = new ProfilerMarker("LastSignal.Zombie.Damage");
         [SerializeField, Min(1)] float maxHealth = 100;
-        [SerializeField, Min(1)] float vehicleEffectiveMass = 80;
-        Collider[] vehicleResponseColliders;
-        void OnEnable()
-        {
-            vehicleResponseColliders = GetComponents<Collider>();
-            Vehicles.VehicleInfectedContactResponse.Register(vehicleResponseColliders, false, vehicleEffectiveMass);
-        }
         void OnDisable()
         {
-            Vehicles.VehicleInfectedContactResponse.Unregister(vehicleResponseColliders, false);
             LifetimeGeneration++; Array.Clear(acceptedShots, 0, acceptedShots.Length); Array.Clear(acceptedSubHits, 0, acceptedSubHits.Length); nextAccepted = 0;
         }
         readonly ulong[] acceptedShots = new ulong[32];
@@ -52,6 +44,14 @@ namespace LastSignal
             LifetimeGeneration++; Array.Clear(acceptedShots, 0, acceptedShots.Length); Array.Clear(acceptedSubHits, 0, acceptedSubHits.Length); nextAccepted = 0;
             CurrentHealth = value; DamageTransactions = 0; LastDamage = default;
             StateRestored?.Invoke(); // Hydration is not a new kill or damage transaction.
+        }
+        public void ConfigureMaxHealth(float value)
+        {
+            float clamped = float.IsFinite(value) ? Mathf.Max(1f, value) : 1f;
+            maxHealth = clamped;
+            LifetimeGeneration++; Array.Clear(acceptedShots, 0, acceptedShots.Length); Array.Clear(acceptedSubHits, 0, acceptedSubHits.Length); nextAccepted = 0;
+            CurrentHealth = clamped; DamageTransactions = 0; LastHealthBefore = clamped; LastDamage = default;
+            accepting = true;
         }
         public void SetDamageEnabled(bool value) => accepting = value;
         public void TakeDamage(DamageInfo info) => ReceiveDamage(info);

@@ -189,3 +189,18 @@ __pycache__/
 # Test evidence is generated locally and dominates Git LFS usage.
 # Keep the authored implementation notes beside it under Docs/Implementation.
 /Docs/Implementation/**/Evidence/
+
+# Ad-hoc root patch & scratch scripts (S001 hygiene)
+/patch*.py
+/patch*.sh
+/patch*.cs
+/run_logic.cs
+/test_linecast.cs
+
+# Permanent .NET 9 domain test project (S004)
+!Tools/CzDomainVerify/CzDomainVerify.csproj
+Tools/CzDomainVerify/bin/
+Tools/CzDomainVerify/obj/
+
+
+/.local/

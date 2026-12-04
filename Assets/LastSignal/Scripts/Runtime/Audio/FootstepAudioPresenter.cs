@@ -11,7 +11,7 @@ namespace LastSignal.Audio
         void OnDisable() { if(motor) motor.PresentationMoved-=Advance; distance=0; }
         void Advance(Vector3 displacement, bool grounded, bool sprint, bool crouch)
         {
-            if(!director) director=GetComponent<Noise.GameplayNoiseContext>()?.Session?.GetComponent<ProductionAudio>();
+            if(!director) director=GetComponent<Noise.GameplayNoiseContext>()?.AudioDirector;
             if(!director || !director.Active || !grounded) { distance=0; return; }
             displacement.y=0;
             float traveled=displacement.magnitude;

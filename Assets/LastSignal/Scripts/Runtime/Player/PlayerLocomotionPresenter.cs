@@ -1,6 +1,4 @@
 using UnityEngine;
-using LastSignal.Inventory;
-using LastSignal.Inventory.Data;
 
 namespace LastSignal
 {
@@ -32,38 +30,31 @@ namespace LastSignal
         MeleeWeaponController poseMelee;
         bool profileOwnsMelee;
         PlayerHealth health;
-        PlayerSurvival survival;
         InteractionController interaction;
         bool wasGrounded, hasSample, wasAlive;
         float pendingActionSeconds;
         bool actionInterrupted;
         public Animator BodyAnimator => bodyAnimator;
-        public bool SeatedNow => input && input.InVehicle;
+        public bool SeatedNow => false;
         public bool Alive => !health || health.IsAlive;
-        public bool PresentationActive => !input || input.GameplayActive || input.DrivingActive || !Alive;
+        public bool PresentationActive => !input || input.GameplayActive || !Alive;
         public float AimAmount { get; private set; }
         public bool UpperActionBusy => bodyAnimator && bodyAnimator.layerCount > 1 &&
             (bodyAnimator.GetCurrentAnimatorStateInfo(1).IsTag("Action") ||
              (bodyAnimator.IsInTransition(1) && bodyAnimator.GetNextAnimatorStateInfo(1).IsTag("Action")));
-        public bool Treating => survival && survival.ApplyingTreatment;
-        public bool Crouching => !SeatedNow && stance && stance.IsCrouching;
+        public bool Treating => false;
+        public bool Crouching => stance && stance.IsCrouching;
         public bool Sliding => motor && motor.IsSliding;
         public PlayerCombatController Combat => combat;
         public FirstPersonMotor Motor => motor;
         public PlayerInputReader Input => input;
-        public void BindSurvival(PlayerSurvival value)
-        {
-            if (survival) survival.ItemConsumed -= OnConsumed;
-            survival = value;
-            if (survival && isActiveAndEnabled) survival.ItemConsumed += OnConsumed;
-        }
 
         void Awake()
         {
             bodyAnimator = GetComponent<Animator>();
             input = GetComponentInParent<PlayerInputReader>(); stance = GetComponentInParent<PlayerStance>();
             motor = GetComponentInParent<FirstPersonMotor>(); combat = GetComponentInParent<PlayerCombatController>();
-            health = GetComponentInParent<PlayerHealth>(); survival = GetComponentInParent<PlayerSurvival>();
+            health = GetComponentInParent<PlayerHealth>();
             interaction = GetComponentInParent<InteractionController>();
             bodyAnimator.applyRootMotion = false;
             if (!bodyAnimator.runtimeAnimatorController || !motor || !stance)
@@ -74,13 +65,11 @@ namespace LastSignal
             hasSample = false; wasAlive = Alive;
             if (health) health.DamageAccepted += OnDamage;
             if (interaction) interaction.InteractionPresented += OnInteraction;
-            if (survival) survival.ItemConsumed += OnConsumed;
         }
         void OnDisable()
         {
             if (health) health.DamageAccepted -= OnDamage;
             if (interaction) interaction.InteractionPresented -= OnInteraction;
-            if (survival) survival.ItemConsumed -= OnConsumed;
             ResetTransients();
             if (bodyAnimator) bodyAnimator.speed = 1;
         }
@@ -116,10 +105,8 @@ namespace LastSignal
         void OnInteraction(IInteractable target)
         {
             if (!Alive || SeatedNow) return;
-            RequestAction(target is WorldItem ? Pickup : Interact);
+            RequestAction(Interact);
         }
-        void OnConsumed(ItemUse use)
-        { if (use == ItemUse.Hydrate || use == ItemUse.Nourish) RequestAction(Consume); }
 
         void Update() => Present(Time.deltaTime);
         public void Present(float seconds)

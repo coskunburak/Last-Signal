@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using LastSignal.Inventory;
 
 namespace LastSignal
 {
@@ -16,13 +15,13 @@ namespace LastSignal
     public sealed class WeaponRuntimeState
     {
         readonly WeaponDefinition definition;
-        readonly PlayerInventory inventory;
+        int reserveAmmo;
         public event Action MagazineChanged;
 
         public WeaponState State { get; private set; } = WeaponState.Holstered;
         public int CurrentMagazine { get; private set; }
         public int Condition { get; private set; } = 1000;
-        public int ReserveAmmo => inventory ? inventory.GetTotalQuantity(definition.Ammunition) : 0;
+        public int ReserveAmmo => reserveAmmo;
         public float FireCooldownRemaining { get; private set; }
         public float StateTimer { get; private set; }
         public float AimAmount { get; set; } // 0 = hip, 1 = ADS. Interpolated externally.
@@ -33,12 +32,31 @@ namespace LastSignal
         // Track total ammo for invariant enforcement.
         public int TotalAmmo => CurrentMagazine + ReserveAmmo;
 
-
-        public WeaponRuntimeState(WeaponDefinition def, int magazine, PlayerInventory reserveInventory)
+        public WeaponRuntimeState(WeaponDefinition def, int magazine, int initialReserveAmmo = -1)
         {
             definition = def ?? throw new ArgumentNullException(nameof(def));
             CurrentMagazine = Mathf.Clamp(magazine, 0, def.MagazineCapacity);
-            inventory = reserveInventory;
+            reserveAmmo = initialReserveAmmo >= 0 ? initialReserveAmmo : def.DefaultReserveAmmo;
+        }
+
+        public void AddReserveAmmo(int amount)
+        {
+            if (amount <= 0) return;
+            reserveAmmo += amount;
+            MagazineChanged?.Invoke();
+        }
+
+        public void SetReserveAmmo(int amount)
+        {
+            reserveAmmo = Mathf.Max(0, amount);
+            MagazineChanged?.Invoke();
+        }
+
+        public void RefillFullAmmo()
+        {
+            CurrentMagazine = definition.MagazineCapacity;
+            reserveAmmo = definition.DefaultReserveAmmo;
+            MagazineChanged?.Invoke();
         }
 
         public WeaponDefinition Definition => definition;
@@ -132,21 +150,11 @@ namespace LastSignal
             float commit = IsEmptyReload ? definition.EmptyReloadCommitNormalized : definition.ReloadCommitNormalized;
             if (StateTimer < duration * commit) return false;
             int need = definition.MagazineCapacity - CurrentMagazine;
-            int transfer = Mathf.Min(need, ReserveAmmo);
+            int transfer = Mathf.Min(need, reserveAmmo);
             ReloadCommitted = true;
             if (transfer <= 0) return true;
-            bool transferred = false;
-            try
-            {
-                if (!inventory.TryTransferAmmo(definition.Ammunition, transfer,
-                    () => { CurrentMagazine += transfer; transferred = true; },
-                    () => { CurrentMagazine -= transfer; transferred = false; }))
-                {
-                    ReloadCommitted = false;
-                    return false;
-                }
-            }
-            catch { if (!transferred) ReloadCommitted = false; throw; }
+            reserveAmmo -= transfer;
+            CurrentMagazine += transfer;
             MagazineChanged?.Invoke();
             return true;
         }

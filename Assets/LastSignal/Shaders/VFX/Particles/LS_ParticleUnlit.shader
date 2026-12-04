@@ -19,24 +19,24 @@ Shader "LastSignal/VFX/Particles/Unlit"
 
     SubShader
     {
-        Tags { "RenderPipeline" = "HDRenderPipeline" "RenderType" = "Transparent" "Queue" = "Transparent" }
+        Tags { "RenderPipeline" = "UniversalPipeline" "RenderType" = "Transparent" "Queue" = "Transparent" "IgnoreProjector" = "True" }
 
         Pass
         {
-            Name "ForwardOnly"
-            Tags { "LightMode" = "ForwardOnly" }
+            Name "ForwardLit"
+            Tags { "LightMode" = "UniversalForward" }
             Blend [_SrcBlend] [_DstBlend], [_SrcBlendAlpha] [_DstBlendAlpha]
             ZWrite [_ZWrite]
             Cull [_Cull]
 
             HLSLPROGRAM
-            #pragma target 4.5
+            #pragma target 3.0
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile_instancing
+            #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
 
-            #include "Packages/com.unity.render-pipelines.core/ShaderLibrary/Common.hlsl"
-            #include "Packages/com.unity.render-pipelines.high-definition/Runtime/ShaderLibrary/ShaderVariables.hlsl"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
@@ -62,6 +62,7 @@ Shader "LastSignal/VFX/Particles/Unlit"
                 float4 positionCS : SV_POSITION;
                 float2 uv : TEXCOORD0;
                 half4 color : COLOR;
+                half fogCoord : TEXCOORD1;
                 UNITY_VERTEX_INPUT_INSTANCE_ID
             };
 
@@ -74,6 +75,7 @@ Shader "LastSignal/VFX/Particles/Unlit"
                 output.positionCS = TransformWorldToHClip(positionWS);
                 output.uv = input.uv * _BaseMap_ST.xy + _BaseMap_ST.zw;
                 output.color = input.color;
+                output.fogCoord = ComputeFogFactor(output.positionCS.z);
                 return output;
             }
 
@@ -86,12 +88,10 @@ Shader "LastSignal/VFX/Particles/Unlit"
                 {
                     clip(col.a - _Cutoff);
                 }
-                col.rgb *= GetCurrentExposureMultiplier();
+                col.rgb = MixFog(col.rgb, input.fogCoord);
                 return col;
             }
             ENDHLSL
         }
     }
-
-
 }
