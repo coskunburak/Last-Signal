@@ -235,7 +235,7 @@ namespace LastSignal.CoopZombies.Bridge
 
                 HitFeedbackTier domainTier = HitFeedbackTierResolver.Resolve(
                     hit: true,
-                    killedOrDismembered: hit.Killed,
+                    killedOrDismembered: hit.Killed || hit.Dismembered || hit.HeadPopped,
                     zone: hit.HitZone,
                     armorMitigated: hit.IsArmorDeflect);
                 CoopHitFeedbackTier tier = CoopHitFeedbackTierExtensions.FromDomainTier(domainTier);

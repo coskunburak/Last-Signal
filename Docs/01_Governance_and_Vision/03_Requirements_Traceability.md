@@ -2,7 +2,7 @@
 doc_id: LS-DOC-28
 project: Project Last Signal
 version: 4.0.0
-date: 2026-12-02
+date: 2026-12-05
 language: en
 status: TRACEABILITY_V4_72_SPRINT_ALIGNED
 ---
@@ -50,9 +50,9 @@ status: TRACEABILITY_V4_72_SPRINT_ALIGNED
 | `REQ-CMB-001` | 4-tier hitmarkers, 5-stage interruptible reload (`QuickHands 0.60x`), dual-raycast `0.45 m` swarm grace. | `LS-DOC-10` | `Runtime/Combat/`, `WeaponRuntimeAdapter` | `S005–S010` | `G1` | PlayMode Reload/Swarm Suite |
 | `REQ-CMB-002` | `OpenFracture` leg severing (`45%` HP) converts zombie to `0.85 m/s` Crawler; head-pop awards `+40 SP` crit bonus. | `LS-DOC-10` | `ZombieDismemberment`, `CoopZombieAgent` | `S014`, `S025` | `G1`, `G2` | PlayMode + MPPM `DismemberMask` Sync |
 | `REQ-AI-001` | All `NavMeshAgent` pathing, barricade tearing, and AI state machines execute **Host-only**; clients interpolate snapshots. | `LS-DOC-11` | `CoopZombieAgent`, `ZombieNavigation` | `S013`, `S025` | `G1`, `G2` | MPPM Client Component Audit (`0` NavMeshAgent) |
-| `REQ-AI-002` | `0.25s` per-player attack token prevents simultaneous multi-hit instant kills inside dense swarms. | `LS-DOC-11` | `ZombieAttackTokenArbitrator` | `S016` | `G1` | PlayMode 20-Zombie Surround Test |
-| `REQ-AI-003` | Zombies `> 45 m` away or stuck `> 12s` re-queue to nearest active window preserving remaining HP. | `LS-DOC-11` | `WaveDirectorDomain.RequeueStrandedZombie` | **`S001 (DONE)`** → `S016` | `G0`, `G1` | `WaveDirectorDomainTests` + PlayMode |
-| `REQ-AI-004` | Spawn selector forbids spawning within `8 m` inside any player's forward view frustum. | `LS-DOC-11` | `CoopSpawnNodeSelector` | `S016` | `G1` | PlayMode Frustum Assertion |
+| `REQ-AI-002` | `0.25s` per-player attack token prevents simultaneous multi-hit instant kills inside dense swarms. | `LS-DOC-11` | `CoopFairHordeDomain.cs` (`ZombieAttackTokenState`), `ZombieAttackTokenArbitrator.cs`, `CoopSignalHuskBossController.cs` | **`S016 (Bucket A/B PASS)`** | `G1` | PlayMode 20-Zombie Surround + Boss Token Test (`WP01`, `WP01B`) |
+| `REQ-AI-003` | Zombies `> 45 m` away or stuck `> 12s` re-queue to nearest active window preserving remaining HP. | `LS-DOC-11` | `WaveDirectorDomain.cs` (`_requeueQueue`), `CoopFairHordeDomain.cs` (`StrandedZombieEvaluator`), `CoopWaveSpawnDirector.cs`, `CoopZombieAgent.cs` | **`S001 (DONE)`** → **`S016 (Bucket A/B PASS)`** | `G0`, `G1` | `WaveDirectorDomainTests` + `S016_...VerificationTests` + PlayMode `WP02` |
+| `REQ-AI-004` | Spawn selector forbids spawning within `8 m` inside any player's forward view frustum. | `LS-DOC-11` | `CoopFairHordeDomain.cs` (`SpawnNodeFilterDomain`), `CoopSpawnNodeSelector.cs`, `CoopNoiseDecoyThrowable.cs`, `CoopGameplayNoiseBridge.cs` | **`S016 (Bucket A/B PASS)`** | `G1` | PlayMode 100-Wave Frustum + Lintel Regression (`WP03`, `WP05`, `WP05B`) |
 | `REQ-MAP-001` | Zero dead ends (min `2` exits per unlockable zone), `>= 4.5 m` corridors, `10–14 m` kiting rings, `1u = 1m` anchors. | `LS-DOC-13` | `CZ_Arena_AshCreek`, `PineRidgeMill`, `BlackwaterClinic` | `S002`, `S039–S040`, `S047–S049` | `G0`, `G3`, `G4` | Automated Geometry & NavMesh Audit |
 | `REQ-PRK-001` | All 6 Field Perks (`VanguardRig`, `QuickHands`, `FieldMedic`, `Overdrive`, `HollowPoint`, `DeadEye`) require `powerOnline == true`. | `LS-DOC-14` | `CoopEconomyEscrow`, `CoopPerkMachineInteractable` | `S002`, `S017`, `S027` | `G0`, `G1`, `G2` | EditMode + PlayMode + MPPM |
 | `REQ-ENV-001` | Client graphics quality presets never degrade flashlight reach or zombie silhouette readability at `15–30 m`. | `LS-DOC-15` | `RenderPipelineAdapter`, Lighting Presets | `S033`, `S050–S051` | `G3`, `G4` | Owner Visual QA (Low/Med/High/Ultra) |
@@ -107,7 +107,8 @@ Every `REQ-*` ID maps directly to automated test fixtures across `.NET 9` (`CzDo
 | `MetaProfileStoreTests.cs` | `.NET 9` + EditMode | `REQ-DAT-001`, `REQ-SAV-001` (SHA-256 + `.bak`) | `S001 (DONE)` |
 | `CoopReloadAndSwarmGracePlayModeTests.cs` | Unity PlayMode | `REQ-CMB-001` (5-stage reload, `0.45 m` grace) | `S006–S007` |
 | `CoopDismembermentCrawlerPlayModeTests.cs` | Unity PlayMode | `REQ-CMB-002`, `REQ-UI-001` (Reduced Gore parity) | `S014` |
-| `CoopZombieFairHordePlayModeTests.cs` | Unity PlayMode | `REQ-AI-001`, `REQ-AI-002`, `REQ-AI-004` | `S016` |
+| `S016_Fair_Horde_Rules_and_Noise_Decoy_VerificationTests.cs` | `.NET 9` + EditMode | `REQ-AI-002`, `REQ-AI-003`, `REQ-AI-004`, `REQ-GOV-002` | `S016 (Bucket A/B PASS)` |
+| `CoopZombieFairHordePlayModeTests.cs` | Unity PlayMode | `REQ-AI-001`, `REQ-AI-002`, `REQ-AI-003`, `REQ-AI-004` | `S016 (Bucket B PASS)` |
 | `CoopPowerUpPityPoolTests.cs` | `.NET 9` + EditMode | `REQ-ECO-002` (10k roll chi-square distribution) | `S018` |
 | `CoopMppmNetcodeIntegrationSuite` | Unity 6 MPPM (4P) | `REQ-NET-001..003`, `REQ-INP-001`, `REQ-INT-001`, `REQ-DAT-002` | `S030` |
 | `CoopRelayAndExfilSoloPlayModeTests.cs` | Unity PlayMode (1P) | `REQ-VIS-001`, `REQ-VIS-002` | `S031–S032` |

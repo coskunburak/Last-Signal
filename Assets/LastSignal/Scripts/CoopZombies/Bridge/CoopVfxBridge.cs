@@ -54,6 +54,8 @@ namespace LastSignal.CoopZombies.Bridge
 
             ZombieBloodVfxPool.ResetSession();
             ZombieLocalizedWounds.ClearSession();
+            CoopSeveredLimbPool.Instance?.ClearAllLimbs();
+            ZombieDetachedPartPool.HideAll();
         }
 
         private void Subscribe()
@@ -102,6 +104,9 @@ namespace LastSignal.CoopZombies.Bridge
             _isSyncing = true;
             try
             {
+                if (reducedGoreEnabled)
+                    CoopSeveredLimbPool.Instance?.ClearAllLimbs();
+
                 bool expectedGraphicGore = !reducedGoreEnabled;
                 if (ZombieGorePreference.GraphicGoreEnabled != expectedGraphicGore)
                     ZombieGorePreference.SetGraphicGoreEnabled(expectedGraphicGore);
@@ -120,6 +125,9 @@ namespace LastSignal.CoopZombies.Bridge
             _isSyncing = true;
             try
             {
+                if (!graphicGoreEnabled)
+                    CoopSeveredLimbPool.Instance?.ClearAllLimbs();
+
                 bool expectedReducedGore = !graphicGoreEnabled;
                 if (CoopGoreSettings.ReducedGoreEnabled != expectedReducedGore)
                     CoopGoreSettings.SetReducedGore(expectedReducedGore, persist: false);

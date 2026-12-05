@@ -39,6 +39,13 @@ namespace LastSignal.CoopZombies.Runtime
         [Header("Weapon ViewModel Prefabs (Optional Low-Poly Swap)")]
         public PolygonWeaponViewEntry[] WeaponViewModels = Array.Empty<PolygonWeaponViewEntry>();
 
+        [Header("S016 Tactical Equipment Prefabs (Optional Swap)")]
+        public GameObject NoiseDecoyPrefab;
+
+        [Header("Optional Custom / Mixamo Barricade Clip Overrides")]
+        public AnimationClip TearBarricadeClipOverride;
+        public AnimationClip VaultWindowClipOverride;
+
         [Header("Cold Tactical Low-Poly Palette (D-001 / REQ-ART-002)")]
         public Color GroundColor = new Color(0.145f, 0.169f, 0.184f, 1f);
         public Color ConcreteColor = new Color(0.247f, 0.275f, 0.294f, 1f);

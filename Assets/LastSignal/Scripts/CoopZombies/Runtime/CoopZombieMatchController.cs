@@ -29,6 +29,14 @@ namespace LastSignal.CoopZombies.Runtime
         public ICoopNetworkTransport Transport { get; private set; }
         public CoopPolygonThemeCatalog ThemeCatalog => _themeCatalog;
         public CoopWaveSpawnDirector SpawnDirector => _spawnDirector;
+        public CoopSeveredLimbPool SeveredLimbPool => _severedLimbPool;
+        public ZombieAttackTokenArbitrator AttackTokenArbitrator { get; private set; }
+        public CoopSpawnNodeSelector SpawnNodeSelector { get; private set; }
+        public ICoopGameplayNoiseBridge NoiseBridge => _noiseBridge;
+        public CoopPlayerController LocalPlayer => _localPlayer;
+        public bool IsBlackoutActive => Phase == MatchPhase.BlackoutWave;
+        public bool IsLastThreeSprintActive => WaveDirector != null && WaveDirector.IsLastThreeSprintActive;
+        public int ActiveDecoyCount => _spawnDirector != null ? _spawnDirector.ActiveDecoyCount : 0;
 
         public MatchPlayerId LocalPlayerId { get; } = new MatchPlayerId(1);
         public MatchPhase Phase => WaveDirector != null ? WaveDirector.Phase : MatchPhase.Lobby;
@@ -37,11 +45,14 @@ namespace LastSignal.CoopZombies.Runtime
         public bool PowerGridOnline => Escrow != null && Escrow.PowerGridOnline;
         public float IntermissionRemainingSeconds { get; private set; }
         public float ExfilRemainingSeconds { get; private set; }
+        public int LastIntermissionSkipFrame { get; private set; } = -1;
 
         public string BannerMessage { get; private set; } = string.Empty;
         public float BannerTimer { get; private set; }
         public string RewardToast { get; private set; } = string.Empty;
         public float RewardToastTimer { get; private set; }
+        public string ThreatSubtitleMessage { get; private set; } = string.Empty;
+        public float ThreatSubtitleTimer { get; private set; }
         public BandwidthTelemetryReport LatestTelemetry { get; private set; }
 
         public event Action<int, HitFeedbackTier> SpAwarded;
@@ -54,16 +65,23 @@ namespace LastSignal.CoopZombies.Runtime
         private readonly List<ZombieHitboxFrame> _lagCompFrameBuffer = new List<ZombieHitboxFrame>(40);
         private readonly HashSet<ZoneId> _unlockedZones = new HashSet<ZoneId>();
         private readonly List<CoopZombieSpawnPoint> _eligibleSpawns = new List<CoopZombieSpawnPoint>();
+        private readonly CoopNoiseDecoyThrowable[] _decoyPool = new CoopNoiseDecoyThrowable[4];
 
         private int _serverTick;
         private int _commandCounter;
+        private int _decoyPoolCursor;
         private float _tickAccumulator;
         private float _spawnAccumulator;
         private float _lastDamageTime = -99f;
         private int _spawnRoundRobin;
         private int _rngState = 1337;
+        private uint _bleedSeed = 101u;
         private CoopWaveSpawnDirector _spawnDirector;
         private CoopPriorityAudioDirector _priorityAudio;
+        private CoopSeveredLimbPool _severedLimbPool;
+        private CoopVfxPoolManager _vfxPool;
+        private ICoopGameplayNoiseBridge _noiseBridge;
+        private Func<double> _cachedTimeProvider;
 
         public void ConfigureSceneReferences(
             CoopPolygonThemeCatalog catalog,
@@ -86,6 +104,8 @@ namespace LastSignal.CoopZombies.Runtime
             Escrow = new CoopEconomyEscrow(Catalog);
             SupplyBox = new CoopSupplyBoxService(Catalog, Escrow, seed: Environment.TickCount);
             LagComp = new LagCompensationBuffer(capacityTicks: 24);
+            AttackTokenArbitrator = new ZombieAttackTokenArbitrator();
+            SpawnNodeSelector = new CoopSpawnNodeSelector();
 
             Transport = CreatePreferredTransport();
             Transport.StartHost();
@@ -103,8 +123,39 @@ namespace LastSignal.CoopZombies.Runtime
                 _spawnDirector = gameObject.AddComponent<CoopWaveSpawnDirector>();
             _spawnDirector.ConfigureAuthority(isHost: true);
 
+            _cachedTimeProvider = () => Time.timeAsDouble;
+
+            _noiseBridge = ResolveGameplayNoiseBridge();
+            _spawnDirector.SetNoiseBridge(_noiseBridge);
+            _noiseBridge?.InitializeSession(_cachedTimeProvider);
+
+            _severedLimbPool = GetComponent<CoopSeveredLimbPool>();
+            if (_severedLimbPool == null)
+                _severedLimbPool = FindAnyObjectByType<CoopSeveredLimbPool>();
+            if (_severedLimbPool == null)
+                _severedLimbPool = gameObject.AddComponent<CoopSeveredLimbPool>();
+            _severedLimbPool.Initialize(_themeCatalog);
+
             DiscoverArenaEntities();
             ApplyPowerGridLighting(online: false, blackout: false);
+        }
+
+        public void SetGameplayNoiseBridge(ICoopGameplayNoiseBridge bridge)
+        {
+            _noiseBridge = bridge;
+            _spawnDirector?.SetNoiseBridge(bridge);
+            if (_cachedTimeProvider == null)
+                _cachedTimeProvider = () => Time.timeAsDouble;
+            _noiseBridge?.InitializeSession(_cachedTimeProvider);
+
+            if (_noiseBridge != null)
+            {
+                for (int i = 0; i < _activeAgents.Count; i++)
+                {
+                    if (_activeAgents[i] != null && !_activeAgents[i].IsDead)
+                        _noiseBridge.RegisterZombieAgent(_activeAgents[i]);
+                }
+            }
         }
 
         private void Start()
@@ -124,6 +175,7 @@ namespace LastSignal.CoopZombies.Runtime
             float dt = Time.deltaTime;
             if (BannerTimer > 0f) BannerTimer -= dt;
             if (RewardToastTimer > 0f) RewardToastTimer -= dt;
+            if (ThreatSubtitleTimer > 0f) ThreatSubtitleTimer -= dt;
 
             if (Phase == MatchPhase.SquadWipe || Phase == MatchPhase.VictoryExfil)
             {
@@ -143,16 +195,34 @@ namespace LastSignal.CoopZombies.Runtime
                 return;
             }
 
-            // Health regeneration after 4.5s out of combat
-            if (_localPlayer != null && !Escrow.GetPlayer(LocalPlayerId).IsDowned && Time.time - _lastDamageTime >= 4.5f)
-                _localPlayer.RegenerateHealth(22f * dt);
+            // Tactical Bleeding (-2 HP/s) & Health regeneration after 4.5s out of combat
+            bool localDowned = Escrow.GetPlayer(LocalPlayerId).IsDowned;
+            if (_localPlayer != null && !localDowned)
+            {
+                if (_localPlayer.IsBleeding)
+                {
+                    if (_localPlayer.TickBleedDamage(BalanceCatalog.BleedDamagePerSecond * dt))
+                    {
+                        _localPlayer.ClearBleed();
+                        Escrow.EnterDownedState(LocalPlayerId);
+                        SetBanner("YOU ARE DOWNED! HOLD [F] FOR FIELD SELF-REVIVE", 5.0f);
+                    }
+                }
+                else if (Time.time - _lastDamageTime >= 4.5f)
+                {
+                    _localPlayer.RegenerateHealth(22f * dt);
+                }
+            }
 
             // Wave / Exfil state machine
             if (Phase == MatchPhase.Intermission)
             {
                 IntermissionRemainingSeconds -= dt;
                 if (Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame)
+                {
                     IntermissionRemainingSeconds = 0f;
+                    LastIntermissionSkipFrame = Time.frameCount;
+                }
 
                 if (IntermissionRemainingSeconds <= 0f)
                     StartNextWave();
@@ -176,9 +246,10 @@ namespace LastSignal.CoopZombies.Runtime
 
             if (_spawnDirector != null)
             {
-                bool hasPlayer = _localPlayer != null;
-                Vector3 playerPos = hasPlayer ? _localPlayer.transform.position : Vector3.zero;
-                _spawnDirector.StepTimeSlicedAi(dt, playerPos, hasPlayer);
+                bool hasLivingPlayer = _localPlayer != null && !localDowned;
+                Vector3 playerPos = _localPlayer != null ? _localPlayer.transform.position : Vector3.zero;
+                _spawnDirector.StepTimeSlicedAi(dt, playerPos, hasLivingPlayer);
+                _spawnDirector.TickStrandedMonitor(dt, playerPos, hasLivingPlayer, this);
             }
 
             TickFixedNetworkSimulation(dt);
@@ -224,31 +295,66 @@ namespace LastSignal.CoopZombies.Runtime
             ZombieArchetype arch = (_activeAgents.Count % 3 == 0) ? ZombieArchetype.Runner : ZombieArchetype.Shambler;
             float hp = baseHp * Catalog.Zombies[arch].HealthMultiplier;
             int id = 90000 + (++_commandCounter);
-            SpawnZombieEntity(id, new QueuedZombieEntry(arch, hp, id));
+            SpawnZombieEntity(id, new QueuedZombieEntry(arch, hp, requeuedEntityId: 0, originalMaxHealth: hp, isRequeued: false));
         }
 
         private void SpawnZombieEntity(int entityId, QueuedZombieEntry entry)
         {
-            _eligibleSpawns.Clear();
-            for (int i = 0; i < _spawnPoints.Count; i++)
-            {
-                if (_spawnPoints[i] != null && _unlockedZones.Contains(_spawnPoints[i].ZoneId))
-                    _eligibleSpawns.Add(_spawnPoints[i]);
-            }
-            if (_eligibleSpawns.Count == 0 && _spawnPoints.Count > 0)
-                _eligibleSpawns.Add(_spawnPoints[0]);
-
             Vector3 spawnPos = new Vector3(0f, 0f, 18f);
             Quaternion spawnRot = Quaternion.Euler(0f, 180f, 0f);
             CoopBarricadeWindow barricade = null;
 
-            if (_eligibleSpawns.Count > 0)
+            CoopZombieSpawnPoint selectedPoint = null;
+            if (SpawnNodeSelector != null && SpawnNodeSelector.NodeCount > 0)
             {
-                CoopZombieSpawnPoint pt = _eligibleSpawns[_spawnRoundRobin % _eligibleSpawns.Count];
+                int unlockedZonesMask = CoopSpawnNodeSelector.BuildUnlockedZonesMask(_unlockedZones);
+                Span<PlayerViewFrustum> frustums = stackalloc PlayerViewFrustum[1];
+                int frustumCount = 0;
+                if (_localPlayer != null)
+                {
+                    Transform eyeTr = _localPlayer.ViewCamera != null
+                        ? _localPlayer.ViewCamera.transform
+                        : _localPlayer.transform;
+                    Vector3 pPos = _localPlayer.transform.position;
+                    float feetY = _localPlayer.ViewCamera != null
+                        ? eyeTr.position.y - 1.55f
+                        : pPos.y - 0.90f;
+                    Vector3 pFwd = eyeTr.forward;
+                    frustums[0] = new PlayerViewFrustum(
+                        new Vec3(pPos.x, feetY, pPos.z),
+                        new Vec3(pFwd.x, pFwd.y, pFwd.z));
+                    frustumCount = 1;
+                }
+
+                ReadOnlySpan<PlayerViewFrustum> frustumSpan = frustumCount > 0
+                    ? frustums.Slice(0, 1)
+                    : ReadOnlySpan<PlayerViewFrustum>.Empty;
+
+                selectedPoint = entry.IsRequeued && _localPlayer != null
+                    ? SpawnNodeSelector.SelectNearestValidNodeToPoint(unlockedZonesMask, frustumSpan, _localPlayer.transform.position, out _)
+                    : SpawnNodeSelector.SelectValidSpawnPoint(unlockedZonesMask, frustumSpan, out _);
+            }
+
+            if (selectedPoint == null && _spawnPoints.Count > 0)
+            {
+                _eligibleSpawns.Clear();
+                for (int i = 0; i < _spawnPoints.Count; i++)
+                {
+                    if (_spawnPoints[i] != null && _unlockedZones.Contains(_spawnPoints[i].ZoneId))
+                        _eligibleSpawns.Add(_spawnPoints[i]);
+                }
+                if (_eligibleSpawns.Count == 0)
+                    _eligibleSpawns.Add(_spawnPoints[0]);
+
+                selectedPoint = _eligibleSpawns[_spawnRoundRobin % _eligibleSpawns.Count];
                 _spawnRoundRobin++;
-                spawnPos = pt.transform.position;
-                spawnRot = pt.transform.rotation;
-                barricade = pt.Barricade;
+            }
+
+            if (selectedPoint != null)
+            {
+                spawnPos = selectedPoint.transform.position;
+                spawnRot = selectedPoint.transform.rotation;
+                barricade = selectedPoint.Barricade;
             }
 
             GameObject prefab = _themeCatalog != null ? _themeCatalog.GetZombiePrefab(entry.Archetype) : null;
@@ -263,7 +369,11 @@ namespace LastSignal.CoopZombies.Runtime
 
             ZombieArchetypeSpec spec = Catalog.Zombies[entry.Archetype];
             Transform playerTr = _localPlayer != null ? _localPlayer.transform : transform;
-            agent.Initialize(entityId, entry.Archetype, entry.InitialHealth, spec, this, barricade, playerTr, _themeCatalog);
+            float maxHp = entry.OriginalMaxHealth > 0f ? entry.OriginalMaxHealth : entry.InitialHealth;
+            agent.Initialize(entityId, entry.Archetype, maxHp, spec, this, barricade, playerTr, _themeCatalog, entry.InitialHealth);
+            if (entry.IsRequeued && (entry.PreservedDismemberMask != 0 || entry.PreservedIsCrawler || entry.PreservedBossNodulesBroken > 0))
+                agent.RestorePreservedDismemberState(entry.PreservedDismemberMask, entry.PreservedIsCrawler, entry.PreservedBossNodulesBroken);
+
             _activeAgents.Add(agent);
             _spawnDirector?.RegisterAgent(agent);
         }
@@ -271,11 +381,142 @@ namespace LastSignal.CoopZombies.Runtime
         public void RequeueZombie(CoopZombieAgent agent)
         {
             if (agent == null || agent.IsDead) return;
+
+            bool requeued = WaveDirector.RequeueStrandedZombie(
+                agent.EntityId,
+                agent.Archetype,
+                agent.CurrentHealth,
+                agent.DismemberMask,
+                agent.IsCrawler,
+                agent.BossNodulesBroken);
+
+            if (!requeued)
+            {
+                // Exfil siege entities use synthetic IDs outside WaveDirector: warp them cleanly if needed rather than deleting.
+                if (Phase == MatchPhase.ExfilSiege && SpawnNodeSelector != null && SpawnNodeSelector.NodeCount > 0 && _localPlayer != null)
+                {
+                    int unlockedZonesMask = CoopSpawnNodeSelector.BuildUnlockedZonesMask(_unlockedZones);
+                    Transform eyeTr = _localPlayer.ViewCamera != null ? _localPlayer.ViewCamera.transform : _localPlayer.transform;
+                    Vector3 pPos = _localPlayer.transform.position;
+                    float feetY = _localPlayer.ViewCamera != null ? eyeTr.position.y - 1.55f : pPos.y - 0.90f;
+                    Span<PlayerViewFrustum> frustums = stackalloc PlayerViewFrustum[1];
+                    frustums[0] = new PlayerViewFrustum(new Vec3(pPos.x, feetY, pPos.z), new Vec3(eyeTr.forward.x, eyeTr.forward.y, eyeTr.forward.z));
+                    CoopZombieSpawnPoint node = SpawnNodeSelector.SelectNearestValidNodeToPoint(unlockedZonesMask, frustums, pPos, out _);
+                    if (node != null)
+                        agent.transform.SetPositionAndRotation(node.transform.position, node.transform.rotation);
+                }
+                return;
+            }
+
             _activeAgents.Remove(agent);
             _spawnDirector?.UnregisterAgent(agent);
             agent.NotifyDespawning();
-            WaveDirector.RequeueStrandedZombie(agent.EntityId, agent.Archetype, agent.CurrentHealth);
             Destroy(agent.gameObject);
+        }
+
+        public bool TryAcquireZombieAttackToken(int playerSlot, float currentTime)
+        {
+            return AttackTokenArbitrator == null || AttackTokenArbitrator.TryAcquireAttackToken(playerSlot, currentTime);
+        }
+
+        public int GetLocalNoiseDecoyCharges()
+        {
+            if (Escrow == null) return 0;
+            return Escrow.GetPlayer(LocalPlayerId).NoiseDecoyCharges;
+        }
+
+        public bool TryCraftNoiseDecoy(CoopPlayerController player)
+        {
+            if (Escrow == null) return false;
+            var tx = Escrow.CraftNoiseDecoy(NextCommandId(), LocalPlayerId);
+            if (!tx.Succeeded)
+            {
+                if (tx.Status == TransactionStatus.AlreadyOwned)
+                    ShowRewardToast($"NOISE DECOY FULL ({BalanceCatalog.NoiseDecoyMaxCharges}/{BalanceCatalog.NoiseDecoyMaxCharges})");
+                else if (tx.Status == TransactionStatus.InsufficientFunds)
+                    ShowRewardToast($"NEED {BalanceCatalog.NoiseDecoySalvageCost} SALVAGE");
+                ResolvePriorityAudio()?.PlayUiDeniedCue();
+                return false;
+            }
+
+            Vector3 cuePos = player != null ? player.transform.position : GetLocalAudioCueOrigin();
+            PlayStationPurchaseCue(cuePos);
+            PlayerMatchLedger ledger = Escrow.GetPlayer(LocalPlayerId);
+            ShowRewardToast($"NOISE DECOY CRAFTED ({ledger.NoiseDecoyCharges}/{BalanceCatalog.NoiseDecoyMaxCharges})");
+            return true;
+        }
+
+        public bool TryThrowNoiseDecoy(
+            CoopPlayerController player,
+            Vector3 origin,
+            Vector3 direction,
+            out CoopNoiseDecoyThrowable spawned)
+        {
+            spawned = null;
+            if (Escrow == null || Escrow.TryConsumeNoiseDecoy(NextCommandId(), LocalPlayerId) != TransactionStatus.Committed)
+                return false;
+
+            Vector3 launchVelocity = direction.sqrMagnitude > 2.0f
+                ? direction
+                : (direction.sqrMagnitude > 0.0001f ? direction.normalized * 14f + Vector3.up * 3.5f : Vector3.zero);
+
+            spawned = AcquirePooledDecoy();
+            spawned.Launch(
+                origin,
+                launchVelocity,
+                this,
+                _themeCatalog,
+                ResolvePriorityAudio(),
+                _noiseBridge,
+                _spawnDirector,
+                (ulong)LocalPlayerId.Slot,
+                player,
+                ResolveVfxPool(player));
+            return true;
+        }
+
+        private CoopNoiseDecoyThrowable AcquirePooledDecoy()
+        {
+            for (int i = 0; i < _decoyPool.Length; i++)
+            {
+                int idx = (_decoyPoolCursor + i) % _decoyPool.Length;
+                CoopNoiseDecoyThrowable slot = _decoyPool[idx];
+                if (slot != null && !slot.gameObject.activeSelf)
+                {
+                    _decoyPoolCursor = (idx + 1) % _decoyPool.Length;
+                    return slot;
+                }
+            }
+
+            for (int i = 0; i < _decoyPool.Length; i++)
+            {
+                if (_decoyPool[i] == null)
+                {
+                    var decoyGo = new GameObject($"NoiseDecoy_Pooled_{i}");
+                    _decoyPool[i] = decoyGo.AddComponent<CoopNoiseDecoyThrowable>();
+                    _decoyPoolCursor = (i + 1) % _decoyPool.Length;
+                    return _decoyPool[i];
+                }
+            }
+
+            CoopNoiseDecoyThrowable recycled = _decoyPool[_decoyPoolCursor];
+            recycled.ForceCancelAndRecycle();
+            _decoyPoolCursor = (_decoyPoolCursor + 1) % _decoyPool.Length;
+            return recycled;
+        }
+
+        private CoopVfxPoolManager ResolveVfxPool(CoopPlayerController player)
+        {
+            if (_vfxPool != null)
+                return _vfxPool;
+
+            if (player != null)
+                _vfxPool = player.GetComponent<CoopVfxPoolManager>();
+            if (_vfxPool == null && _localPlayer != null)
+                _vfxPool = _localPlayer.GetComponent<CoopVfxPoolManager>();
+            if (_vfxPool == null)
+                _vfxPool = FindAnyObjectByType<CoopVfxPoolManager>();
+            return _vfxPool;
         }
 
         public void NotifyZombieHit(CoopPlayerController attacker, HitFeedbackTier hitTier = HitFeedbackTier.Body)
@@ -285,14 +526,41 @@ namespace LastSignal.CoopZombies.Runtime
                 SpAwarded?.Invoke(tx.SignalPointsDelta, hitTier);
         }
 
+        public void NotifyDismembermentFeedback(Vector3 worldPos, bool isHeadPop, bool isCrawlerConversion)
+        {
+            CoopPriorityAudioDirector audio = ResolvePriorityAudio();
+            if (audio == null || audio.Catalog == null)
+                return;
+
+            if (isHeadPop)
+            {
+                AudioClip[] headClips = audio.Catalog.HitKillClips != null && audio.Catalog.HitKillClips.Length > 0
+                    ? audio.Catalog.HitKillClips
+                    : audio.Catalog.ZombieDeathClips;
+                audio.PlayZombieAudio(headClips, worldPos, AudioPriorityTier.CombatFeedback);
+            }
+            else if (isCrawlerConversion)
+            {
+                AudioClip[] crawlClips = audio.Catalog.ZombieCrawlClips != null && audio.Catalog.ZombieCrawlClips.Length > 0
+                    ? audio.Catalog.ZombieCrawlClips
+                    : audio.Catalog.ZombieHurtClips;
+                audio.PlayZombieAudio(crawlClips, worldPos, AudioPriorityTier.CombatFeedback);
+            }
+            else
+            {
+                audio.PlayZombieAudio(audio.Catalog.ZombieHurtClips, worldPos, AudioPriorityTier.CombatFeedback);
+            }
+        }
+
         public void NotifyZombieKilled(CoopZombieAgent agent, bool isHeadshot, bool isMelee, CoopPlayerController attacker)
         {
             _activeAgents.Remove(agent);
             _spawnDirector?.UnregisterAgent(agent);
 
+            bool headPopped = agent != null && agent.WasHeadPopped;
             CombatRewardType rewardType = isMelee
                 ? CombatRewardType.MeleeKill
-                : (isHeadshot ? CombatRewardType.HeadshotKill : CombatRewardType.BodyKill);
+                : ((isHeadshot || headPopped) ? CombatRewardType.HeadshotKill : CombatRewardType.BodyKill);
 
             var tx = Escrow.AwardCombatAction(NextCommandId(), LocalPlayerId, rewardType, doubleSignalActive: false);
             if (tx.Succeeded && tx.SignalPointsDelta > 0)
@@ -307,7 +575,9 @@ namespace LastSignal.CoopZombies.Runtime
                 Escrow.GrantSalvage(LocalPlayerId, salvageDrop);
             }
 
-            string tag = isMelee ? "MELEE KILL" : (isHeadshot ? "HEADSHOT" : "KILL");
+            string tag = isMelee
+                ? "MELEE KILL"
+                : (headPopped ? "HEAD-POP" : (isHeadshot ? "HEADSHOT" : "KILL"));
             ShowRewardToast(salvageDrop > 0
                 ? $"{tag}  +{tx.SignalPointsDelta} SP  +{salvageDrop} Salvage"
                 : $"{tag}  +{tx.SignalPointsDelta} SP");
@@ -316,8 +586,12 @@ namespace LastSignal.CoopZombies.Runtime
             {
                 if (reward.HasValue)
                 {
-                    if (reward.Value.GrantMaxAmmo && _localPlayer != null)
-                        _localPlayer.Loadout.GrantMaxAmmo();
+                    if (reward.Value.GrantMaxAmmo)
+                    {
+                        if (_localPlayer != null)
+                            _localPlayer.Loadout.GrantMaxAmmo();
+                        Escrow.RefillLivingSquadTacticalCharges(1);
+                    }
                     if (reward.Value.BonusSalvagePerPlayer > 0)
                         Escrow.GrantSalvage(LocalPlayerId, reward.Value.BonusSalvagePerPlayer);
 
@@ -332,13 +606,33 @@ namespace LastSignal.CoopZombies.Runtime
 
         public void NotifyPlayerDamaged(int amount, Vector3 sourcePos)
         {
+            NotifyPlayerDamaged(amount, sourcePos, ZombieArchetype.Shambler);
+        }
+
+        public void NotifyPlayerDamaged(int amount, Vector3 sourcePos, ZombieArchetype attackerArchetype)
+        {
             if (_localPlayer == null) return;
             PlayerMatchLedger ledger = Escrow.GetPlayer(LocalPlayerId);
             if (ledger.IsDowned || ledger.IsDead) return;
 
             _lastDamageTime = Time.time;
-            if (_localPlayer.ApplyDamage(amount))
+
+            float armorBeforeHit = _localPlayer.CurrentArmor;
+            int hpDamage = amount;
+            if (armorBeforeHit > 0f && amount > 0)
             {
+                float absorbed = Mathf.Min(armorBeforeHit, amount * 0.5f);
+                _localPlayer.SetArmor(armorBeforeHit - absorbed);
+                hpDamage = Mathf.Max(1, Mathf.RoundToInt(amount - absorbed));
+            }
+            else if (amount > 0 && ArchetypeBleedProcEvaluator.EvaluateBleedProc(attackerArchetype, Catalog, armorBeforeHit, ++_bleedSeed))
+            {
+                _localPlayer.ApplyBleed();
+            }
+
+            if (_localPlayer.ApplyDamage(hpDamage))
+            {
+                _localPlayer.ClearBleed();
                 Escrow.EnterDownedState(LocalPlayerId);
                 SetBanner("YOU ARE DOWNED! HOLD [F] FOR FIELD SELF-REVIVE", 5.0f);
 
@@ -346,6 +640,46 @@ namespace LastSignal.CoopZombies.Runtime
                 if (audio != null && audio.Catalog != null)
                     audio.PlayThreatCue(audio.Catalog.TeammateDownedClips, _localPlayer.transform.position);
             }
+        }
+
+        public void NotifyPlayerAuditoryEvent(Vector3 position, float radiusMeters, float intensity, bool isReload)
+        {
+            _spawnDirector?.BroadcastAuditoryEvent(position, radiusMeters, intensity, isReload);
+        }
+
+        public void SetThreatSubtitle(string text, float duration)
+        {
+            ThreatSubtitleMessage = text ?? string.Empty;
+            ThreatSubtitleTimer = duration;
+        }
+
+        public void EmitDirectionalThreatSubtitle(string baseTag, Vector3 sourcePos)
+        {
+            if (string.IsNullOrEmpty(baseTag))
+                return;
+
+            string msg = baseTag;
+            if (_localPlayer != null)
+            {
+                Vector3 toSource = sourcePos - _localPlayer.transform.position;
+                toSource.y = 0f;
+                if (toSource.sqrMagnitude > 0.01f)
+                {
+                    float rightDot = Vector3.Dot(_localPlayer.transform.right, toSource.normalized);
+                    if (string.Equals(baseTag, "HOWLER SCREAM", StringComparison.Ordinal))
+                    {
+                        msg = rightDot > 0.30f ? "[HOWLER SCREAM -> RIGHT]"
+                            : (rightDot < -0.30f ? "[HOWLER SCREAM <- LEFT]" : "[HOWLER SCREAM ^ AHEAD]");
+                    }
+                    else if (string.Equals(baseTag, "[SIGNAL HUSK CHARGE]", StringComparison.Ordinal))
+                    {
+                        msg = rightDot > 0.30f ? "[SIGNAL HUSK CHARGE -> RIGHT]"
+                            : (rightDot < -0.30f ? "[SIGNAL HUSK CHARGE <- LEFT]" : "[SIGNAL HUSK CHARGE]");
+                    }
+                }
+            }
+
+            SetThreatSubtitle(msg, 1.5f);
         }
 
         public void NotifyBarricadeTorn(Vector3 pos)
@@ -609,11 +943,39 @@ namespace LastSignal.CoopZombies.Runtime
         {
             _spawnPoints.Clear();
             _spawnPoints.AddRange(FindObjectsByType<CoopZombieSpawnPoint>());
+            SpawnNodeSelector?.ConfigureNodes(_spawnPoints);
 
             _barricades.Clear();
             CoopBarricadeWindow[] windows = FindObjectsByType<CoopBarricadeWindow>();
             for (int i = 0; i < windows.Length; i++)
                 RegisterDynamicBarricade(windows[i]);
+        }
+
+        private ICoopGameplayNoiseBridge ResolveGameplayNoiseBridge()
+        {
+            ICoopGameplayNoiseBridge bridge = GetComponent<ICoopGameplayNoiseBridge>()
+                ?? GetComponentInChildren<ICoopGameplayNoiseBridge>(true);
+
+            if (bridge == null && _localPlayer != null)
+            {
+                bridge = _localPlayer.GetComponent<ICoopGameplayNoiseBridge>()
+                    ?? _localPlayer.GetComponentInChildren<ICoopGameplayNoiseBridge>(true);
+            }
+
+            if (bridge == null)
+            {
+                MonoBehaviour[] behaviours = FindObjectsByType<MonoBehaviour>();
+                for (int i = 0; i < behaviours.Length; i++)
+                {
+                    if (behaviours[i] is ICoopGameplayNoiseBridge found)
+                    {
+                        bridge = found;
+                        break;
+                    }
+                }
+            }
+
+            return bridge;
         }
 
         private void ApplyPowerGridLighting(bool online, bool blackout)
@@ -641,7 +1003,19 @@ namespace LastSignal.CoopZombies.Runtime
                 }
             }
             _activeAgents.Clear();
+            RecycleAllPooledDecoys();
             _spawnDirector?.ClearAll();
+            _severedLimbPool?.ClearAllLimbs();
+            AttackTokenArbitrator?.Reset();
+        }
+
+        private void RecycleAllPooledDecoys()
+        {
+            for (int i = 0; i < _decoyPool.Length; i++)
+            {
+                if (_decoyPool[i] != null)
+                    _decoyPool[i].ForceCancelAndRecycle();
+            }
         }
 
         private void RestartArena()
@@ -743,11 +1117,22 @@ namespace LastSignal.CoopZombies.Runtime
                 localPresenter.ResetAllFeedback();
 
             _priorityAudio?.ResetAllVoices();
+            _severedLimbPool?.ClearAllLimbs();
+            RecycleAllPooledDecoys();
+            _noiseBridge?.ResetSession();
+            AttackTokenArbitrator?.Reset();
+        }
+
+        private void OnDisable()
+        {
+            RecycleAllPooledDecoys();
+            _spawnDirector?.ClearAll();
         }
 
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            SpAwarded = null;
             ResetCombatFeedbackAndVfxPools();
             Transport?.Disconnect();
         }

@@ -23,7 +23,8 @@ namespace LastSignal.CoopZombies.Domain
         HeadshotKill = 2,
         MeleeKill = 3,
         ReviveTeammate = 4,
-        RelayQuestStep = 5
+        RelayQuestStep = 5,
+        HeadPopBonus = 6
     }
 
     public readonly struct TransactionResult
@@ -54,6 +55,7 @@ namespace LastSignal.CoopZombies.Domain
         public bool IsDead { get; internal set; }
         public float DownedElapsedSeconds { get; internal set; }
         public int PerksDecayedCount { get; internal set; }
+        public int NoiseDecoyCharges { get; internal set; }
 
         private readonly List<PerkType> _activePerks = new List<PerkType>(BalanceCatalog.ExpandedMaxPerkSlots);
         public IReadOnlyList<PerkType> ActivePerks => _activePerks;
@@ -71,6 +73,22 @@ namespace LastSignal.CoopZombies.Domain
             if (_activePerks.Count == 0) return false;
             _activePerks.RemoveAt(_activePerks.Count - 1);
             return true;
+        }
+
+        internal void Reset(int startingSp)
+        {
+            SignalPoints = startingSp;
+            Salvage = 0;
+            BarricadeSpEarnedThisWave = 0;
+            MaxPerkSlots = BalanceCatalog.DefaultMaxPerkSlots;
+            WeaponOverclockTier = OverclockTier.Tier0;
+            WeaponAmmoMod = AmmoModType.None;
+            IsDowned = false;
+            IsDead = false;
+            DownedElapsedSeconds = 0f;
+            PerksDecayedCount = 0;
+            NoiseDecoyCharges = 0;
+            _activePerks.Clear();
         }
     }
 
@@ -152,6 +170,7 @@ namespace LastSignal.CoopZombies.Domain
                 case CombatRewardType.MeleeKill: baseSp = BalanceCatalog.MeleeKillSpReward; break;
                 case CombatRewardType.ReviveTeammate: baseSp = 150; break;
                 case CombatRewardType.RelayQuestStep: baseSp = 500; break;
+                case CombatRewardType.HeadPopBonus: baseSp = BalanceCatalog.HeadPopCritBonusSp; break;
                 default: return new TransactionResult(TransactionStatus.InvalidState);
             }
 
@@ -216,6 +235,8 @@ namespace LastSignal.CoopZombies.Domain
         {
             if (_processedCommands.Contains(commandId))
                 return new TransactionResult(TransactionStatus.DuplicateIgnored);
+            if (costSp < 0)
+                return new TransactionResult(TransactionStatus.InvalidState);
             if (_unlockedZones.Contains(zoneId))
                 return new TransactionResult(TransactionStatus.ZoneAlreadyUnlocked);
             if (!_players.TryGetValue(playerId, out var ledger) || ledger.IsDowned || ledger.IsDead)
@@ -233,6 +254,8 @@ namespace LastSignal.CoopZombies.Domain
         {
             if (_processedCommands.Contains(commandId))
                 return new TransactionResult(TransactionStatus.DuplicateIgnored);
+            if (costSp < 0)
+                return new TransactionResult(TransactionStatus.InvalidState);
             if (PowerGridOnline)
                 return new TransactionResult(TransactionStatus.AlreadyOwned);
             if (!_players.TryGetValue(playerId, out var ledger) || ledger.IsDowned || ledger.IsDead)
@@ -314,6 +337,88 @@ namespace LastSignal.CoopZombies.Domain
             return new TransactionResult(TransactionStatus.Committed,
                 signalPointsDelta: -BalanceCatalog.AmmoModCostSp,
                 salvageDelta: -BalanceCatalog.AmmoModCostSalvage);
+        }
+
+        public TransactionResult CraftNoiseDecoy(CommandId commandId, MatchPlayerId playerId)
+        {
+            if (commandId.Sequence <= 0)
+                return new TransactionResult(TransactionStatus.InvalidState);
+            if (_processedCommands.Contains(commandId))
+                return new TransactionResult(TransactionStatus.DuplicateIgnored);
+            if (!_players.TryGetValue(playerId, out var ledger) || ledger.IsDowned || ledger.IsDead)
+                return new TransactionResult(TransactionStatus.InvalidState);
+            if (ledger.NoiseDecoyCharges >= BalanceCatalog.NoiseDecoyMaxCharges)
+                return new TransactionResult(TransactionStatus.AlreadyOwned);
+            if (ledger.Salvage < BalanceCatalog.NoiseDecoySalvageCost)
+                return new TransactionResult(TransactionStatus.InsufficientFunds);
+
+            ledger.Salvage -= BalanceCatalog.NoiseDecoySalvageCost;
+            ledger.NoiseDecoyCharges++;
+            _processedCommands.Add(commandId);
+            return new TransactionResult(TransactionStatus.Committed, salvageDelta: -BalanceCatalog.NoiseDecoySalvageCost);
+        }
+
+        public TransactionStatus TryConsumeNoiseDecoy(CommandId commandId, MatchPlayerId playerId)
+        {
+            if (commandId.Sequence <= 0)
+                return TransactionStatus.InvalidState;
+            if (_processedCommands.Contains(commandId))
+                return TransactionStatus.DuplicateIgnored;
+            if (!_players.TryGetValue(playerId, out var ledger) || ledger.IsDowned || ledger.IsDead)
+                return TransactionStatus.InvalidState;
+            if (ledger.NoiseDecoyCharges <= 0)
+                return TransactionStatus.InsufficientFunds;
+
+            ledger.NoiseDecoyCharges--;
+            _processedCommands.Add(commandId);
+            return TransactionStatus.Committed;
+        }
+
+        public bool TryConsumeNoiseDecoy(MatchPlayerId playerId)
+        {
+            if (!_players.TryGetValue(playerId, out var ledger) || ledger.IsDowned || ledger.IsDead)
+                return false;
+            if (ledger.NoiseDecoyCharges <= 0)
+                return false;
+
+            ledger.NoiseDecoyCharges--;
+            return true;
+        }
+
+        public void GrantNoiseDecoyCharges(MatchPlayerId playerId, int count)
+        {
+            if (count <= 0) return;
+            if (!_players.TryGetValue(playerId, out var ledger) || ledger.IsDead)
+                return;
+            int remainingCapacity = BalanceCatalog.NoiseDecoyMaxCharges - ledger.NoiseDecoyCharges;
+            if (remainingCapacity <= 0) return;
+            ledger.NoiseDecoyCharges += Math.Min(count, remainingCapacity);
+        }
+
+        public void RefillLivingSquadTacticalCharges(int chargesToAdd = 1)
+        {
+            if (chargesToAdd <= 0)
+                return;
+
+            foreach (var ledger in _players.Values)
+            {
+                if (ledger.IsDead)
+                    continue;
+
+                int remainingCapacity = BalanceCatalog.NoiseDecoyMaxCharges - ledger.NoiseDecoyCharges;
+                if (remainingCapacity > 0)
+                    ledger.NoiseDecoyCharges += Math.Min(chargesToAdd, remainingCapacity);
+            }
+        }
+
+        public void Reset(int startingSp = 500)
+        {
+            _processedCommands.Clear();
+            _unlockedZones.Clear();
+            PowerGridOnline = false;
+
+            foreach (var ledger in _players.Values)
+                ledger.Reset(startingSp);
         }
 
         public void EnterDownedState(MatchPlayerId playerId)

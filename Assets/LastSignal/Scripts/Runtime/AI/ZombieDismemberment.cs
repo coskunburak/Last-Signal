@@ -137,7 +137,8 @@ namespace LastSignal
             {
                 if (binding.visualSeverApproved && ZombieGorePreference.GraphicGoreEnabled)
                     ZombieDetachedPartPool.Spawn(binding.attachedRenderers, binding.detachAnchor,
-                        binding.detachedColliderCenter, binding.detachedColliderSize, hit.Direction, binding.impulse, transform);
+                        binding.detachedColliderCenter, binding.detachedColliderSize, hit.Direction, binding.impulse,
+                        binding.fatalOnSever ? null : transform);
                 SetVisible(binding, false);
                 if (binding.visualSeverApproved && ZombieGorePreference.GraphicGoreEnabled)
                     SeverPresented?.Invoke(new ZombieSeverPresentation(hit.BodyPart,

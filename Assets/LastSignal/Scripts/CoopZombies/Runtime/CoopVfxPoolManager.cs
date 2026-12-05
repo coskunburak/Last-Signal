@@ -20,6 +20,7 @@ namespace LastSignal.CoopZombies.Runtime
         public const int MaxBloodImpacts = BalanceCatalog.VfxBloodBurstPoolCap;
         public const int MaxBloodDecals = BalanceCatalog.VfxBloodDecalPoolCap;
         public const int MaxSeveredLimbs = BalanceCatalog.VfxSeveredLimbPoolCap;
+        public const int ExplosionPoolCapacity = 4;
 
         private const int VfxLayer = 2; // Ignore Raycast
         private const int ProbeLayerMask = ~((1 << 2) | (1 << 29));
@@ -31,6 +32,7 @@ namespace LastSignal.CoopZombies.Runtime
         private const float DustBurstDurationSeconds = 0.45f;
         private const float BloodDecalDurationSeconds = 12.0f;
         private const float SeveredLimbDurationSeconds = 12.0f;
+        private const float ExplosionDurationSeconds = 0.38f;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -46,6 +48,8 @@ namespace LastSignal.CoopZombies.Runtime
         private static readonly Color CrimsonBloodColor = new Color(0.680f, 0.040f, 0.050f, 0.95f);
         private static readonly Color ReducedGoreDustColor = new Color(0.360f, 0.340f, 0.320f, 0.85f);
         private static readonly Color BloodDecalBaseColor = new Color(0.780f, 0.070f, 0.070f, 0.92f);
+        private static readonly Color ExplosionFlashBaseColor = new Color(1.000f, 0.720f, 0.250f, 0.90f);
+        private static readonly Color ExplosionRingBaseColor = new Color(0.950f, 0.820f, 0.450f, 0.85f);
 
         [SerializeField] private CoopPolygonThemeCatalog _themeCatalog;
 
@@ -110,12 +114,26 @@ namespace LastSignal.CoopZombies.Runtime
             public GameObject LimbRoot;
         }
 
+        private sealed class ExplosionSlot
+        {
+            public GameObject Root;
+            public Transform FlashTransform;
+            public MeshRenderer FlashRenderer;
+            public MaterialPropertyBlock FlashBlock;
+            public Transform RingTransform;
+            public MeshRenderer RingRenderer;
+            public MaterialPropertyBlock RingBlock;
+            public float TargetRadiusMeters;
+            public float Elapsed;
+        }
+
         private CoopRingBufferPool<CasingSlot> _casingPool;
         private CoopRingBufferPool<MuzzleTracerSlot> _tracerPool;
         private CoopRingBufferPool<SparkBurstSlot> _sparkPool;
         private CoopRingBufferPool<BloodBurstSlot> _bloodBurstPool;
         private CoopRingBufferPool<BloodDecalSlot> _bloodDecalPool;
         private CoopRingBufferPool<SeveredLimbSlot> _severedLimbPool;
+        private CoopRingBufferPool<ExplosionSlot> _explosionPool;
 
         private Action<CasingSlot> _onCasingExpired;
         private Action<MuzzleTracerSlot> _onTracerExpired;
@@ -123,6 +141,7 @@ namespace LastSignal.CoopZombies.Runtime
         private Action<BloodBurstSlot> _onBloodBurstExpired;
         private Action<BloodDecalSlot> _onBloodDecalExpired;
         private Action<SeveredLimbSlot> _onSeveredLimbExpired;
+        private Action<ExplosionSlot> _onExplosionExpired;
 
         private readonly RaycastHit[] _casingHits = new RaycastHit[4];
         private readonly RaycastHit[] _decalProbes = new RaycastHit[8];
@@ -133,6 +152,8 @@ namespace LastSignal.CoopZombies.Runtime
         private Material _sparkMat;
         private Material _dustMat;
         private Material _decalMat;
+        private Material _explosionFlashMat;
+        private Material _explosionRingMat;
 
         private Material _ownedCasingMat;
         private Material _ownedTracerMat;
@@ -140,6 +161,9 @@ namespace LastSignal.CoopZombies.Runtime
         private Material _ownedSparkMat;
         private Material _ownedDustMat;
         private Material _ownedDecalMat;
+        private Material _ownedExplosionFlashMat;
+        private Material _ownedExplosionRingMat;
+        private Mesh _shockwaveRingMesh;
 
         private CoopPolygonThemeCatalog _initializedCatalog;
         private GameObject _currentBloodPrefab;
@@ -154,6 +178,7 @@ namespace LastSignal.CoopZombies.Runtime
         public int EvictedBloodDecals => _bloodDecalPool != null ? _bloodDecalPool.EvictionCount : 0;
         public int ActiveSeveredLimbCount => _severedLimbPool != null ? _severedLimbPool.ActiveCount : 0;
         public int EvictedSeveredLimbs => _severedLimbPool != null ? _severedLimbPool.EvictionCount : 0;
+        public int ActiveExplosionBursts => _explosionPool != null ? _explosionPool.ActiveCount : 0;
         public Color LastTracerColor { get; private set; }
         public bool LastImpactUsedReducedGoreDust { get; private set; }
         public bool LastSparkWasArmorRicochet { get; private set; }
@@ -190,6 +215,16 @@ namespace LastSignal.CoopZombies.Runtime
             ReleaseOwnedMaterial(ref _ownedSparkMat);
             ReleaseOwnedMaterial(ref _ownedDustMat);
             ReleaseOwnedMaterial(ref _ownedDecalMat);
+            ReleaseOwnedMaterial(ref _ownedExplosionFlashMat);
+            ReleaseOwnedMaterial(ref _ownedExplosionRingMat);
+            if (_shockwaveRingMesh != null)
+            {
+                if (Application.isPlaying)
+                    Destroy(_shockwaveRingMesh);
+                else
+                    DestroyImmediate(_shockwaveRingMesh);
+                _shockwaveRingMesh = null;
+            }
         }
 
         private void Update()
@@ -224,6 +259,8 @@ namespace LastSignal.CoopZombies.Runtime
             var sparksRoot = CreateContainer("SparkBurstsPool");
             var bloodBurstsRoot = CreateContainer("BloodBurstsPool");
             var bloodDecalsRoot = CreateContainer("BloodDecalsPool");
+            var explosionsRoot = CreateContainer("ExplosionsPool");
+            _shockwaveRingMesh = CreateShockwaveRingMesh();
 
             _casingPool = new CoopRingBufferPool<CasingSlot>(MaxCasings, i => CreateCasingSlot(casingsRoot, i));
             _tracerPool = new CoopRingBufferPool<MuzzleTracerSlot>(MaxMuzzleTracers, i => CreateMuzzleTracerSlot(tracersRoot, i));
@@ -231,6 +268,7 @@ namespace LastSignal.CoopZombies.Runtime
             _bloodBurstPool = new CoopRingBufferPool<BloodBurstSlot>(MaxBloodImpacts, i => CreateBloodBurstSlot(bloodBurstsRoot, _currentBloodPrefab, i));
             _bloodDecalPool = new CoopRingBufferPool<BloodDecalSlot>(MaxBloodDecals, i => CreateBloodDecalSlot(bloodDecalsRoot, i));
             _severedLimbPool = new CoopRingBufferPool<SeveredLimbSlot>(MaxSeveredLimbs, _ => new SeveredLimbSlot());
+            _explosionPool = new CoopRingBufferPool<ExplosionSlot>(ExplosionPoolCapacity, i => CreateExplosionSlot(explosionsRoot, i));
 
             IsInitialized = true;
             if (isActiveAndEnabled)
@@ -257,10 +295,12 @@ namespace LastSignal.CoopZombies.Runtime
             _bloodBurstPool.TickExpirations(SimulatedTime, _onBloodBurstExpired);
             _bloodDecalPool.TickExpirations(SimulatedTime, _onBloodDecalExpired);
             _severedLimbPool.TickExpirations(SimulatedTime, _onSeveredLimbExpired);
+            _explosionPool.TickExpirations(SimulatedTime, _onExplosionExpired);
 
             StepCasings(clampedDt);
             StepTracers(clampedDt);
             StepBloodDecals();
+            StepExplosions(clampedDt);
         }
 
         public void ResetAllPools()
@@ -274,9 +314,44 @@ namespace LastSignal.CoopZombies.Runtime
             _bloodBurstPool.ClearAll(_onBloodBurstExpired);
             _bloodDecalPool.ClearAll(_onBloodDecalExpired);
             _severedLimbPool.ClearAll(_onSeveredLimbExpired);
+            _explosionPool.ClearAll(_onExplosionExpired);
 
             LastImpactUsedReducedGoreDust = false;
             LastSparkWasArmorRicochet = false;
+        }
+
+        public void SpawnExplosionBurst(Vector3 worldPos, float radiusMeters)
+        {
+            if (!IsInitialized)
+                Initialize(_themeCatalog);
+
+            float safeRadius = (float.IsNaN(radiusMeters) || float.IsInfinity(radiusMeters) || radiusMeters <= 0f)
+                ? BalanceCatalog.NoiseDecoyDetonationRadiusMeters
+                : Mathf.Clamp(radiusMeters, 0.5f, 25f);
+
+            ExplosionSlot slot = _explosionPool.AcquireNext(SimulatedTime, ExplosionDurationSeconds, out _);
+            slot.TargetRadiusMeters = safeRadius;
+            slot.Elapsed = 0f;
+            slot.Root.transform.SetPositionAndRotation(worldPos, Quaternion.identity);
+
+            float initialFlashScale = safeRadius * 0.30f;
+            slot.FlashTransform.localScale = new Vector3(initialFlashScale, initialFlashScale, initialFlashScale);
+            slot.FlashBlock.SetColor(BaseColorId, ExplosionFlashBaseColor);
+            slot.FlashBlock.SetColor(ColorId, ExplosionFlashBaseColor);
+            slot.FlashRenderer.SetPropertyBlock(slot.FlashBlock);
+
+            float initialRingRadius = safeRadius * 0.15f;
+            slot.RingTransform.localScale = new Vector3(initialRingRadius, 1f, initialRingRadius);
+            slot.RingBlock.SetColor(BaseColorId, ExplosionRingBaseColor);
+            slot.RingBlock.SetColor(ColorId, ExplosionRingBaseColor);
+            slot.RingRenderer.SetPropertyBlock(slot.RingBlock);
+
+            slot.Root.SetActive(true);
+
+            // 3 radial mechanical spark bursts (respects Reduced Gore: no blood/gore emitted).
+            SpawnSparkBurst(worldPos + new Vector3(0.35f, 0.25f, 0.0f), new Vector3(0.75f, 0.66f, 0.0f).normalized, isArmorRicochet: true);
+            SpawnSparkBurst(worldPos + new Vector3(-0.25f, 0.25f, 0.28f), new Vector3(-0.58f, 0.66f, 0.48f).normalized, isArmorRicochet: true);
+            SpawnSparkBurst(worldPos + new Vector3(-0.18f, 0.25f, -0.30f), new Vector3(-0.42f, 0.68f, -0.60f).normalized, isArmorRicochet: true);
         }
 
         public bool RegisterSeveredLimbSlot(GameObject limbRoot = null, float lifetimeSeconds = SeveredLimbDurationSeconds)
@@ -835,6 +910,41 @@ namespace LastSignal.CoopZombies.Runtime
             }
         }
 
+        private void StepExplosions(float dt)
+        {
+            if (_explosionPool == null || _explosionPool.ActiveCount == 0 || dt <= 0f)
+                return;
+
+            for (int i = 0; i < ExplosionPoolCapacity; i++)
+            {
+                if (!_explosionPool.IsSlotActive(i))
+                    continue;
+
+                ExplosionSlot slot = _explosionPool.GetItem(i);
+                slot.Elapsed += dt;
+                float t = Mathf.Clamp01(slot.Elapsed / ExplosionDurationSeconds);
+                float easeOut = 1f - (1f - t) * (1f - t);
+
+                float flashScale = slot.TargetRadiusMeters * Mathf.Lerp(0.30f, 0.95f, easeOut);
+                slot.FlashTransform.localScale = new Vector3(flashScale, flashScale, flashScale);
+                float flashAlpha = (1f - t) * (1f - t);
+                Color flashColor = ExplosionFlashBaseColor;
+                flashColor.a *= flashAlpha;
+                slot.FlashBlock.SetColor(BaseColorId, flashColor);
+                slot.FlashBlock.SetColor(ColorId, flashColor);
+                slot.FlashRenderer.SetPropertyBlock(slot.FlashBlock);
+
+                float ringRadius = slot.TargetRadiusMeters * Mathf.Lerp(0.15f, 1.0f, easeOut);
+                slot.RingTransform.localScale = new Vector3(ringRadius, 1f, ringRadius);
+                float ringAlpha = 1f - t;
+                Color ringColor = ExplosionRingBaseColor;
+                ringColor.a *= ringAlpha;
+                slot.RingBlock.SetColor(BaseColorId, ringColor);
+                slot.RingBlock.SetColor(ColorId, ringColor);
+                slot.RingRenderer.SetPropertyBlock(slot.RingBlock);
+            }
+        }
+
         private void ClearCrimsonBloodOnly()
         {
             if (!IsInitialized)
@@ -947,6 +1057,14 @@ namespace LastSignal.CoopZombies.Runtime
                     slot.LimbRoot.SetActive(false);
                 slot.LimbRoot = null;
             };
+
+            _onExplosionExpired = slot =>
+            {
+                slot.Elapsed = 0f;
+                slot.TargetRadiusMeters = 0f;
+                if (slot.Root != null)
+                    slot.Root.SetActive(false);
+            };
         }
 
         private void ApplyCatalogAssets(CoopPolygonThemeCatalog catalog)
@@ -1008,6 +1126,18 @@ namespace LastSignal.CoopZombies.Runtime
 
             for (int i = 0; i < MaxBloodDecals; i++)
                 _bloodDecalPool.GetItem(i).Renderer.sharedMaterial = _decalMat;
+
+            if (_explosionPool != null)
+            {
+                for (int i = 0; i < ExplosionPoolCapacity; i++)
+                {
+                    ExplosionSlot slot = _explosionPool.GetItem(i);
+                    if (slot.FlashRenderer != null)
+                        slot.FlashRenderer.sharedMaterial = _explosionFlashMat;
+                    if (slot.RingRenderer != null)
+                        slot.RingRenderer.sharedMaterial = _explosionRingMat;
+                }
+            }
         }
 
         private void ResolveMaterials(CoopPolygonThemeCatalog catalog)
@@ -1035,6 +1165,9 @@ namespace LastSignal.CoopZombies.Runtime
             _decalMat = catalog != null && catalog.BloodDecalMaterial != null
                 ? catalog.BloodDecalMaterial
                 : GetOrCreateOwnedUnlitMaterial(ref _ownedDecalMat, catalog, BloodDecalBaseColor);
+
+            _explosionFlashMat = GetOrCreateOwnedTransparentUnlitMaterial(ref _ownedExplosionFlashMat, ExplosionFlashBaseColor);
+            _explosionRingMat = GetOrCreateOwnedTransparentUnlitMaterial(ref _ownedExplosionRingMat, ExplosionRingBaseColor);
         }
 
         private Material GetOrCreateOwnedLitMaterial(
@@ -1059,6 +1192,36 @@ namespace LastSignal.CoopZombies.Runtime
                 ownedSlot.SetColor(BaseColorId, baseColor);
             }
 
+            return ownedSlot;
+        }
+
+        private Material GetOrCreateOwnedTransparentUnlitMaterial(ref Material ownedSlot, Color baseColor)
+        {
+            if (ownedSlot != null)
+                return ownedSlot;
+
+            Shader shader = Shader.Find("Universal Render Pipeline/Unlit")
+                ?? Shader.Find("Universal Render Pipeline/Lit")
+                ?? (GraphicsSettings.currentRenderPipeline != null ? GraphicsSettings.currentRenderPipeline.defaultShader : null);
+
+            ownedSlot = new Material(shader);
+            ownedSlot.SetColor(BaseColorId, baseColor);
+            if (ownedSlot.HasProperty("_Surface"))
+                ownedSlot.SetFloat("_Surface", 1.0f);
+            if (ownedSlot.HasProperty("_Blend"))
+                ownedSlot.SetFloat("_Blend", 2.0f);
+            if (ownedSlot.HasProperty("_SrcBlend"))
+                ownedSlot.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            if (ownedSlot.HasProperty("_DstBlend"))
+                ownedSlot.SetFloat("_DstBlend", (float)BlendMode.One);
+            if (ownedSlot.HasProperty("_ZWrite"))
+                ownedSlot.SetFloat("_ZWrite", 0.0f);
+            if (ownedSlot.HasProperty("_Cull"))
+                ownedSlot.SetFloat("_Cull", (float)CullMode.Off);
+
+            ownedSlot.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            ownedSlot.SetOverrideTag("RenderType", "Transparent");
+            ownedSlot.renderQueue = (int)RenderQueue.Transparent;
             return ownedSlot;
         }
 
@@ -1271,6 +1434,90 @@ namespace LastSignal.CoopZombies.Runtime
                 Block = new MaterialPropertyBlock(),
                 LastAlpha = -1.0f,
             };
+        }
+
+        private ExplosionSlot CreateExplosionSlot(Transform parent, int index)
+        {
+            var root = new GameObject($"ExplosionBurst_{index}");
+            root.layer = VfxLayer;
+            root.transform.SetParent(parent, false);
+
+            var flashGo = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            flashGo.name = "FlashSphere";
+            flashGo.layer = VfxLayer;
+            flashGo.transform.SetParent(root.transform, false);
+            StripCollider(flashGo);
+            var flashRend = flashGo.GetComponent<MeshRenderer>();
+            flashRend.sharedMaterial = _explosionFlashMat;
+            flashRend.shadowCastingMode = ShadowCastingMode.Off;
+            flashRend.receiveShadows = false;
+
+            var ringGo = new GameObject("ShockwaveRing");
+            ringGo.layer = VfxLayer;
+            ringGo.transform.SetParent(root.transform, false);
+            ringGo.transform.localPosition = new Vector3(0f, 0.06f, 0f);
+            var ringFilter = ringGo.AddComponent<MeshFilter>();
+            ringFilter.sharedMesh = _shockwaveRingMesh;
+            var ringRend = ringGo.AddComponent<MeshRenderer>();
+            ringRend.sharedMaterial = _explosionRingMat;
+            ringRend.shadowCastingMode = ShadowCastingMode.Off;
+            ringRend.receiveShadows = false;
+
+            root.SetActive(false);
+            return new ExplosionSlot
+            {
+                Root = root,
+                FlashTransform = flashGo.transform,
+                FlashRenderer = flashRend,
+                FlashBlock = new MaterialPropertyBlock(),
+                RingTransform = ringGo.transform,
+                RingRenderer = ringRend,
+                RingBlock = new MaterialPropertyBlock(),
+            };
+        }
+
+        private static Mesh CreateShockwaveRingMesh()
+        {
+            const int segments = 24;
+            const float innerRadius = 0.72f;
+            const float outerRadius = 1.0f;
+
+            var vertices = new Vector3[segments * 2];
+            var uvs = new Vector2[segments * 2];
+            var triangles = new int[segments * 6];
+
+            for (int i = 0; i < segments; i++)
+            {
+                float angle = (i / (float)segments) * Mathf.PI * 2f;
+                float cos = Mathf.Cos(angle);
+                float sin = Mathf.Sin(angle);
+
+                int v = i * 2;
+                vertices[v] = new Vector3(cos * innerRadius, 0f, sin * innerRadius);
+                vertices[v + 1] = new Vector3(cos * outerRadius, 0f, sin * outerRadius);
+                uvs[v] = new Vector2(i / (float)segments, 0f);
+                uvs[v + 1] = new Vector2(i / (float)segments, 1f);
+
+                int nextV = ((i + 1) % segments) * 2;
+                int t = i * 6;
+                triangles[t] = v;
+                triangles[t + 1] = v + 1;
+                triangles[t + 2] = nextV + 1;
+                triangles[t + 3] = v;
+                triangles[t + 4] = nextV + 1;
+                triangles[t + 5] = nextV;
+            }
+
+            var mesh = new Mesh
+            {
+                name = "CoopVfxShockwaveRing"
+            };
+            mesh.SetVertices(vertices);
+            mesh.SetUVs(0, uvs);
+            mesh.SetTriangles(triangles, 0);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private static ParticleSystem ConfigureBurstParticleSystem(

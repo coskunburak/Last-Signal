@@ -19,8 +19,10 @@ namespace LastSignal.Noise
             public Vector2Int Cell;
             public bool Registered;
         }
-        readonly Dictionary<ulong, Entry> listeners = new Dictionary<ulong, Entry>();
-        readonly Dictionary<Vector2Int, List<Entry>> buckets = new Dictionary<Vector2Int, List<Entry>>();
+        readonly Dictionary<ulong, Entry> listeners = new Dictionary<ulong, Entry>(64);
+        readonly Dictionary<Vector2Int, List<Entry>> buckets = new Dictionary<Vector2Int, List<Entry>>(64);
+        readonly Stack<Entry> entryPool = new Stack<Entry>(64);
+        readonly Stack<List<Entry>> bucketPool = new Stack<List<Entry>>(32);
         readonly Entry[] candidates = new Entry[MaxListeners];
         readonly GameplayNoiseTrace[] history = new GameplayNoiseTrace[HistoryCapacity];
         readonly Func<double> time;
@@ -52,26 +54,42 @@ namespace LastSignal.Noise
             long epoch = Interlocked.Increment(ref nextEpoch);
             if (epoch <= 0) throw new InvalidOperationException("Noise epoch exhausted.");
             Epoch = (ulong)epoch;
+            for (int i = 0; i < 64; i++) entryPool.Push(new Entry());
+            for (int i = 0; i < 32; i++) bucketPool.Push(new List<Entry>(8));
         }
         public static bool ValidPosition(Vector3 p) => float.IsFinite(p.x) && float.IsFinite(p.y) && float.IsFinite(p.z) &&
             Mathf.Abs(p.x) <= 1000000 && Mathf.Abs(p.y) <= 1000000 && Mathf.Abs(p.z) <= 1000000;
         static Vector2Int Cell(Vector3 p) => new Vector2Int(Mathf.FloorToInt(p.x / CellSize), Mathf.FloorToInt(p.z / CellSize));
+        Entry RentEntry(IGameplayNoiseListener listener, Vector3 position, Vector2Int cell)
+        {
+            var entry = entryPool.Count > 0 ? entryPool.Pop() : new Entry();
+            entry.Listener = listener; entry.Position = position; entry.Cell = cell; entry.Registered = true;
+            return entry;
+        }
+        void ReturnEntry(Entry entry)
+        {
+            entry.Listener = null; entry.Position = default; entry.Cell = default; entry.Registered = false;
+            entryPool.Push(entry);
+        }
+        List<Entry> RentBucket() => bucketPool.Count > 0 ? bucketPool.Pop() : new List<Entry>(8);
+        void ReturnBucket(List<Entry> bucket) { bucket.Clear(); bucketPool.Push(bucket); }
         public bool Register(IGameplayNoiseListener listener, Vector3 position)
         {
             if (!Active || listener == null || listener.ListenerId == 0 || !ValidPosition(position) ||
                 listeners.Count == MaxListeners || listeners.ContainsKey(listener.ListenerId)) return false;
-            var entry = new Entry { Listener = listener, Position = position, Cell = Cell(position), Registered = true };
+            var entry = RentEntry(listener, position, Cell(position));
             listeners.Add(listener.ListenerId, entry); AddBucket(entry); return true;
         }
         void AddBucket(Entry entry)
         {
-            if (!buckets.TryGetValue(entry.Cell, out var bucket)) { bucket = new List<Entry>(); buckets.Add(entry.Cell, bucket); }
+            if (!buckets.TryGetValue(entry.Cell, out var bucket)) { bucket = RentBucket(); buckets.Add(entry.Cell, bucket); }
             bucket.Add(entry);
         }
         void RemoveBucket(Entry entry)
         {
-            var bucket = buckets[entry.Cell]; bucket.Remove(entry);
-            if (bucket.Count == 0) buckets.Remove(entry.Cell);
+            if (!buckets.TryGetValue(entry.Cell, out var bucket)) return;
+            bucket.Remove(entry);
+            if (bucket.Count == 0) { buckets.Remove(entry.Cell); ReturnBucket(bucket); }
         }
         public bool UpdatePosition(IGameplayNoiseListener listener, Vector3 position)
         {
@@ -84,7 +102,7 @@ namespace LastSignal.Noise
         public void Unregister(IGameplayNoiseListener listener)
         {
             if (listener == null || !listeners.TryGetValue(listener.ListenerId, out var e) || !ReferenceEquals(e.Listener, listener)) return;
-            e.Registered = false; RemoveBucket(e); listeners.Remove(listener.ListenerId);
+            e.Registered = false; RemoveBucket(e); listeners.Remove(listener.ListenerId); ReturnEntry(e);
         }
         public bool TryEmit(in GameplayNoiseRequest request, out GameplayNoiseEvent committed)
         {
@@ -115,7 +133,7 @@ namespace LastSignal.Noise
                 {
                     visited++;
                     if (!buckets.TryGetValue(new Vector2Int(x, z), out var bucket)) continue;
-                    foreach (var entry in bucket) candidates[count++] = entry;
+                    for (int bi = 0; bi < bucket.Count; bi++) candidates[count++] = bucket[bi];
                 }
                 // Pressure is a separate consumer and cannot depend on a physical listener's acceptance.
                 forwarded = pressure != null && pressure.Forward(noise);
@@ -139,8 +157,10 @@ namespace LastSignal.Noise
         public void End()
         {
             Active = false;
-            foreach (var e in listeners.Values) e.Registered = false;
-            listeners.Clear(); buckets.Clear(); Array.Clear(history, 0, history.Length);
+            foreach (var e in listeners.Values) ReturnEntry(e);
+            listeners.Clear();
+            foreach (var bucket in buckets.Values) ReturnBucket(bucket);
+            buckets.Clear(); Array.Clear(history, 0, history.Length);
             historyHead = historyCount = 0; highWater = 0;
         }
     }

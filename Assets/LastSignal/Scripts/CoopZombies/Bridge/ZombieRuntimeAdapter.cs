@@ -20,6 +20,8 @@ namespace LastSignal.CoopZombies.Bridge
         private static readonly int CrawlHash = Animator.StringToHash("Crawl");
         private static readonly int AttackHash = Animator.StringToHash("Attack");
         private static readonly int AttackAlternateHash = Animator.StringToHash("AttackAlternate");
+        private static readonly int TearBarricadeHash = Animator.StringToHash("TearBarricade");
+        private static readonly int VaultWindowHash = Animator.StringToHash("VaultWindow");
         private static readonly int HitReactHash = Animator.StringToHash("HitReact");
         private static readonly int DeathHash = Animator.StringToHash("Death");
         private static readonly int FlyingBackDeathHash = Animator.StringToHash("FlyingBackDeath");
@@ -41,6 +43,8 @@ namespace LastSignal.CoopZombies.Bridge
         private ZombieController _legacyController;
         private ZombieAnimationPresenter _legacyAnimationPresenter;
         private Animator _animator;
+        private Transform _chestBone;
+        private Transform _headBone;
         private Renderer[] _renderers;
         private CoopZombieHitbox[] _hitboxes;
         private MaterialPropertyBlock _propBlock;
@@ -59,6 +63,8 @@ namespace LastSignal.CoopZombies.Bridge
         private float _maxHp = 100f;
         private float _moveSpeed = 1.8f;
         private int _lastLayer0StateHash;
+        private int _lastObservedTearCycleCount;
+        private float _plankAimPitch;
         private CoopZombieLocomotionPhase _lastPhase = CoopZombieLocomotionPhase.Idle;
         private float _hitReactTimer;
         private float _threatCueTimer;
@@ -111,11 +117,46 @@ namespace LastSignal.CoopZombies.Bridge
                     ClearHitReactOverlay();
             }
 
+            if (IsAlive && _animator != null && _animator.isActiveAndEnabled && _animator.runtimeAnimatorController != null &&
+                (_lastPhase == CoopZombieLocomotionPhase.TearBarricade ||
+                 _lastPhase == CoopZombieLocomotionPhase.AttackSwing ||
+                 _lastPhase == CoopZombieLocomotionPhase.SpecialTelegraph) &&
+                _lastLayer0StateHash != 0 &&
+                !_animator.IsInTransition(0))
+            {
+                AnimatorStateInfo stateInfo = _animator.GetCurrentAnimatorStateInfo(0);
+                if (!stateInfo.loop && stateInfo.shortNameHash == _lastLayer0StateHash && stateInfo.normalizedTime >= 0.95f)
+                    _animator.Play(_lastLayer0StateHash, 0, 0f);
+            }
+
             if (!IsHostAuthority && _hasRemoteSnapshot && _agent == null && IsAlive)
             {
                 float blend = Mathf.Min(1f, dt * 15f);
                 transform.position = Vector3.Lerp(transform.position, _remoteTargetPos, blend);
                 transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0f, _remoteTargetYaw, 0f), blend);
+            }
+        }
+
+        private void LateUpdate()
+        {
+            if (_animator == null || !_animator.isActiveAndEnabled || _chestBone == null)
+                return;
+
+            float targetPitch = 0f;
+            if (IsAlive && _lastPhase == CoopZombieLocomotionPhase.TearBarricade && _agent != null)
+            {
+                Vector3 delta = _agent.ActiveBarricadePlankWorldPos - _chestBone.position;
+                float horiz = Mathf.Max(0.25f, Mathf.Sqrt(delta.x * delta.x + delta.z * delta.z));
+                targetPitch = Mathf.Clamp(-Mathf.Atan2(delta.y, horiz) * Mathf.Rad2Deg, -18f, 28f);
+            }
+
+            _plankAimPitch = Mathf.MoveTowards(_plankAimPitch, targetPitch, Time.deltaTime * 140f);
+            if (Mathf.Abs(_plankAimPitch) > 0.1f)
+            {
+                Vector3 rightAxis = transform.right;
+                _chestBone.rotation = Quaternion.AngleAxis(_plankAimPitch * 0.70f, rightAxis) * _chestBone.rotation;
+                if (_headBone != null)
+                    _headBone.rotation = Quaternion.AngleAxis(_plankAimPitch * 0.30f, rightAxis) * _headBone.rotation;
             }
         }
 
@@ -167,6 +208,7 @@ namespace LastSignal.CoopZombies.Bridge
 
                 _navAgent.autoRepath = false;
                 _navAgent.updateRotation = true;
+                _navAgent.stoppingDistance = 0.15f;
                 _navAgent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
                 _navAgent.speed = EffectiveMoveSpeed();
             }
@@ -188,6 +230,8 @@ namespace LastSignal.CoopZombies.Bridge
             DismemberMask = 0;
             _useFlyingDeath = false;
             _lastLayer0StateHash = 0;
+            _lastObservedTearCycleCount = 0;
+            _plankAimPitch = 0f;
             _lastPhase = CoopZombieLocomotionPhase.Idle;
             _hitReactTimer = 0f;
             _strideAccumulated = 0f;
@@ -209,9 +253,14 @@ namespace LastSignal.CoopZombies.Bridge
             {
                 _animator.enabled = true;
                 _animator.applyRootMotion = false;
+                _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                _animator.Rebind();
+                RefreshCachedHumanoidBones();
+                _animator.speed = 1f;
                 if (_animator.layerCount > 1)
                     _animator.SetLayerWeight(1, 0f);
                 PlayLayer0State(IdleHash, immediate: true);
+                _animator.Update(0f);
             }
 
             CurrentAnimState = ZombieAnimState.Idle;
@@ -287,23 +336,65 @@ namespace LastSignal.CoopZombies.Bridge
                     break;
 
                 case CoopZombieLocomotionPhase.TearBarricade:
+                {
                     nextAnim = ZombieAnimState.TearBarricade;
-                    targetHash = CanPlayAnimatorState(0, AttackAlternateHash) ? AttackAlternateHash : AttackHash;
+                    targetHash = CanPlayAnimatorState(0, TearBarricadeHash)
+                        ? TearBarricadeHash
+                        : (CanPlayAnimatorState(0, AttackAlternateHash) ? AttackAlternateHash : AttackHash);
+                    int cycleCount = _agent != null ? _agent.BarricadeTearCycleCount : 0;
+                    if (phaseChanged || cycleCount != _lastObservedTearCycleCount)
+                    {
+                        _lastObservedTearCycleCount = cycleCount;
+                        if (_animator != null && _animator.isActiveAndEnabled && CanPlayAnimatorState(0, targetHash))
+                        {
+                            _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                            _animator.speed = 1.0f;
+                            _lastLayer0StateHash = targetHash;
+                            _animator.CrossFadeInFixedTime(targetHash, 0.10f, 0, 0f);
+                        }
+                    }
                     break;
+                }
 
                 case CoopZombieLocomotionPhase.VaultWindow:
-                    nextAnim = isCrawler ? ZombieAnimState.Crawl : ZombieAnimState.Walk;
-                    targetHash = isCrawler ? CrawlHash : LocomotionHash;
+                    if (!isCrawler && CanPlayAnimatorState(0, VaultWindowHash))
+                    {
+                        nextAnim = ZombieAnimState.Walk;
+                        targetHash = VaultWindowHash;
+                        if (phaseChanged && _animator != null && _animator.isActiveAndEnabled)
+                        {
+                            _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                            _animator.speed = 1.0f;
+                            _lastLayer0StateHash = targetHash;
+                            _animator.CrossFadeInFixedTime(targetHash, 0.08f, 0, 0f);
+                        }
+                    }
+                    else
+                    {
+                        nextAnim = isCrawler ? ZombieAnimState.Crawl : ZombieAnimState.Walk;
+                        targetHash = isCrawler ? CrawlHash : LocomotionHash;
+                    }
+                    break;
+
+                case CoopZombieLocomotionPhase.VaultCover:
+                    nextAnim = isCrawler ? ZombieAnimState.Crawl : ZombieAnimState.Run;
+                    targetHash = isCrawler ? CrawlHash : RunHash;
+                    break;
+
+                case CoopZombieLocomotionPhase.SpecialTelegraph:
+                    nextAnim = ZombieAnimState.SpecialTelegraph;
+                    targetHash = CanPlayAnimatorState(0, AttackAlternateHash) ? AttackAlternateHash : IdleHash;
                     break;
 
                 case CoopZombieLocomotionPhase.ApproachWindow:
                 case CoopZombieLocomotionPhase.ChaseTarget:
+                case CoopZombieLocomotionPhase.InvestigateDecoy:
                     if (isCrawler)
                     {
                         nextAnim = ZombieAnimState.Crawl;
                         targetHash = CrawlHash;
                     }
-                    else if (moveSpeed >= 4.0f)
+                    else if (moveSpeed >= 3.45f)
                     {
                         nextAnim = ZombieAnimState.Run;
                         targetHash = RunHash;
@@ -322,6 +413,19 @@ namespace LastSignal.CoopZombies.Bridge
             }
 
             CurrentAnimState = nextAnim;
+            if (_animator != null && _animator.isActiveAndEnabled)
+            {
+                _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+                if (targetHash == CrawlHash)
+                    _animator.speed = Mathf.Clamp(moveSpeed / 0.85f, 0.85f, 1.35f);
+                else if (targetHash == RunHash)
+                    _animator.speed = Mathf.Clamp(moveSpeed / 4.0f, 0.90f, 1.45f);
+                else if (targetHash == LocomotionHash)
+                    _animator.speed = Mathf.Clamp(moveSpeed / 1.6f, 0.85f, 1.65f);
+                else
+                    _animator.speed = 1.0f;
+            }
+
             PlayLayer0State(targetHash, immediate: phase == CoopZombieLocomotionPhase.Dead);
         }
 
@@ -444,11 +548,12 @@ namespace LastSignal.CoopZombies.Bridge
             _remoteTargetYaw = yawDegrees;
             _hasRemoteSnapshot = true;
 
-            DismemberMask = dismemberMask;
+            byte sanitizedMask = (byte)(dismemberMask & DismemberFlags.ValidMask);
+            DismemberMask = sanitizedMask;
             ZombieAnimState remoteState = (ZombieAnimState)animState;
-            IsCrawler = remoteState == ZombieAnimState.Crawl;
             CurrentHp = Mathf.Clamp01(healthRatio) * Mathf.Max(1f, _maxHp);
             IsAlive = remoteState != ZombieAnimState.Dead && healthRatio > 0f;
+            IsCrawler = IsAlive && (remoteState == ZombieAnimState.Crawl || DismemberFlags.HasAnyLeg(sanitizedMask));
             CurrentAnimState = remoteState;
 
             int targetHash;
@@ -467,11 +572,16 @@ namespace LastSignal.CoopZombies.Bridge
                     targetHash = AttackHash;
                     break;
                 case ZombieAnimState.TearBarricade:
-                    targetHash = CanPlayAnimatorState(0, AttackAlternateHash) ? AttackAlternateHash : AttackHash;
+                    targetHash = CanPlayAnimatorState(0, TearBarricadeHash)
+                        ? TearBarricadeHash
+                        : (CanPlayAnimatorState(0, AttackAlternateHash) ? AttackAlternateHash : AttackHash);
                     break;
                 case ZombieAnimState.Stagger:
                     targetHash = _lastLayer0StateHash != 0 ? _lastLayer0StateHash : IdleHash;
                     TriggerHitReactOverlay();
+                    break;
+                case ZombieAnimState.SpecialTelegraph:
+                    targetHash = CanPlayAnimatorState(0, AttackAlternateHash) ? AttackAlternateHash : IdleHash;
                     break;
                 case ZombieAnimState.Dead:
                     targetHash = _useFlyingDeath && CanPlayAnimatorState(0, FlyingBackDeathHash)
@@ -494,6 +604,8 @@ namespace LastSignal.CoopZombies.Bridge
             _strideAccumulated = 0f;
             _hasLastPos = false;
             _lastLayer0StateHash = 0;
+            _lastObservedTearCycleCount = 0;
+            _plankAimPitch = 0f;
             _lastPhase = CoopZombieLocomotionPhase.Idle;
             CurrentAnimState = ZombieAnimState.Idle;
             IsAlive = false;
@@ -582,10 +694,25 @@ namespace LastSignal.CoopZombies.Bridge
             _legacyController = GetComponent<ZombieController>();
             _legacyAnimationPresenter = GetComponent<ZombieAnimationPresenter>();
             _animator = GetComponentInChildren<Animator>(true);
+            RefreshCachedHumanoidBones();
             _renderers = GetComponentsInChildren<Renderer>(true);
             _hitboxes = GetComponentsInChildren<CoopZombieHitbox>(true);
             _propBlock = new MaterialPropertyBlock();
             _componentsCached = true;
+        }
+
+        private void RefreshCachedHumanoidBones()
+        {
+            if (_animator == null)
+            {
+                _chestBone = null;
+                _headBone = null;
+                return;
+            }
+
+            _chestBone = _animator.GetBoneTransform(HumanBodyBones.Chest)
+                ?? _animator.GetBoneTransform(HumanBodyBones.Spine);
+            _headBone = _animator.GetBoneTransform(HumanBodyBones.Head);
         }
 
         private void DisableLegacyAutonomousComponents()
@@ -689,20 +816,47 @@ namespace LastSignal.CoopZombies.Bridge
             _healthSubscribed = false;
         }
 
+        public static byte ConvertLegacyMaskToDismemberFlags(int legacyMask)
+        {
+            byte mask = DismemberFlags.None;
+            if ((legacyMask & (1 << (int)ZombieBodyPart.Head)) != 0)
+                mask |= DismemberFlags.Head;
+            if ((legacyMask & ((1 << (int)ZombieBodyPart.LeftArm) | (1 << (int)ZombieBodyPart.LeftHand))) != 0)
+                mask |= DismemberFlags.LArm;
+            if ((legacyMask & ((1 << (int)ZombieBodyPart.RightArm) | (1 << (int)ZombieBodyPart.RightHand))) != 0)
+                mask |= DismemberFlags.RArm;
+            if ((legacyMask & (1 << (int)ZombieBodyPart.LeftLeg)) != 0)
+                mask |= DismemberFlags.LLeg;
+            if ((legacyMask & (1 << (int)ZombieBodyPart.RightLeg)) != 0)
+                mask |= DismemberFlags.RLeg;
+            return mask;
+        }
+
         private void SyncDismembermentFromLegacy()
         {
-            if (_zombieDismemberment == null)
-                return;
+            byte legacyConverted = _zombieDismemberment != null
+                ? ConvertLegacyMaskToDismemberFlags(_zombieDismemberment.SeveredPartsMask)
+                : DismemberFlags.None;
 
-            byte mask = (byte)(_zombieDismemberment.SeveredPartsMask & 0xFF);
-            bool crawler = _zombieDismemberment.IsSevered(ZombieBodyPart.LeftLeg)
-                || _zombieDismemberment.IsSevered(ZombieBodyPart.RightLeg);
+            byte agentMask = _agent != null
+                ? (byte)(_agent.DismemberMask & DismemberFlags.ValidMask)
+                : DismemberFlags.None;
+            byte mask = (byte)(legacyConverted | agentMask);
+
+            bool isDead = !IsAlive || (_agent != null && _agent.IsDead);
+            bool canCrawl = _agent != null
+                ? _agent.Archetype != ZombieArchetype.SignalHusk
+                : Archetype != ZombieArchetype.SignalHusk;
+            bool crawler = !isDead && (
+                (_agent != null && _agent.IsCrawler)
+                || (canCrawl && DismemberFlags.HasAnyLeg(mask)));
 
             if (mask != DismemberMask || crawler != IsCrawler)
             {
                 DismemberMask = mask;
                 IsCrawler = crawler;
-                _agent?.SyncDismemberState(mask, crawler);
+                if (_agent != null && (_agent.DismemberMask != mask || _agent.IsCrawler != crawler))
+                    _agent.SyncDismemberState(mask, crawler);
             }
         }
 
@@ -755,6 +909,9 @@ namespace LastSignal.CoopZombies.Bridge
         private void TickThreatCue(float sliceDt)
         {
             if (_audioDirector == null || _audioCatalog == null)
+                return;
+
+            if (Archetype == ZombieArchetype.Howler && _agent != null && _agent.IsTelegraphingSpecial)
                 return;
 
             float interval;
@@ -819,7 +976,8 @@ namespace LastSignal.CoopZombies.Bridge
             _lastPos = pos;
 
             bool movingPhase = _lastPhase == CoopZombieLocomotionPhase.ApproachWindow
-                || _lastPhase == CoopZombieLocomotionPhase.ChaseTarget;
+                || _lastPhase == CoopZombieLocomotionPhase.ChaseTarget
+                || _lastPhase == CoopZombieLocomotionPhase.InvestigateDecoy;
             if (!movingPhase)
                 return;
 
@@ -847,7 +1005,7 @@ namespace LastSignal.CoopZombies.Bridge
 
         private float EffectiveMoveSpeed()
         {
-            float baseSpeed = IsCrawler ? _moveSpeed * 0.45f : _moveSpeed;
+            float baseSpeed = IsCrawler ? BalanceCatalog.CrawlerMoveSpeedMps : _moveSpeed;
             return Mathf.Max(0.1f, baseSpeed);
         }
 

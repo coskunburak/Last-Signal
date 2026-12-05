@@ -7,7 +7,7 @@ date: 2026-12-02
 language: en
 phase: P01
 days: D027-D028
-status: PLANNED
+status: OWNER_VERIFICATION
 paid_assets: "0 (Asset-Free-First — Zero Paid POLYGON Before G3)"
 target_gate: G1
 traceability: [REQ-CMB-002, REQ-UI-001, REQ-PERF-003]
@@ -16,7 +16,7 @@ traceability: [REQ-CMB-002, REQ-UI-001, REQ-PERF-003]
 # `S014` — OpenFracture Limb Dismemberment, Head-Pop & Deliberate Crawler Conversion
 
 > **Phase:** [P01 — Hybrid Combat, 5-Stage Reload, Zombie AI & Arena Stations](../phases/P01_Combat_AI_and_Stations.md) · **Timeline:** `D027–D028 (2 Focused Engineering Days / ~10–12 Net Hours)` · **Target Gate:** **`G1`**
-> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`PLANNED`**
+> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`OWNER_VERIFICATION`** *(Bucket A Static Audits + `.NET 9` `CzDomainVerify` `89/89` PASS · Bucket B Headless/Interactive `OWNER_PENDING` [`Temp/UnityLockfile`])*
 > **Engine Baseline:** Unity `6000.5.0f1` · `URP 17.5.0` · New Input System (`activeInputHandler: 1`) · Pure C# Domain (`noEngineReferences: true`)
 
 ---

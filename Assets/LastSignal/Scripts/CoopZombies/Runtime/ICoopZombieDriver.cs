@@ -12,7 +12,10 @@ namespace LastSignal.CoopZombies.Runtime
         ChaseTarget = 4,
         AttackSwing = 5,
         Staggered = 6,
-        Dead = 7
+        Dead = 7,
+        SpecialTelegraph = 8,
+        VaultCover = 9,
+        InvestigateDecoy = 10
     }
 
     public interface ICoopZombieDriver

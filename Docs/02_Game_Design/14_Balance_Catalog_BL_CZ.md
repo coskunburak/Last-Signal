@@ -2,12 +2,12 @@
 doc_id: LS-DOC-23
 project: Project Last Signal
 version: 4.0.0
-date: 2026-12-02
+date: 2026-12-05
 language: en
 status: IMPLEMENTED_IN_BALANCE_CATALOG_CS_V4
-implementation_status: IMPLEMENTED_DOMAIN_S001 / PLAYTEST_TUNING_S041_S063
+implementation_status: IMPLEMENTED_DOMAIN_S001_S016 / PLAYTEST_TUNING_S041_S063
 traceability: [REQ-GOV-002, REQ-DAT-002, REQ-VIS-003, ADR-010]
-target_sprints: [S001, S002, S041, S055, S056, S063]
+target_sprints: [S001, S002, S016, S041, S055, S056, S063]
 ---
 
 # Master Balance Catalog (`BL-CZ-*`), Wave Tables, Weapon TTK & Economy Verification
@@ -128,8 +128,21 @@ All numeric constants below are authoritative in `BalanceCatalog.CreateDefaultV2
 
 | Balance ID | Parameter | Value | Notes |
 |---|---|---:|---|
-| `BL-CZ-CAT-01` | `ChecksumAlgorithm` | `SHA-256 (InvariantCulture)` | Locale-independent across TR/EN OS |
+| `BL-CZ-CAT-01` | `ChecksumAlgorithm` | `SHA-256 (InvariantCulture)` | Locale-independent across TR/EN OS (incl. `H:` S016 Fair Horde block) |
 | `BL-CZ-CAT-02` | `PlaytestTuningGates` | `S041 (G3)` & `S063 (G5)` | Empirical adjustments logged in `06_Implementation_Records` |
+
+### Fair Horde Arbitration & Noise Decoy Ledger (`S016` — `H:` Checksum Block)
+| Constant (`BalanceCatalog.cs`) | Value | Governing Rule |
+|---|---:|---|
+| `AttackTokenCooldownSeconds` | `0.25 s` | Per-player-slot (`0..3`) melee & boss hit gate (`REQ-AI-002`) |
+| `StrandedMonitorIntervalSeconds` | `2.0 s` | Host stranded check cadence (`REQ-AI-003`) |
+| `StrandedDistanceMeters` / `StrandedStuckSeconds` / `StrandedMinDisplacementMeters` | `45.0 m` / `12.0 s` / `0.40 m` | Re-queues stranded zombies to priority `_requeueQueue` with HP + Crawler + BossNodules intact |
+| `SpawnMinDistanceMeters` / `SpawnFrustumGuardRangeMeters` / `SpawnFrustumHalfAngleDegrees` | `8.0 m` / `18.0 m` / `35.0°` (`70°` cone) | Unobstructed LOS forward frustum spawn guard (`REQ-AI-004`) |
+| `LastThreeSprintThreshold` / `LastThreeSprintSpeedMps` | `3` / `3.6 m/s` | Standing non-boss sprint (`CryoSlow` halves after; Crawlers `0.85 m/s` & `SignalHusk` exempt) |
+| `DownedPlayerThreatWeight` | `0.05x` | Threat multiplier applied to downed co-op players |
+| `NoiseDecoySalvageCost` / `NoiseDecoyMaxCharges` | `75 Salvage` / `2` | Crafted at powered `CoopOverclockBench` (`[T]`) |
+| `NoiseDecoyRadiusMeters` / `NoiseDecoyDurationSeconds` | `18.0 m` / `6.0 s` | `GameplayNoiseSystem` lure (`!SignalHusk`); accelerates beep in final `1.5 s` (`NoiseDecoyAccelerateBeepFinalSeconds`) |
+| `NoiseDecoyDetonationDamage` / `NoiseDecoyDetonationRadiusMeters` / `NoiseDecoyNavMeshClampMeters` | `120` / `5.5 m` / `3.0 m` | Solid-wall occluded AoE detonation; `3.0 m` NavMesh clamp (unreachable decoys detonate without luring) |
 
 ---
 
