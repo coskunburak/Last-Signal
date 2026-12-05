@@ -16,6 +16,72 @@ namespace LastSignal.CoopZombies.Domain
         SpecialTelegraph = 8
     }
 
+    /// <summary>
+    /// Canonical dismemberment bitmask constants and helpers replicated in the 12B zombie snapshot (S014).
+    /// </summary>
+    public static class DismemberFlags
+    {
+        public const byte None = 0;
+        public const byte Head = 1 << 0;
+        public const byte LArm = 1 << 1;
+        public const byte RArm = 1 << 2;
+        public const byte LLeg = 1 << 3;
+        public const byte RLeg = 1 << 4;
+        public const byte AllArms = LArm | RArm;
+        public const byte AllLegs = LLeg | RLeg;
+        public const byte ValidMask = Head | LArm | RArm | LLeg | RLeg;
+
+        public static bool HasFlag(byte mask, byte flag)
+        {
+            return flag != None && (mask & flag) == flag;
+        }
+
+        public static bool HasHead(byte mask)
+        {
+            return (mask & Head) != 0;
+        }
+
+        public static bool HasAnyArm(byte mask)
+        {
+            return (mask & AllArms) != 0;
+        }
+
+        public static bool HasBothArms(byte mask)
+        {
+            return (mask & AllArms) == AllArms;
+        }
+
+        public static bool HasAnyLeg(byte mask)
+        {
+            return (mask & AllLegs) != 0;
+        }
+
+        public static byte FromHitZone(HitZoneKind zone)
+        {
+            switch (zone)
+            {
+                case HitZoneKind.Head: return Head;
+                case HitZoneKind.LeftArm: return LArm;
+                case HitZoneKind.RightArm: return RArm;
+                case HitZoneKind.LeftLeg: return LLeg;
+                case HitZoneKind.RightLeg: return RLeg;
+                default: return None;
+            }
+        }
+
+        public static int CountSeveredLimbs(byte mask)
+        {
+            int count = 0;
+            byte masked = (byte)(mask & ValidMask);
+            while (masked != 0)
+            {
+                count += masked & 1;
+                masked >>= 1;
+            }
+            return count;
+        }
+    }
+
     public readonly struct ZombieReplicationState
     {
         public int EntityId { get; }

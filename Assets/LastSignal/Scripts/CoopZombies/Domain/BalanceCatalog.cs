@@ -311,6 +311,74 @@ namespace LastSignal.CoopZombies.Domain
         public const int AiTimeSliceBucketCount = 4;
         public const float AiTimeSliceTickHz = 10.0f;
 
+        // S014 OpenFracture Limb Dismemberment, Head-Pop & Deliberate Crawler Conversion (BL-CZ-CMB-03..05, LS-DOC-10 Sec 4)
+        public const float ArmDamageMultiplier = 0.85f;
+        public const float LegDamageMultiplier = 0.80f;
+        public const float ArmSeverThresholdRatio = 0.40f;
+        public const float LegSeverThresholdRatio = 0.45f;
+        public const float ArmSeverMeleeReachMultiplier = 0.85f;
+        public const float CrawlerMoveSpeedMps = 0.85f;
+        public const int HeadPopCritBonusSp = 40;
+        public const float SeveredLimbLifetimeSeconds = 12.0f;
+        public const float BossNoduleSeverThresholdRatio = 0.30f;
+        public const float BossNoduleStaggerSeconds = 2.0f;
+
+        // S015 Six Infected Archetypes Full Suite (BL-CZ-AI, LS-DOC-10/11/12)
+        public const int ShamblerFastMixWave = 4;
+        public const float ShamblerFastMoveSpeedMps = 2.6f;
+        public const float RunnerVaultMaxHeightMeters = 1.60f;
+        public const float RunnerVaultDurationSeconds = 0.45f;
+        public const float RunnerVaultCooldownSeconds = 2.50f;
+        public const float HowlerScreamTriggerRangeMeters = 18.0f;
+        public const float HowlerScreamTelegraphSeconds = 1.20f;
+        public const float HowlerScreamBuffRadiusMeters = 15.0f;
+        public const float HowlerScreamSpeedBuffMultiplier = 1.25f;
+        public const float HowlerScreamBuffDurationSeconds = 8.0f;
+        public const float HowlerScreamCooldownSeconds = 12.0f;
+        public const float ArmoredRiotArmorShredDurationSeconds = 6.0f;
+        public const float StalkerFlankAngleDegrees = 55.0f;
+        public const float StalkerAmbushSpeedMultiplier = 1.15f;
+        public const float StalkerAmbushDurationSeconds = 4.0f;
+        public const float StalkerAuditoryMemorySeconds = 8.0f;
+        public const float StalkerFlashlightGlintRangeMeters = 28.0f;
+        public const float StalkerFlashlightGlintMinDot = 0.78f;
+        public const float SignalHuskChargeTriggerMinMeters = 5.0f;
+        public const float SignalHuskChargeTriggerMaxMeters = 18.0f;
+        public const float SignalHuskChargeTelegraphSeconds = 1.10f;
+        public const float SignalHuskChargeSpeedMps = 7.0f;
+        public const float SignalHuskChargeDurationSeconds = 2.0f;
+        public const float SignalHuskChargeCooldownSeconds = 8.5f;
+        public const float SignalHuskWallSlamStunSeconds = 2.50f;
+        public const float SignalHuskShockwaveRadiusMeters = 4.50f;
+        public const int SignalHuskShockwaveDamage = 35;
+        public const float SignalHuskShockwaveKnockbackMps = 8.5f;
+        public const float SignalHuskShockwaveCooldownSeconds = 6.5f;
+        public const float BleedDamagePerSecond = 2.0f;
+
+        // S016 Fair Horde Arbitration & Noise Decoy (BL-CZ-AI / BL-CZ-GADGET)
+        public const float AttackTokenCooldownSeconds = 0.25f;
+        public const float StrandedMonitorIntervalSeconds = 2.0f;
+        public const float StrandedMinDisplacementMeters = 0.40f;
+        public const float SpawnMinDistanceMeters = 8.0f;
+        public const float DefaultSpawnMinDistanceMeters = SpawnMinDistanceMeters;
+        public const float SpawnFrustumGuardRangeMeters = 18.0f;
+        public const float DefaultSpawnFrustumGuardRangeMeters = SpawnFrustumGuardRangeMeters;
+        public const float SpawnFrustumHalfAngleDegrees = 35.0f; // 70 deg full cone
+        public const int LastThreeSprintThreshold = 3;
+        public const float LastThreeSprintSpeedMps = 3.6f;
+        public const float DefaultLastThreeSprintSpeedMps = LastThreeSprintSpeedMps;
+        public const float DefaultCrawlerMoveSpeedMps = CrawlerMoveSpeedMps;
+        public const int NoiseDecoySalvageCost = 75;
+        public const int NoiseDecoyMaxCharges = 2;
+        public const float NoiseDecoyRadiusMeters = 18.0f;
+        public const float NoiseDecoyDurationSeconds = 6.0f;
+        public const int NoiseDecoyDetonationDamage = 120;
+        public const float NoiseDecoyDetonationRadiusMeters = 5.5f;
+        public const float NoiseDecoyNavMeshClampMeters = 3.0f;
+        public const float NoiseDecoyAccelerateBeepFinalSeconds = 1.5f;
+        public const float DownedPlayerThreatWeight = 0.05f;
+        public const float DefaultDownedPlayerThreatWeight = DownedPlayerThreatWeight;
+
         private readonly Dictionary<ZombieArchetype, ZombieArchetypeSpec> _zombies =
             new Dictionary<ZombieArchetype, ZombieArchetypeSpec>();
         private readonly Dictionary<WeaponId, WeaponSpec> _weapons =
@@ -353,6 +421,15 @@ namespace LastSignal.CoopZombies.Domain
             if (_ballistics.TryGetValue(weaponId, out WeaponBallisticsSpec spec))
                 return spec;
             return new WeaponBallisticsSpec(weaponId, 1.5f, 0.35f, 1.0f, 0.35f, 8.0f, 85f, 1, 0);
+        }
+
+        public ZombieArchetypeSpec GetZombieSpec(ZombieArchetype archetype)
+        {
+            if (_zombies.TryGetValue(archetype, out ZombieArchetypeSpec spec))
+                return spec;
+            if (_zombies.TryGetValue(ZombieArchetype.Shambler, out ZombieArchetypeSpec fallback))
+                return fallback;
+            return null;
         }
 
         public static float GetOverclockDamageMultiplier(OverclockTier tier)
@@ -431,14 +508,11 @@ namespace LastSignal.CoopZombies.Domain
         public CatalogChecksum ComputeChecksum()
         {
             var sb = new StringBuilder(1024);
-            sb.Append("LS-CZ-V2|")
-              .Append(MaxBarricadePlanks).Append('|')
-              .Append(BarricadeRepairSpReward).Append('|')
-              .Append(BarricadeWaveSpCap).Append('|')
-              .Append(SupplyBoxCostSp).Append('|')
-              .Append(GeneratorActivationCostSp).Append('|')
-              .Append(AmmoModCostSp).Append('|')
-              .Append(AmmoModCostSalvage).Append('\n');
+            sb.AppendFormat(
+                CultureInfo.InvariantCulture,
+                "LS-CZ-V2|{0}|{1}|{2}|{3}|{4}|{5}|{6}\n",
+                MaxBarricadePlanks, BarricadeRepairSpReward, BarricadeWaveSpCap,
+                SupplyBoxCostSp, GeneratorActivationCostSp, AmmoModCostSp, AmmoModCostSalvage);
 
             var zombieKeys = new List<ZombieArchetype>(_zombies.Keys);
             zombieKeys.Sort();
@@ -510,6 +584,40 @@ namespace LastSignal.CoopZombies.Domain
                 BarricadeTearSecondsPerPlank, BarricadeVaultDurationSeconds,
                 StrandedDistanceMeters, StrandedStuckSeconds,
                 AiTimeSliceBucketCount, AiTimeSliceTickHz);
+
+            sb.AppendFormat(
+                CultureInfo.InvariantCulture,
+                "D:{0:F4}|{1:F4}|{2:F4}|{3:F4}|{4:F4}|{5:F4}|{6}|{7:F4}|{8:F4}|{9:F4}\n",
+                ArmDamageMultiplier, LegDamageMultiplier,
+                ArmSeverThresholdRatio, LegSeverThresholdRatio,
+                ArmSeverMeleeReachMultiplier, CrawlerMoveSpeedMps,
+                HeadPopCritBonusSp, SeveredLimbLifetimeSeconds,
+                BossNoduleSeverThresholdRatio, BossNoduleStaggerSeconds);
+
+            sb.AppendFormat(
+                CultureInfo.InvariantCulture,
+                "S:{0}|{1:F4}|{2:F4}|{3:F4}|{4:F4}|{5:F4}|{6:F4}|{7:F4}|{8:F4}|{9:F4}|{10:F4}|{11:F4}|{12:F4}|{13:F4}|{14:F4}|{15:F4}|{16:F4}|{17:F4}|{18:F4}|{19:F4}|{20:F4}|{21:F4}|{22:F4}|{23:F4}|{24:F4}|{25:F4}|{26}|{27:F4}|{28:F4}|{29:F4}\n",
+                ShamblerFastMixWave, ShamblerFastMoveSpeedMps,
+                RunnerVaultMaxHeightMeters, RunnerVaultDurationSeconds, RunnerVaultCooldownSeconds,
+                HowlerScreamTriggerRangeMeters, HowlerScreamTelegraphSeconds, HowlerScreamBuffRadiusMeters,
+                HowlerScreamSpeedBuffMultiplier, HowlerScreamBuffDurationSeconds, HowlerScreamCooldownSeconds,
+                ArmoredRiotArmorShredDurationSeconds,
+                StalkerFlankAngleDegrees, StalkerAmbushSpeedMultiplier, StalkerAmbushDurationSeconds,
+                StalkerAuditoryMemorySeconds, StalkerFlashlightGlintRangeMeters, StalkerFlashlightGlintMinDot,
+                SignalHuskChargeTriggerMinMeters, SignalHuskChargeTriggerMaxMeters, SignalHuskChargeTelegraphSeconds,
+                SignalHuskChargeSpeedMps, SignalHuskChargeDurationSeconds, SignalHuskChargeCooldownSeconds,
+                SignalHuskWallSlamStunSeconds, SignalHuskShockwaveRadiusMeters, SignalHuskShockwaveDamage,
+                SignalHuskShockwaveKnockbackMps, SignalHuskShockwaveCooldownSeconds, BleedDamagePerSecond);
+
+            sb.AppendFormat(
+                CultureInfo.InvariantCulture,
+                "H:{0:F4}|{1:F4}|{2:F4}|{3:F4}|{4:F4}|{5:F4}|{6}|{7:F4}|{8}|{9}|{10:F4}|{11:F4}|{12}|{13:F4}|{14:F4}|{15:F4}|{16:F4}\n",
+                AttackTokenCooldownSeconds, StrandedMonitorIntervalSeconds, StrandedMinDisplacementMeters,
+                SpawnMinDistanceMeters, SpawnFrustumGuardRangeMeters, SpawnFrustumHalfAngleDegrees,
+                LastThreeSprintThreshold, LastThreeSprintSpeedMps,
+                NoiseDecoySalvageCost, NoiseDecoyMaxCharges, NoiseDecoyRadiusMeters, NoiseDecoyDurationSeconds,
+                NoiseDecoyDetonationDamage, NoiseDecoyDetonationRadiusMeters, NoiseDecoyNavMeshClampMeters,
+                NoiseDecoyAccelerateBeepFinalSeconds, DownedPlayerThreatWeight);
 
             using (var sha = SHA256.Create())
             {

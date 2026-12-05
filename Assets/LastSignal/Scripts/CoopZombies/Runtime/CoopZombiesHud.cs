@@ -45,6 +45,7 @@ namespace LastSignal.CoopZombies.Runtime
         private string _packetsLabel = "Packets: 0 | Drop: 0";
 
         private bool _cachedDowned;
+        private bool _cachedBleeding;
         private int _cachedBleedoutTenths = int.MinValue;
         private int _cachedHpCeil = int.MinValue;
         private int _cachedMaxHpCeil = int.MinValue;
@@ -71,6 +72,18 @@ namespace LastSignal.CoopZombies.Runtime
         private string _spLabel = "SP: 0";
         private int _cachedSalvage = int.MinValue;
         private string _salvageLabel = "SALVAGE: 0";
+        private int _cachedActiveDecoyTenths = int.MinValue;
+        private string _activeDecoyLabel = "DECOY ACTIVE: 0.0s";
+        private const string LastThreeSprintLabel = "LAST 3 SPRINT";
+
+        private static readonly string[] DecoyLabels =
+        {
+            "DECOY [4/G]: 0/2",
+            "DECOY [4/G]: 1/2",
+            "DECOY [4/G]: 2/2"
+        };
+
+        private static readonly string[] ActiveDecoyLabels = BuildActiveDecoyLabelCache();
 
         private const string MeleeReadyLabel = "[V] MELEE";
         private const string MeleeLowStaminaLabel = "[V] LOW STAM";
@@ -130,6 +143,11 @@ namespace LastSignal.CoopZombies.Runtime
         {
             if (Keyboard.current != null && Keyboard.current.f3Key.wasPressedThisFrame)
                 _showNetcodeTelemetry = !_showNetcodeTelemetry;
+
+            if (_match == null)
+                _match = CoopZombieMatchController.Instance ?? FindAnyObjectByType<CoopZombieMatchController>();
+            if (_player == null)
+                _player = FindAnyObjectByType<CoopPlayerController>();
 
             if (_subscribedMatch == null)
                 EnsureMatchSubscription();
@@ -238,8 +256,8 @@ namespace LastSignal.CoopZombies.Runtime
 
         private void OnGUI()
         {
+            if (Event.current == null || Event.current.type != EventType.Repaint) return;
             if (_match == null) _match = CoopZombieMatchController.Instance;
-            if (_player == null) _player = FindAnyObjectByType<CoopPlayerController>();
             if (_match == null || _player == null || _player.Loadout == null) return;
 
             EnsureMatchSubscription();
@@ -252,6 +270,13 @@ namespace LastSignal.CoopZombies.Runtime
             DrawPanel(new Rect(18, 18, 255, 82), new Color(0.06f, 0.08f, 0.10f, 0.78f));
             GUI.Label(new Rect(30, 24, 230, 30), GetWaveLabel(_match.CurrentWave), _titleStyle);
             GUI.Label(new Rect(30, 58, 235, 24), GetPhaseLabel(_match), _bodyStyle);
+            if (_match.IsLastThreeSprintActive)
+            {
+                DrawPanel(new Rect(18, 104, 175, 24), new Color(0.45f, 0.14f, 0.08f, 0.88f));
+                GUI.color = new Color(1.0f, 0.78f, 0.28f);
+                GUI.Label(new Rect(30, 106, 155, 20), LastThreeSprintLabel, _bodyStyle);
+                GUI.color = Color.white;
+            }
 
             // Top-Right: Power + Netcode Telemetry
             float rightH = _showNetcodeTelemetry ? 120f : 62f;
@@ -272,11 +297,19 @@ namespace LastSignal.CoopZombies.Runtime
             if (presenter != null)
                 presenter.RenderOverlay(w, h, _centerStyle);
 
-            // Wave Banner
+            // Wave Banner & Directional Threat Subtitle
             if (_match.BannerTimer > 0f && !string.IsNullOrEmpty(_match.BannerMessage))
             {
                 DrawPanel(new Rect(cx - 320, 110, 640, 42), new Color(0.05f, 0.07f, 0.10f, 0.85f));
                 GUI.Label(new Rect(cx - 310, 114, 620, 34), _match.BannerMessage, _centerStyle);
+            }
+
+            if (_match.ThreatSubtitleTimer > 0f && !string.IsNullOrEmpty(_match.ThreatSubtitleMessage))
+            {
+                DrawPanel(new Rect(cx - 240, 158, 480, 32), new Color(0.16f, 0.06f, 0.06f, 0.88f));
+                GUI.color = new Color(1.0f, 0.78f, 0.30f);
+                GUI.Label(new Rect(cx - 230, 160, 460, 28), _match.ThreatSubtitleMessage, _centerStyle);
+                GUI.color = Color.white;
             }
 
             // Reward Toast (skip duplicate +SP hit toasts when S010 floating SP toasts are active)
@@ -294,13 +327,27 @@ namespace LastSignal.CoopZombies.Runtime
             }
 
             // Interact Prompt
-            if (!string.IsNullOrEmpty(_player.ActivePrompt))
+            bool hasPrimary = !string.IsNullOrEmpty(_player.ActivePrompt);
+            bool hasSecondary = !string.IsNullOrEmpty(_player.SecondaryPrompt);
+            bool hasTertiary = !string.IsNullOrEmpty(_player.TertiaryPrompt);
+            if (hasPrimary || hasSecondary || hasTertiary)
             {
-                float boxH = string.IsNullOrEmpty(_player.SecondaryPrompt) ? 38f : 64f;
+                int lineCount = (hasPrimary ? 1 : 0) + (hasSecondary ? 1 : 0) + (hasTertiary ? 1 : 0);
+                float boxH = 12f + lineCount * 26f;
                 DrawPanel(new Rect(cx - 260, cy + 72, 520, boxH), new Color(0.05f, 0.07f, 0.10f, 0.84f));
-                GUI.Label(new Rect(cx - 250, cy + 76, 500, 28), _player.ActivePrompt, _centerStyle);
-                if (!string.IsNullOrEmpty(_player.SecondaryPrompt))
-                    GUI.Label(new Rect(cx - 250, cy + 104, 500, 26), _player.SecondaryPrompt, _centerStyle);
+                float lineY = cy + 76f;
+                if (hasPrimary)
+                {
+                    GUI.Label(new Rect(cx - 250, lineY, 500, 28), _player.ActivePrompt, _centerStyle);
+                    lineY += 28f;
+                }
+                if (hasSecondary)
+                {
+                    GUI.Label(new Rect(cx - 250, lineY, 500, 26), _player.SecondaryPrompt, _centerStyle);
+                    lineY += 26f;
+                }
+                if (hasTertiary)
+                    GUI.Label(new Rect(cx - 250, lineY, 500, 26), _player.TertiaryPrompt, _centerStyle);
             }
 
             // Bottom-Left: Health + Stamina + Perks
@@ -324,19 +371,33 @@ namespace LastSignal.CoopZombies.Runtime
 
             GUI.Label(new Rect(30, h - 54, 276, 22), GetPerksLabel(ledger), _bodyStyle);
 
-            // Bottom-Right: Weapon + Ammo + SP + Salvage
-            DrawPanel(new Rect(w - 348, h - 118, 330, 100), new Color(0.06f, 0.08f, 0.10f, 0.80f));
+            // Active Noise Decoy Countdown Banner (above Bottom-Right panel)
+            CoopNoiseDecoyThrowable activeDecoy = _match.SpawnDirector != null
+                ? _match.SpawnDirector.GetPrimaryActiveDecoy()
+                : null;
+            if (activeDecoy != null && !activeDecoy.HasDetonated && activeDecoy.HasLanded)
+            {
+                DrawPanel(new Rect(w - 348, h - 172, 330, 24), new Color(0.05f, 0.14f, 0.18f, 0.88f));
+                GUI.color = new Color(0.133f, 0.827f, 0.933f);
+                GUI.Label(new Rect(w - 336, h - 170, 306, 20), GetActiveDecoyLabel(activeDecoy.RemainingSeconds), _bodyStyle);
+                GUI.color = Color.white;
+            }
+
+            // Bottom-Right: Weapon + Ammo + SP + Salvage + Noise Decoy
+            DrawPanel(new Rect(w - 348, h - 142, 330, 124), new Color(0.06f, 0.08f, 0.10f, 0.80f));
             WeaponSlotState slot = _player.Loadout.ActiveSlot;
             if (slot != null)
             {
-                GUI.Label(new Rect(w - 336, h - 112, 306, 24), GetWeaponHeaderLabel(_player.Loadout.ActiveSlotIndex, slot), _bodyStyle);
-                GUI.Label(new Rect(w - 336, h - 84, 306, 28), GetAmmoLabel(_player, slot), _titleStyle);
+                GUI.Label(new Rect(w - 336, h - 136, 306, 24), GetWeaponHeaderLabel(_player.Loadout.ActiveSlotIndex, slot), _bodyStyle);
+                GUI.Label(new Rect(w - 336, h - 108, 306, 28), GetAmmoLabel(_player, slot), _titleStyle);
             }
 
             GUI.color = new Color(0.98f, 0.78f, 0.22f);
-            GUI.Label(new Rect(w - 336, h - 50, 160, 24), GetSpLabel(ledger.SignalPoints), _bodyStyle);
+            GUI.Label(new Rect(w - 336, h - 74, 160, 24), GetSpLabel(ledger.SignalPoints), _bodyStyle);
             GUI.color = new Color(0.45f, 0.82f, 0.96f);
-            GUI.Label(new Rect(w - 170, h - 50, 150, 24), GetSalvageLabel(ledger.Salvage), _bodyStyle);
+            GUI.Label(new Rect(w - 170, h - 74, 150, 24), GetSalvageLabel(ledger.Salvage), _bodyStyle);
+            GUI.color = ledger.NoiseDecoyCharges > 0 ? new Color(0.95f, 0.76f, 0.22f) : new Color(0.62f, 0.66f, 0.70f);
+            GUI.Label(new Rect(w - 336, h - 46, 306, 22), GetDecoyLabel(ledger.NoiseDecoyCharges), _bodyStyle);
             GUI.color = Color.white;
         }
 
@@ -431,12 +492,16 @@ namespace LastSignal.CoopZombies.Runtime
 
             int hpCeil = Mathf.CeilToInt(player.CurrentHealth);
             int maxHpCeil = Mathf.CeilToInt(player.MaxHealth);
-            if (_cachedDowned || _cachedHpCeil != hpCeil || _cachedMaxHpCeil != maxHpCeil)
+            bool bleeding = player.IsBleeding;
+            if (_cachedDowned || _cachedBleeding != bleeding || _cachedHpCeil != hpCeil || _cachedMaxHpCeil != maxHpCeil)
             {
                 _cachedDowned = false;
+                _cachedBleeding = bleeding;
                 _cachedHpCeil = hpCeil;
                 _cachedMaxHpCeil = maxHpCeil;
-                _hpLabel = $"HP  {hpCeil} / {maxHpCeil}";
+                _hpLabel = bleeding
+                    ? $"HP  {hpCeil} / {maxHpCeil}  [BLEEDING]"
+                    : $"HP  {hpCeil} / {maxHpCeil}";
             }
             return _hpLabel;
         }
@@ -537,6 +602,37 @@ namespace LastSignal.CoopZombies.Runtime
                 _salvageLabel = $"SALVAGE: {salvage}";
             }
             return _salvageLabel;
+        }
+
+        private static string GetDecoyLabel(int charges)
+        {
+            int clamped = charges < 0 ? 0 : (charges >= DecoyLabels.Length ? DecoyLabels.Length - 1 : charges);
+            return DecoyLabels[clamped];
+        }
+
+        private string GetActiveDecoyLabel(float remainingSeconds)
+        {
+            int tenths = Mathf.Max(0, Mathf.CeilToInt(remainingSeconds * 10f));
+            if (tenths < ActiveDecoyLabels.Length)
+            {
+                _cachedActiveDecoyTenths = tenths;
+                return ActiveDecoyLabels[tenths];
+            }
+
+            if (_cachedActiveDecoyTenths != tenths)
+            {
+                _cachedActiveDecoyTenths = tenths;
+                _activeDecoyLabel = $"DECOY ACTIVE: {tenths / 10}.{tenths % 10}s";
+            }
+            return _activeDecoyLabel;
+        }
+
+        private static string[] BuildActiveDecoyLabelCache()
+        {
+            var labels = new string[61];
+            for (int tenths = 0; tenths < labels.Length; tenths++)
+                labels[tenths] = $"DECOY ACTIVE: {tenths / 10}.{tenths % 10}s";
+            return labels;
         }
 
         private static string GetMeleeStatusLabel(CoopPlayerController player)

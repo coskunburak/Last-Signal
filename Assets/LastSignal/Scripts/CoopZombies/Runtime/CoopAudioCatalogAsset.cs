@@ -85,6 +85,12 @@ namespace LastSignal.CoopZombies.Runtime
         public AudioClip[] DoorUnlockClips = Array.Empty<AudioClip>();
         public AudioClip[] BarricadeRepairClips = Array.Empty<AudioClip>();
 
+        [Header("S016 Noise Decoy Audio")]
+        public AudioClip[] NoiseDecoyPinPullClips = Array.Empty<AudioClip>();
+        public AudioClip[] NoiseDecoyImpactClips = Array.Empty<AudioClip>();
+        public AudioClip[] NoiseDecoyBeepClips = Array.Empty<AudioClip>();
+        public AudioClip[] NoiseDecoyDetonationClips = Array.Empty<AudioClip>();
+
         public bool TryGetWeaponProfile(WeaponId weaponId, out WeaponAudioProfile profile)
         {
             return TryGetWeaponProfile(weaponId.Value, out profile);

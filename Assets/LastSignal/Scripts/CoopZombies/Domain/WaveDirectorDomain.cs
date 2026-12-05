@@ -21,12 +21,32 @@ namespace LastSignal.CoopZombies.Domain
         public ZombieArchetype Archetype { get; }
         public float InitialHealth { get; }
         public int RequeuedEntityId { get; }
+        public byte PreservedDismemberMask { get; }
+        public bool PreservedIsCrawler { get; }
+        public float OriginalMaxHealth { get; }
+        public byte PreservedBossNodulesBroken { get; }
+        public bool IsRequeued { get; }
 
-        public QueuedZombieEntry(ZombieArchetype archetype, float initialHealth, int requeuedEntityId = 0)
+        public QueuedZombieEntry(
+            ZombieArchetype archetype,
+            float initialHealth,
+            int requeuedEntityId = 0,
+            byte preservedDismemberMask = 0,
+            bool preservedIsCrawler = false,
+            float originalMaxHealth = 0f,
+            byte preservedBossNodulesBroken = 0,
+            bool isRequeued = false)
         {
             Archetype = archetype;
             InitialHealth = initialHealth;
             RequeuedEntityId = requeuedEntityId;
+            PreservedDismemberMask = preservedDismemberMask;
+            PreservedIsCrawler = preservedIsCrawler;
+            OriginalMaxHealth = originalMaxHealth > 0f && !float.IsNaN(originalMaxHealth) && !float.IsInfinity(originalMaxHealth)
+                ? originalMaxHealth
+                : initialHealth;
+            PreservedBossNodulesBroken = preservedBossNodulesBroken;
+            IsRequeued = isRequeued || requeuedEntityId > 0;
         }
     }
 
@@ -53,27 +73,42 @@ namespace LastSignal.CoopZombies.Domain
     /// </summary>
     public sealed class WaveDirectorDomain
     {
+        private struct ActiveZombieRecord
+        {
+            public ZombieArchetype Archetype;
+            public float MaxHealth;
+            public float CurrentHealth;
+            public byte BossNodulesBroken;
+        }
+
         public const int MaxActiveCap = 40;
         public const int ExfilUnlockWave = 15;
         public const int BlackoutBonusSalvage = 100;
 
         private readonly BalanceCatalog _catalog;
         private readonly Queue<QueuedZombieEntry> _spawnQueue = new Queue<QueuedZombieEntry>();
-        private readonly Dictionary<int, float> _activeZombiesHp = new Dictionary<int, float>();
+        private readonly Queue<QueuedZombieEntry> _requeueQueue = new Queue<QueuedZombieEntry>();
+        private readonly Dictionary<int, ActiveZombieRecord> _activeZombies = new Dictionary<int, ActiveZombieRecord>();
         private int _nextEntityId = 1;
 
         public MatchPhase Phase { get; private set; } = MatchPhase.Lobby;
         public int CurrentWave { get; private set; }
         public int PlayerCount { get; private set; }
         public int ActiveCap => CalculateActiveCap(PlayerCount);
-        public int PendingInQueue => _spawnQueue.Count;
-        public int ActiveCount => _activeZombiesHp.Count;
-        public int RemainingTotal => _spawnQueue.Count + _activeZombiesHp.Count;
+        public int PendingInQueue => _requeueQueue.Count + _spawnQueue.Count;
+        public int RequeuedPendingCount => _requeueQueue.Count;
+        public int ActiveCount => _activeZombies.Count;
+        public int RemainingTotal => PendingInQueue + ActiveCount;
         public bool IsBlackoutWave => CurrentWave > 0 && CurrentWave % 5 == 0;
         public bool CanStartExfil => CurrentWave >= ExfilUnlockWave &&
             (Phase == MatchPhase.Intermission || Phase == MatchPhase.Active || Phase == MatchPhase.Spawning || Phase == MatchPhase.BlackoutWave);
+        public bool IsLastThreeSprintActive =>
+            _spawnQueue.Count == 0 &&
+            RemainingTotal > 0 &&
+            RemainingTotal <= BalanceCatalog.LastThreeSprintThreshold &&
+            (Phase == MatchPhase.Spawning || Phase == MatchPhase.Active || Phase == MatchPhase.BlackoutWave);
 
-        public WaveDirectorDomain(BalanceCatalog catalog, int playerCount)
+        public WaveDirectorDomain(BalanceCatalog catalog, int playerCount = 1)
         {
             _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
             if (playerCount < 1 || playerCount > 4)
@@ -100,6 +135,8 @@ namespace LastSignal.CoopZombies.Domain
             return cap > MaxActiveCap ? MaxActiveCap : cap;
         }
 
+        public static int ComputeActiveCap(int playerCount) => CalculateActiveCap(playerCount);
+
         public static int CalculateZombieBaseHealth(int wave)
         {
             if (wave < 1) throw new ArgumentOutOfRangeException(nameof(wave), "Wave must be >= 1.");
@@ -119,9 +156,20 @@ namespace LastSignal.CoopZombies.Domain
             if (Phase != MatchPhase.Lobby)
                 throw new InvalidOperationException("Match can only start from Lobby.");
             CurrentWave = 0;
+            _requeueQueue.Clear();
             _spawnQueue.Clear();
-            _activeZombiesHp.Clear();
+            _activeZombies.Clear();
             Phase = MatchPhase.Intermission;
+        }
+
+        public void StartMatch(int playerCount)
+        {
+            if (playerCount < 1 || playerCount > 4)
+                throw new ArgumentOutOfRangeException(nameof(playerCount), "PlayerCount must be 1..4.");
+            if (Phase != MatchPhase.Lobby)
+                throw new InvalidOperationException("Match can only start from Lobby.");
+            PlayerCount = playerCount;
+            StartMatch();
         }
 
         public void BeginNextWave()
@@ -130,7 +178,9 @@ namespace LastSignal.CoopZombies.Domain
                 throw new InvalidOperationException($"Cannot begin wave from phase {Phase}.");
 
             CurrentWave++;
+            _requeueQueue.Clear();
             _spawnQueue.Clear();
+            _activeZombies.Clear();
 
             int total = CalculateTotalZombies(CurrentWave, PlayerCount);
             int baseHp = CalculateZombieBaseHealth(CurrentWave);
@@ -155,33 +205,62 @@ namespace LastSignal.CoopZombies.Domain
             Phase = blackout ? MatchPhase.BlackoutWave : MatchPhase.Spawning;
         }
 
-        private static ZombieArchetype SelectArchetypeForSlot(int wave, int index, bool blackout)
+        public static ZombieArchetype SelectArchetypeForSlot(int wave, int index, bool blackout)
         {
+            int safeIndex = index < 0 ? 0 : index;
+
             if (blackout)
-                return (index % 4 == 0 && wave >= 10) ? ZombieArchetype.Runner : ZombieArchetype.Stalker;
+                return (safeIndex % 20) < 7 ? ZombieArchetype.Howler : ZombieArchetype.Stalker;
 
-            if (wave >= 7 && index % 9 == 4)
-                return ZombieArchetype.ArmoredRiot;
-            if (wave >= 5 && index % 11 == 5)
-                return ZombieArchetype.Howler;
-            if (wave >= 3 && index % 4 == 1)
-                return ZombieArchetype.Runner;
+            if (wave <= 2)
+                return ZombieArchetype.Shambler;
 
-            return ZombieArchetype.Shambler;
+            if (wave <= 4)
+                return (safeIndex % 4 == 1) ? ZombieArchetype.Runner : ZombieArchetype.Shambler;
+
+            if (wave <= 6)
+            {
+                int slot = safeIndex % 20;
+                if (slot < 3) return ZombieArchetype.Howler;
+                if (slot < 8) return ZombieArchetype.Runner;
+                return ZombieArchetype.Shambler;
+            }
+
+            {
+                int slot = safeIndex % 20;
+                if (slot < 3) return ZombieArchetype.ArmoredRiot;
+                if (slot < 6) return ZombieArchetype.Howler;
+                if (slot < 11) return ZombieArchetype.Runner;
+                return ZombieArchetype.Shambler;
+            }
         }
+
+        private bool IsActiveCombatPhase() =>
+            Phase == MatchPhase.Spawning ||
+            Phase == MatchPhase.Active ||
+            Phase == MatchPhase.BlackoutWave ||
+            Phase == MatchPhase.ExfilSiege;
 
         public bool TrySpawnNext(out int entityId, out QueuedZombieEntry entry)
         {
-            if (_spawnQueue.Count == 0 || _activeZombiesHp.Count >= ActiveCap)
+            if (!IsActiveCombatPhase() ||
+                (_requeueQueue.Count == 0 && _spawnQueue.Count == 0) ||
+                _activeZombies.Count >= ActiveCap)
             {
                 entityId = 0;
                 entry = default;
                 return false;
             }
 
-            entry = _spawnQueue.Dequeue();
+            entry = _requeueQueue.Count > 0 ? _requeueQueue.Dequeue() : _spawnQueue.Dequeue();
             entityId = entry.RequeuedEntityId > 0 ? entry.RequeuedEntityId : _nextEntityId++;
-            _activeZombiesHp[entityId] = entry.InitialHealth;
+            _activeZombies[entityId] = new ActiveZombieRecord
+            {
+                Archetype = entry.Archetype,
+                MaxHealth = entry.OriginalMaxHealth > 0f ? entry.OriginalMaxHealth : entry.InitialHealth,
+                CurrentHealth = entry.InitialHealth,
+                BossNodulesBroken = entry.PreservedBossNodulesBroken
+            };
 
             if (_spawnQueue.Count == 0 && Phase == MatchPhase.Spawning)
                 Phase = MatchPhase.Active;
@@ -190,22 +269,57 @@ namespace LastSignal.CoopZombies.Domain
         }
 
         /// <summary>
-        /// Re-queues a zombie stranded >45m or unreachable for 12s while preserving remaining HP (REQ-AI-003).
+        /// Re-queues a zombie stranded >45m or unreachable for 12s while preserving remaining HP,
+        /// original max HP, dismemberment mask, crawler state, and boss nodule breaks without triggering Intermission (REQ-AI-003, S016).
         /// </summary>
-        public bool RequeueStrandedZombie(int entityId, ZombieArchetype archetype, float remainingHp)
+        public bool RequeueStrandedZombie(
+            int entityId,
+            ZombieArchetype archetype,
+            float remainingHp,
+            byte dismemberMask = 0,
+            bool isCrawler = false,
+            byte bossNodulesBroken = 0)
         {
-            if (remainingHp <= 0f || !_activeZombiesHp.Remove(entityId))
+            if (!IsActiveCombatPhase() ||
+                float.IsNaN(remainingHp) ||
+                float.IsInfinity(remainingHp) ||
+                remainingHp <= 0f ||
+                !_activeZombies.TryGetValue(entityId, out ActiveZombieRecord record))
+            {
                 return false;
+            }
 
-            _spawnQueue.Enqueue(new QueuedZombieEntry(archetype, remainingHp, entityId));
+            _activeZombies.Remove(entityId);
+
+            float clampedHp = Math.Min(remainingHp, record.MaxHealth);
+            bool safeCrawler = record.Archetype == ZombieArchetype.SignalHusk ? false : isCrawler;
+            byte preservedNodules = Math.Max(record.BossNodulesBroken, bossNodulesBroken);
+
+            _requeueQueue.Enqueue(new QueuedZombieEntry(
+                record.Archetype,
+                clampedHp,
+                entityId,
+                dismemberMask,
+                safeCrawler,
+                record.MaxHealth,
+                preservedNodules,
+                isRequeued: true));
             return true;
         }
 
         public bool RegisterZombieKilled(int entityId, out WaveClearReward? clearReward)
         {
             clearReward = null;
-            if (!_activeZombiesHp.Remove(entityId))
+            if (!_activeZombies.Remove(entityId))
                 return false;
+
+            if (Phase == MatchPhase.SquadWipe ||
+                Phase == MatchPhase.VictoryExfil ||
+                Phase == MatchPhase.Lobby ||
+                Phase == MatchPhase.Intermission)
+            {
+                return true;
+            }
 
             if (RemainingTotal == 0 && Phase != MatchPhase.ExfilSiege)
             {
@@ -262,7 +376,9 @@ namespace LastSignal.CoopZombies.Domain
         public void TriggerSquadWipe()
         {
             Phase = MatchPhase.SquadWipe;
+            _requeueQueue.Clear();
             _spawnQueue.Clear();
+            _activeZombies.Clear();
         }
 
         public static int GetAiTimeSliceBucket(int entityId) =>

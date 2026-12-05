@@ -427,8 +427,11 @@ GameObject:
   - component: {fileID: 6712070666205316612}
   - component: {fileID: 6213418914859497603}
   - component: {fileID: 5848667466564502741}
+  - component: {fileID: 4423139406530915216}
   - component: {fileID: 4914849591553987852}
   - component: {fileID: 6413882933205260242}
+  - component: {fileID: 4568324186689180322}
+  - component: {fileID: 7102091129244780458}
   m_Layer: 0
   m_Name: PF_Zombie_Howler
   m_TagString: Untagged
@@ -453,8 +456,11 @@ Transform:
   - {fileID: 6399155668417125263}
   - {fileID: 1327719191577358858}
   - {fileID: 6102861630742587687}
+  - {fileID: 5443682276187574329}
+  - {fileID: 1258365654627754338}
   - {fileID: 1481593876735913414}
   - {fileID: 3640458880353169245}
+  - {fileID: 959634376036750977}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!95 &5885686907479599416
@@ -468,7 +474,7 @@ Animator:
   m_Enabled: 1
   m_Avatar: {fileID: 9000000, guid: 0112b3ddf6b69f148b600356eb9c21a3, type: 3}
   m_Controller: {fileID: 9100000, guid: d937f91afa1574513af13d46e2edb4ef, type: 2}
-  m_CullingMode: 1
+  m_CullingMode: 0
   m_UpdateMode: 0
   m_ApplyRootMotion: 0
   m_LinearVelocityBlending: 0
@@ -493,7 +499,7 @@ NavMeshAgent:
   m_Acceleration: 8
   avoidancePriority: 50
   m_AngularSpeed: 120
-  m_StoppingDistance: 1.45
+  m_StoppingDistance: 0.15
   m_AutoTraverseOffMeshLink: 1
   m_AutoBraking: 1
   m_AutoRepath: 0
@@ -526,6 +532,21 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: LastSignal.Runtime::LastSignal.ZombieHealth
   maxHealth: 100
+--- !u!114 &4423139406530915216
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1628587015699813145}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 4ea3837297cc472eafe100659462f650, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: LastSignal.Runtime::LastSignal.ZombieDismemberment
+  parts: []
+  torsoDamageThreshold: 40
+  torsoWoundVisual: {fileID: 0}
 --- !u!114 &4914849591553987852
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -550,6 +571,30 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: fb2746baab2d64ec4accd10934e06ffd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: LastSignal.CoopZombies.Bridge::LastSignal.CoopZombies.Bridge.ZombieRuntimeAdapter
+--- !u!114 &4568324186689180322
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1628587015699813145}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7cd2a7720dea24295bf662f7871a2d5b, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: LastSignal.CoopZombies.Bridge::LastSignal.CoopZombies.Bridge.CoopDismembermentBridge
+--- !u!114 &7102091129244780458
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1628587015699813145}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e6913c5d48aef46259afc5b74281e7c6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: LastSignal.CoopZombies.Runtime::LastSignal.CoopZombies.Runtime.CoopArchetypeBehaviors
 --- !u!1 &1835827324688476675
 GameObject:
   m_ObjectHideFlags: 0
@@ -1038,7 +1083,7 @@ GameObject:
   m_Component:
   - component: {fileID: 3640458880353169245}
   - component: {fileID: 8623187034017608886}
-  - component: {fileID: 4438166375419281337}
+  - component: {fileID: 3148818262882227188}
   - component: {fileID: 8062686401362758110}
   m_Layer: 0
   m_Name: Hitbox_RightLeg
@@ -1085,7 +1130,7 @@ CapsuleCollider:
   m_Height: 0.78
   m_Direction: 1
   m_Center: {x: 0, y: 0, z: 0}
---- !u!114 &4438166375419281337
+--- !u!114 &3148818262882227188
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1094,7 +1139,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 4156839989010173389}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: e6e78c2a71a0f41709fa207a39587b90, type: 3}
   m_Name: 
   m_EditorClassIdentifier: LastSignal.CoopZombies.Runtime::LastSignal.CoopZombies.Runtime.CoopZombieHitbox
 --- !u!114 &8062686401362758110
@@ -1112,7 +1157,7 @@ MonoBehaviour:
   owner: {fileID: 5848667466564502741}
   region: 1
   bodyPart: 8
-  damageMultiplier: 0.85
+  damageMultiplier: 0.8
   protectionFraction: 0
   hitCollider: {fileID: 8623187034017608886}
 --- !u!1 &4381167901502851602
@@ -1222,7 +1267,7 @@ GameObject:
   m_Component:
   - component: {fileID: 6102861630742587687}
   - component: {fileID: 6306254379654629165}
-  - component: {fileID: 2501212808543812778}
+  - component: {fileID: 2195709038315898838}
   - component: {fileID: 6697420668622805377}
   m_Layer: 0
   m_Name: Hitbox_Head
@@ -1267,7 +1312,7 @@ SphereCollider:
   serializedVersion: 3
   m_Radius: 0.19
   m_Center: {x: 0, y: 0, z: 0}
---- !u!114 &2501212808543812778
+--- !u!114 &2195709038315898838
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1276,7 +1321,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 4648068085987935411}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: e6e78c2a71a0f41709fa207a39587b90, type: 3}
   m_Name: 
   m_EditorClassIdentifier: LastSignal.CoopZombies.Runtime::LastSignal.CoopZombies.Runtime.CoopZombieHitbox
 --- !u!114 &6697420668622805377
@@ -1329,6 +1374,93 @@ Transform:
   - {fileID: 1730530862017425427}
   m_Father: {fileID: 3454046338257478532}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &4734258478878515465
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 5443682276187574329}
+  - component: {fileID: 7823151152741038388}
+  - component: {fileID: 704837761920506117}
+  - component: {fileID: 1106657172600758931}
+  m_Layer: 0
+  m_Name: Hitbox_LeftArm
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &5443682276187574329
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4734258478878515465}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -0.32, y: 1.18, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 4639777297263781049}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!136 &7823151152741038388
+CapsuleCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4734258478878515465}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 2
+  m_Radius: 0.1
+  m_Height: 0.62
+  m_Direction: 1
+  m_Center: {x: 0, y: 0, z: 0}
+--- !u!114 &704837761920506117
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4734258478878515465}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e6e78c2a71a0f41709fa207a39587b90, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: LastSignal.CoopZombies.Runtime::LastSignal.CoopZombies.Runtime.CoopZombieHitbox
+--- !u!114 &1106657172600758931
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 4734258478878515465}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b481a5bbedc654fe886be2586a279d81, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: LastSignal.Runtime::LastSignal.ZombieHitRegion
+  owner: {fileID: 5848667466564502741}
+  region: 1
+  bodyPart: 3
+  damageMultiplier: 0.85
+  protectionFraction: 0
+  hitCollider: {fileID: 7823151152741038388}
 --- !u!1 &4936448799126849020
 GameObject:
   m_ObjectHideFlags: 0
@@ -1804,7 +1936,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1481593876735913414}
   - component: {fileID: 8562366045230686431}
-  - component: {fileID: 1018476754014958231}
+  - component: {fileID: 563186052810814197}
   - component: {fileID: 1383314146767589314}
   m_Layer: 0
   m_Name: Hitbox_LeftLeg
@@ -1851,7 +1983,7 @@ CapsuleCollider:
   m_Height: 0.78
   m_Direction: 1
   m_Center: {x: 0, y: 0, z: 0}
---- !u!114 &1018476754014958231
+--- !u!114 &563186052810814197
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1860,7 +1992,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 6308061968541785268}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: e6e78c2a71a0f41709fa207a39587b90, type: 3}
   m_Name: 
   m_EditorClassIdentifier: LastSignal.CoopZombies.Runtime::LastSignal.CoopZombies.Runtime.CoopZombieHitbox
 --- !u!114 &1383314146767589314
@@ -1878,7 +2010,7 @@ MonoBehaviour:
   owner: {fileID: 5848667466564502741}
   region: 1
   bodyPart: 7
-  damageMultiplier: 0.85
+  damageMultiplier: 0.8
   protectionFraction: 0
   hitCollider: {fileID: 8562366045230686431}
 --- !u!1 &6314183622705145924
@@ -1912,6 +2044,96 @@ Transform:
   m_Children: []
   m_Father: {fileID: 226692587521794284}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &6344630641134401825
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 959634376036750977}
+  - component: {fileID: 5540153701867485756}
+  - component: {fileID: 6864916330194716912}
+  m_Layer: 2
+  m_Name: HowlerThroatGlow
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &959634376036750977
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6344630641134401825}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 1.44, z: 0.14}
+  m_LocalScale: {x: 0.18, y: 0.16, z: 0.16}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 4639777297263781049}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!33 &5540153701867485756
+MeshFilter:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6344630641134401825}
+  m_Mesh: {fileID: 10207, guid: 0000000000000000e000000000000000, type: 0}
+--- !u!23 &6864916330194716912
+MeshRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6344630641134401825}
+  m_Enabled: 1
+  m_CastShadows: 0
+  m_ReceiveShadows: 1
+  m_DynamicOccludee: 1
+  m_StaticShadowCaster: 0
+  m_MotionVectors: 1
+  m_LightProbeUsage: 1
+  m_ReflectionProbeUsage: 1
+  m_RayTracingMode: 2
+  m_RayTraceProcedural: 0
+  m_RayTracingAccelStructBuildFlagsOverride: 0
+  m_RayTracingAccelStructBuildFlags: 1
+  m_SmallMeshCulling: 1
+  m_ForceMeshLod: -1
+  m_MeshLodSelectionBias: 0
+  m_RenderingLayerMask: 1
+  m_RendererPriority: 0
+  m_Materials:
+  - {fileID: 2100000, guid: 8d4ead673d0094306b71d7c9cff1f195, type: 2}
+  m_StaticBatchInfo:
+    firstSubMesh: 0
+    subMeshCount: 0
+  m_StaticBatchRoot: {fileID: 0}
+  m_ProbeAnchor: {fileID: 0}
+  m_LightProbeVolumeOverride: {fileID: 0}
+  m_ScaleInLightmap: 1
+  m_ReceiveGI: 1
+  m_PreserveUVs: 1
+  m_IgnoreNormalsForChartDetection: 0
+  m_ImportantGI: 0
+  m_StitchLightmapSeams: 1
+  m_SelectedEditorRenderState: 3
+  m_MinimumChartSize: 4
+  m_AutoUVMaxDistance: 0.5
+  m_AutoUVMaxAngle: 89
+  m_LightmapParameters: {fileID: 0}
+  m_GlobalIlluminationMeshLod: 0
+  m_SortingLayerID: 0
+  m_SortingLayer: 0
+  m_SortingOrder: 0
+  m_MaskInteraction: 0
+  m_AdditionalVertexStreams: {fileID: 0}
 --- !u!1 &6356733537031287136
 GameObject:
   m_ObjectHideFlags: 0
@@ -2041,6 +2263,93 @@ Transform:
   - {fileID: 5347820167390445455}
   m_Father: {fileID: 3355308262425678149}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &7075496512883118919
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1258365654627754338}
+  - component: {fileID: 4201190289495506858}
+  - component: {fileID: 2045598576853129468}
+  - component: {fileID: 683311041691204399}
+  m_Layer: 0
+  m_Name: Hitbox_RightArm
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1258365654627754338
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7075496512883118919}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0.32, y: 1.18, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 4639777297263781049}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!136 &4201190289495506858
+CapsuleCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7075496512883118919}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 2
+  m_Radius: 0.1
+  m_Height: 0.62
+  m_Direction: 1
+  m_Center: {x: 0, y: 0, z: 0}
+--- !u!114 &2045598576853129468
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7075496512883118919}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e6e78c2a71a0f41709fa207a39587b90, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: LastSignal.CoopZombies.Runtime::LastSignal.CoopZombies.Runtime.CoopZombieHitbox
+--- !u!114 &683311041691204399
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7075496512883118919}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b481a5bbedc654fe886be2586a279d81, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: LastSignal.Runtime::LastSignal.ZombieHitRegion
+  owner: {fileID: 5848667466564502741}
+  region: 1
+  bodyPart: 4
+  damageMultiplier: 0.85
+  protectionFraction: 0
+  hitCollider: {fileID: 4201190289495506858}
 --- !u!1 &7213406144306991400
 GameObject:
   m_ObjectHideFlags: 0
@@ -2149,7 +2458,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1327719191577358858}
   - component: {fileID: 1188674429422647041}
-  - component: {fileID: 222292697740263107}
+  - component: {fileID: 3207109110472865180}
   - component: {fileID: 7277973712715499158}
   m_Layer: 0
   m_Name: Hitbox_Torso
@@ -2196,7 +2505,7 @@ CapsuleCollider:
   m_Height: 0.85
   m_Direction: 1
   m_Center: {x: 0, y: 0, z: 0}
---- !u!114 &222292697740263107
+--- !u!114 &3207109110472865180
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -2205,7 +2514,7 @@ MonoBehaviour:
   m_GameObject: {fileID: 7439971742348270565}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 0}
+  m_Script: {fileID: 11500000, guid: e6e78c2a71a0f41709fa207a39587b90, type: 3}
   m_Name: 
   m_EditorClassIdentifier: LastSignal.CoopZombies.Runtime::LastSignal.CoopZombies.Runtime.CoopZombieHitbox
 --- !u!114 &7277973712715499158

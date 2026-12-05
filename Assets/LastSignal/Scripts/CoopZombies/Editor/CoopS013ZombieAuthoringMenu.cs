@@ -55,8 +55,9 @@ namespace LastSignal.CoopZombies.Editor
             GameObject zombieModelAsset = AssetDatabase.LoadAssetAtPath<GameObject>(ZombieModelPath);
             Texture2D zombieTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(ZombieTexturePath);
             AvatarMask upperBodyMask = AssetDatabase.LoadAssetAtPath<AvatarMask>(HitUpperBodyMaskPath);
+            CoopPolygonThemeCatalog catalog = GetOrCreateThemeCatalog();
 
-            AnimatorController controller = BuildAnimatorController(upperBodyMask);
+            AnimatorController controller = BuildAnimatorController(upperBodyMask, catalog);
             if (controller == null)
             {
                 Debug.LogError("[CoopZombies][S013] Failed to create AC_CoopZombie.controller.");
@@ -83,7 +84,7 @@ namespace LastSignal.CoopZombies.Editor
             GameObject stalkerPrefab = BuildArchetypePrefab(ZombieArchetype.Stalker, 1.00f, zombieModelAsset, controller, stalkerMat);
             GameObject huskPrefab = BuildArchetypePrefab(ZombieArchetype.SignalHusk, 1.35f, zombieModelAsset, controller, huskMat);
 
-            CoopPolygonThemeCatalog catalog = GetOrCreateThemeCatalog();
+            catalog = GetOrCreateThemeCatalog();
             catalog.ShamblerPrefab = shamblerPrefab;
             catalog.RunnerPrefab = runnerPrefab;
             catalog.HowlerPrefab = howlerPrefab;
@@ -131,7 +132,7 @@ namespace LastSignal.CoopZombies.Editor
             return true;
         }
 
-        private static AnimatorController BuildAnimatorController(AvatarMask upperBodyMask)
+        private static AnimatorController BuildAnimatorController(AvatarMask upperBodyMask, CoopPolygonThemeCatalog catalog)
         {
             if (File.Exists(AnimControllerPath))
                 AssetDatabase.DeleteAsset(AnimControllerPath);
@@ -153,6 +154,12 @@ namespace LastSignal.CoopZombies.Editor
             AnimationClip deathClip = ExtractClipFromFbx(DyingClipFbxPath);
             AnimationClip flyingDeathClip = ExtractClipFromFbx(DeathClipFbxPath);
             AnimationClip hitReactClip = ExtractClipFromFbx(HitReactClipFbxPath);
+            AnimationClip tearBarricadeClip = catalog != null && catalog.TearBarricadeClipOverride != null
+                ? catalog.TearBarricadeClipOverride
+                : CoopZombieBarricadeClipAuthoring.BuildOrUpdateTearBarricadeClip();
+            AnimationClip vaultWindowClip = catalog != null && catalog.VaultWindowClipOverride != null
+                ? catalog.VaultWindowClipOverride
+                : CoopZombieBarricadeClipAuthoring.BuildOrUpdateVaultWindowClip();
 
             AnimatorStateMachine baseSm = controller.layers[0].stateMachine;
             AnimatorState idleState = AddState(baseSm, "Idle", idleClip, new Vector3(240f, 0f, 0f));
@@ -161,10 +168,12 @@ namespace LastSignal.CoopZombies.Editor
             AddState(baseSm, "Locomotion", walkClip, new Vector3(240f, 70f, 0f));
             AddState(baseSm, "Run", runClip, new Vector3(240f, 140f, 0f));
             AddState(baseSm, "Crawl", crawlClip, new Vector3(240f, 210f, 0f));
+            AddState(baseSm, "VaultWindow", vaultWindowClip, new Vector3(240f, 280f, 0f));
             AddState(baseSm, "Attack", attackClip, new Vector3(500f, 0f, 0f));
             AddState(baseSm, "AttackAlternate", attackAltClip, new Vector3(500f, 70f, 0f));
             AddState(baseSm, "Death", deathClip, new Vector3(500f, 140f, 0f));
             AddState(baseSm, "FlyingBackDeath", flyingDeathClip, new Vector3(500f, 210f, 0f));
+            AddState(baseSm, "TearBarricade", tearBarricadeClip, new Vector3(500f, 280f, 0f));
 
             var hitSm = new AnimatorStateMachine
             {
@@ -173,10 +182,10 @@ namespace LastSignal.CoopZombies.Editor
             };
             AssetDatabase.AddObjectToAsset(hitSm, controller);
 
-            AnimatorState emptyState = AddState(hitSm, "Empty", null, new Vector3(240f, 0f, 0f));
+            AnimatorState emptyState = AddState(hitSm, "Empty", null, new Vector3(240f, 0f, 0f), writeDefaultValues: false);
             hitSm.defaultState = emptyState;
 
-            AnimatorState hitReactState = AddState(hitSm, "HitReact", hitReactClip, new Vector3(240f, 90f, 0f));
+            AnimatorState hitReactState = AddState(hitSm, "HitReact", hitReactClip, new Vector3(240f, 90f, 0f), writeDefaultValues: false);
             hitReactState.speedParameterActive = true;
             hitReactState.speedParameter = "HitReactSpeed";
 
@@ -192,7 +201,7 @@ namespace LastSignal.CoopZombies.Editor
                 stateMachine = hitSm,
                 avatarMask = upperBodyMask,
                 blendingMode = AnimatorLayerBlendingMode.Override,
-                defaultWeight = 1f,
+                defaultWeight = 0f,
                 syncedLayerIndex = -1
             };
             controller.AddLayer(hitLayer);
@@ -201,11 +210,16 @@ namespace LastSignal.CoopZombies.Editor
             return controller;
         }
 
-        private static AnimatorState AddState(AnimatorStateMachine sm, string name, AnimationClip clip, Vector3 pos)
+        private static AnimatorState AddState(
+            AnimatorStateMachine sm,
+            string name,
+            AnimationClip clip,
+            Vector3 pos,
+            bool writeDefaultValues = true)
         {
             AnimatorState state = sm.AddState(name, pos);
             state.motion = clip;
-            state.writeDefaultValues = false;
+            state.writeDefaultValues = writeDefaultValues;
             return state;
         }
 
@@ -305,6 +319,7 @@ namespace LastSignal.CoopZombies.Editor
                     animator = instance.AddComponent<Animator>();
                 animator.runtimeAnimatorController = controller;
                 animator.applyRootMotion = false;
+                animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
 
                 SkinnedMeshRenderer[] renderers = instance.GetComponentsInChildren<SkinnedMeshRenderer>(true);
                 for (int i = 0; i < renderers.Length; i++)
@@ -326,7 +341,7 @@ namespace LastSignal.CoopZombies.Editor
                 navAgent.height = 1.8f;
                 navAgent.baseOffset = 0f;
                 navAgent.autoRepath = false;
-                navAgent.stoppingDistance = 1.45f;
+                navAgent.stoppingDistance = 0.15f;
                 navAgent.obstacleAvoidanceType = ObstacleAvoidanceType.LowQualityObstacleAvoidance;
 
                 if (instance.GetComponent<ZombieNavigation>() == null)
@@ -335,10 +350,20 @@ namespace LastSignal.CoopZombies.Editor
                 ZombieHealth health = instance.GetComponent<ZombieHealth>();
                 if (health == null)
                     health = instance.AddComponent<ZombieHealth>();
+                if (instance.GetComponent<ZombieDismemberment>() == null)
+                    instance.AddComponent<ZombieDismemberment>();
                 if (instance.GetComponent<CoopZombieAgent>() == null)
                     instance.AddComponent<CoopZombieAgent>();
                 if (instance.GetComponent<ZombieRuntimeAdapter>() == null)
                     instance.AddComponent<ZombieRuntimeAdapter>();
+                if (instance.GetComponent<CoopDismembermentBridge>() == null)
+                    instance.AddComponent<CoopDismembermentBridge>();
+                if (instance.GetComponent<CoopArchetypeBehaviors>() == null)
+                    instance.AddComponent<CoopArchetypeBehaviors>();
+                if (archetype == ZombieArchetype.Stalker && instance.GetComponent<CoopAuditoryMemoryBridge>() == null)
+                    instance.AddComponent<CoopAuditoryMemoryBridge>();
+                if (archetype == ZombieArchetype.SignalHusk && instance.GetComponent<CoopSignalHuskBossController>() == null)
+                    instance.AddComponent<CoopSignalHuskBossController>();
 
                 float torsoProtection = archetype == ZombieArchetype.ArmoredRiot ? 0.45f : 0f;
                 AddCapsuleHitbox(
@@ -365,13 +390,35 @@ namespace LastSignal.CoopZombies.Editor
 
                 AddCapsuleHitbox(
                     instance.transform,
+                    "Hitbox_LeftArm",
+                    new Vector3(-0.32f, 1.18f, 0f),
+                    radius: 0.10f,
+                    height: 0.62f,
+                    health,
+                    DamageRegion.Body,
+                    BalanceCatalog.ArmDamageMultiplier,
+                    ZombieBodyPart.LeftArm);
+
+                AddCapsuleHitbox(
+                    instance.transform,
+                    "Hitbox_RightArm",
+                    new Vector3(0.32f, 1.18f, 0f),
+                    radius: 0.10f,
+                    height: 0.62f,
+                    health,
+                    DamageRegion.Body,
+                    BalanceCatalog.ArmDamageMultiplier,
+                    ZombieBodyPart.RightArm);
+
+                AddCapsuleHitbox(
+                    instance.transform,
                     "Hitbox_LeftLeg",
                     new Vector3(-0.12f, 0.42f, 0f),
                     radius: 0.12f,
                     height: 0.78f,
                     health,
                     DamageRegion.Body,
-                    0.85f,
+                    BalanceCatalog.LegDamageMultiplier,
                     ZombieBodyPart.LeftLeg);
 
                 AddCapsuleHitbox(
@@ -382,7 +429,7 @@ namespace LastSignal.CoopZombies.Editor
                     height: 0.78f,
                     health,
                     DamageRegion.Body,
-                    0.85f,
+                    BalanceCatalog.LegDamageMultiplier,
                     ZombieBodyPart.RightLeg);
 
                 if (archetype == ZombieArchetype.SignalHusk)
@@ -394,8 +441,36 @@ namespace LastSignal.CoopZombies.Editor
                         radius: 0.22f,
                         health,
                         DamageRegion.Head,
-                        2.5f,
+                        BalanceCatalog.SignalHuskNoduleMultiplier,
                         ZombieBodyPart.Torso);
+
+                    Transform noduleTr = instance.transform.Find("Hitbox_BossNodule");
+                    if (noduleTr != null)
+                    {
+                        Material noduleMat = CreateOrUpdateZombieMaterial(
+                            "LP_SignalHusk_Nodule", null, new Color(0.90f, 0.22f, 0.45f, 1f), 0.35f, new Color(1.45f, 0.22f, 0.58f, 1f));
+                        AttachVisualSignifier(noduleTr, "BossNoduleGlow", PrimitiveType.Sphere, Vector3.zero, new Vector3(0.36f, 0.36f, 0.36f), noduleMat);
+                    }
+                }
+                else if (archetype == ZombieArchetype.Howler)
+                {
+                    Material throatMat = CreateOrUpdateZombieMaterial(
+                        "LP_Howler_ThroatGlow", null, new Color(0.95f, 0.58f, 0.12f, 1f), 0.25f, new Color(1.25f, 0.65f, 0.08f, 1f));
+                    AttachVisualSignifier(instance.transform, "HowlerThroatGlow", PrimitiveType.Sphere, new Vector3(0f, 1.44f, 0.14f), new Vector3(0.18f, 0.16f, 0.16f), throatMat);
+                }
+                else if (archetype == ZombieArchetype.ArmoredRiot)
+                {
+                    Material armorMat = CreateOrUpdateZombieMaterial(
+                        "LP_ArmoredRiot_Plate", null, new Color(0.20f, 0.25f, 0.34f, 1f), 0.55f);
+                    AttachVisualSignifier(instance.transform, "RiotHelmetProxy", PrimitiveType.Sphere, new Vector3(0f, 1.66f, 0.03f), new Vector3(0.32f, 0.28f, 0.32f), armorMat);
+                    AttachVisualSignifier(instance.transform, "RiotVestProxy", PrimitiveType.Cube, new Vector3(0f, 1.08f, 0.02f), new Vector3(0.42f, 0.52f, 0.28f), armorMat);
+                }
+                else if (archetype == ZombieArchetype.Stalker)
+                {
+                    Material eyeMat = CreateOrUpdateZombieMaterial(
+                        "LP_Stalker_CyanEye", null, new Color(0.12f, 0.88f, 1.0f, 1f), 0.20f, new Color(0.15f, 0.92f, 1.25f, 1f));
+                    AttachVisualSignifier(instance.transform, "StalkerEyeGlow_L", PrimitiveType.Cube, new Vector3(-0.08f, 1.66f, 0.14f), new Vector3(0.055f, 0.035f, 0.035f), eyeMat);
+                    AttachVisualSignifier(instance.transform, "StalkerEyeGlow_R", PrimitiveType.Cube, new Vector3(0.08f, 1.66f, 0.14f), new Vector3(0.055f, 0.035f, 0.035f), eyeMat);
                 }
 
                 GameObject savedPrefab = PrefabUtility.SaveAsPrefabAsset(instance, prefabPath);
@@ -458,6 +533,33 @@ namespace LastSignal.CoopZombies.Editor
             go.AddComponent<CoopZombieHitbox>();
             ZombieHitRegion hitRegion = go.AddComponent<ZombieHitRegion>();
             hitRegion.Configure(health, region, multiplier, col, bodyPart, protection);
+        }
+
+        private static void AttachVisualSignifier(
+            Transform parent,
+            string name,
+            PrimitiveType primitive,
+            Vector3 localPos,
+            Vector3 localScale,
+            Material material)
+        {
+            var go = GameObject.CreatePrimitive(primitive);
+            go.name = name;
+            go.layer = 2; // Ignore Raycast
+            Collider col = go.GetComponent<Collider>();
+            if (col != null)
+                Object.DestroyImmediate(col);
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = localPos;
+            go.transform.localScale = localScale;
+
+            Renderer rend = go.GetComponent<Renderer>();
+            if (rend != null)
+            {
+                rend.shadowCastingMode = ShadowCastingMode.Off;
+                if (material != null)
+                    rend.sharedMaterial = material;
+            }
         }
 
         private static CoopPolygonThemeCatalog GetOrCreateThemeCatalog()

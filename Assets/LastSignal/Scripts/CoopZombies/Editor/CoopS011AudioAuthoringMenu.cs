@@ -47,6 +47,7 @@ namespace LastSignal.CoopZombies.Editor
             BindZombieAndStationClips(catalog);
             BindFootstepClips(catalog);
             BindAmbienceAndMusicLoops(catalog);
+            BindNoiseDecoyClips(catalog);
 
             EditorUtility.SetDirty(catalog);
             AssetDatabase.SaveAssets();
@@ -337,6 +338,30 @@ namespace LastSignal.CoopZombies.Editor
             catalog.TensionMusicLoops = LoadClips(
                 MusicRoot + "WAV_LIGHT_TENSION_LOOP_The_Urge_to_Kill.wav",
                 MusicRoot + "WAV_TENSION_LOOP_The_Wood_Monster.wav");
+        }
+
+        public static void BindNoiseDecoyClips(CoopAudioCatalogAsset catalog)
+        {
+            if (catalog == null)
+                return;
+
+            CoopS016FairHordeAuthoringMenu.EnsureNoiseDecoyBeepWavImported();
+
+            catalog.NoiseDecoyPinPullClips = LoadClips(
+                WeaponSfxRoot + "Handgun/Reload/sfx_wpn_hgn_reload_01_slideLock.wav",
+                WeaponSfxRoot + "GrenadeLauncher/sfx_wpn_gl_reload_02_casingExtract.wav");
+
+            catalog.NoiseDecoyImpactClips = LoadClips(
+                CombatFeedbackRoot + "impactMetal_light_000.ogg",
+                CombatFeedbackRoot + "impactMetal_light_001.ogg",
+                CombatFeedbackRoot + "impactMetal_light_002.ogg",
+                CombatFeedbackRoot + "impactMetal_light_003.ogg");
+
+            catalog.NoiseDecoyBeepClips = LoadClips(
+                CoopS016FairHordeAuthoringMenu.NoiseDecoyBeepWavPath);
+
+            catalog.NoiseDecoyDetonationClips = LoadClips(
+                WeaponSfxRoot + "GrenadeLauncher/sfx_wpn_gl_explosion.wav");
         }
 
         private static CoopAudioCatalogAsset.WeaponAudioProfile MakeProfile(

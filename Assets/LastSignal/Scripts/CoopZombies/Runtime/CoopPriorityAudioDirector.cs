@@ -251,6 +251,42 @@ namespace LastSignal.CoopZombies.Runtime
                 cueKey: "ThreatCue");
         }
 
+        public bool PlayThreatCueTracked(AudioClip[] clips, Vector3 position, out int slotIndex)
+        {
+            bool played = PlayThreatCue(clips, position);
+            slotIndex = played ? LastPlayedSlotIndex : -1;
+            return played;
+        }
+
+        public void StopVoiceSlot(int slotIndex)
+        {
+            if (!_initialized || slotIndex < 0 || slotIndex >= TotalVoiceCount)
+                return;
+
+            AudioSource source = _sources[slotIndex];
+            if (source != null)
+            {
+                if (source.isPlaying)
+                    source.Stop();
+                source.clip = null;
+                source.volume = 0f;
+            }
+
+            _slotBaseVolumes[slotIndex] = 0f;
+            _slotSpatial[slotIndex] = false;
+            _slotCutoffTargets[slotIndex] = ClearCutoffHz;
+
+            AudioLowPassFilter lpf = _filters[slotIndex];
+            if (lpf != null)
+            {
+                lpf.cutoffFrequency = ClearCutoffHz;
+                lpf.enabled = false;
+            }
+
+            _allocator.ReleaseSlot(slotIndex);
+            ApplyDuckingToActiveVoices();
+        }
+
         public bool PlayZombieAudio(AudioClip[] clips, Vector3 position, AudioPriorityTier tier = AudioPriorityTier.AmbienceFoley)
         {
             AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
@@ -285,6 +321,132 @@ namespace LastSignal.CoopZombies.Runtime
                 pitchVariation: AudioBusPriorityConfig.DefaultPitchVariation,
                 fallbackDurationSeconds: 0.40f,
                 cueKey: "StationCue");
+        }
+
+        public bool PlayNoiseDecoyPinPull(Vector3 worldPos)
+        {
+            if (_catalog == null)
+                return false;
+
+            AudioClip[] clips = (_catalog.NoiseDecoyPinPullClips != null && _catalog.NoiseDecoyPinPullClips.Length > 0)
+                ? _catalog.NoiseDecoyPinPullClips
+                : _catalog.StationPurchaseClips;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            if (clip == null)
+                return false;
+
+            return PlayClip(
+                AudioPriorityTier.CombatFeedback,
+                clip,
+                worldPos,
+                spatial: true,
+                baseVolume: 0.80f,
+                basePitch: 1.0f,
+                pitchVariation: 0.03f,
+                fallbackDurationSeconds: 0.25f,
+                cueKey: "NoiseDecoyPinPull");
+        }
+
+        public bool PlayNoiseDecoyImpact(Vector3 worldPos)
+        {
+            if (_catalog == null)
+                return false;
+
+            AudioClip[] clips = (_catalog.NoiseDecoyImpactClips != null && _catalog.NoiseDecoyImpactClips.Length > 0)
+                ? _catalog.NoiseDecoyImpactClips
+                : _catalog.StationPurchaseClips;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            if (clip == null)
+                return false;
+
+            return PlayClip(
+                AudioPriorityTier.WeaponsPlayer,
+                clip,
+                worldPos,
+                spatial: true,
+                baseVolume: 0.78f,
+                basePitch: 1.05f,
+                pitchVariation: 0.06f,
+                fallbackDurationSeconds: 0.25f,
+                cueKey: "NoiseDecoyImpact");
+        }
+
+        public bool PlayNoiseDecoyBeep(Vector3 worldPos, bool accelerated)
+        {
+            if (_catalog == null)
+                return false;
+
+            AudioClip[] clips = (_catalog.NoiseDecoyBeepClips != null && _catalog.NoiseDecoyBeepClips.Length > 0)
+                ? _catalog.NoiseDecoyBeepClips
+                : _catalog.StationPurchaseClips;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            if (clip == null)
+                return false;
+
+            return PlayClip(
+                AudioPriorityTier.CombatFeedback,
+                clip,
+                worldPos,
+                spatial: true,
+                baseVolume: 0.88f,
+                basePitch: accelerated ? 1.38f : 1.0f,
+                pitchVariation: 0f,
+                fallbackDurationSeconds: 0.20f,
+                cueKey: "NoiseDecoyBeep");
+        }
+
+        public bool PlayNoiseDecoyDetonation(Vector3 worldPos)
+        {
+            if (_catalog == null)
+                return false;
+
+            AudioClip[] clips = _catalog.NoiseDecoyDetonationClips;
+            if ((clips == null || clips.Length == 0) && _catalog.Weapons != null && _catalog.Weapons.Length > 0)
+                clips = _catalog.Weapons[0].FirePunchClips;
+            if (clips == null || clips.Length == 0)
+                clips = _catalog.HitKillClips;
+            if (clips == null || clips.Length == 0)
+                clips = _catalog.StationPurchaseClips;
+
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            if (clip == null)
+                return false;
+
+            return PlayClip(
+                AudioPriorityTier.ThreatCritical,
+                clip,
+                worldPos,
+                spatial: true,
+                baseVolume: 1.0f,
+                basePitch: 0.95f,
+                pitchVariation: 0.04f,
+                fallbackDurationSeconds: 0.85f,
+                cueKey: "NoiseDecoyDetonation");
+        }
+
+        public bool PlayUiDeniedCue()
+        {
+            if (_catalog == null)
+                return false;
+
+            AudioClip[] clips = (_catalog.StationPurchaseClips != null && _catalog.StationPurchaseClips.Length > 0)
+                ? _catalog.StationPurchaseClips
+                : _catalog.HitArmorClips;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            if (clip == null)
+                return false;
+
+            Vector3 pos = _listenerTransform != null ? _listenerTransform.position : transform.position;
+            return PlayClip(
+                AudioPriorityTier.StationsVo,
+                clip,
+                pos,
+                spatial: false,
+                baseVolume: 0.45f,
+                basePitch: 0.62f,
+                pitchVariation: 0.02f,
+                fallbackDurationSeconds: 0.15f,
+                cueKey: "UiDenied");
         }
 
         public void StepSimulation(float dt)

@@ -3,11 +3,11 @@ doc_id: LS-PLAN-S016
 sprint_id: S016
 project: Project Last Signal
 version: 4.0.0
-date: 2026-12-02
+date: 2026-12-05
 language: en
 phase: P01
 days: D031-D032
-status: PLANNED
+status: OWNER_PLAYTEST_PENDING
 paid_assets: "0 (Asset-Free-First — Zero Paid POLYGON Before G3)"
 target_gate: G1
 traceability: [REQ-AI-002, REQ-AI-003, REQ-AI-004]
@@ -16,7 +16,7 @@ traceability: [REQ-AI-002, REQ-AI-003, REQ-AI-004]
 # `S016` — Fair Horde Arbitration (0.25s Attack Token, Stranded Re-Queue, 8m Guard, Noise Decoy)
 
 > **Phase:** [P01 — Hybrid Combat, 5-Stage Reload, Zombie AI & Arena Stations](../phases/P01_Combat_AI_and_Stations.md) · **Timeline:** `D031–D032 (2 Focused Engineering Days / ~10–12 Net Hours)` · **Target Gate:** **`G1`**
-> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`PLANNED`**
+> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`OWNER_PLAYTEST_PENDING`** *(Bucket A `128/128` + Bucket B EditMode `128/128` + S016 PlayMode `8/8` PASS; Interactive Owner Playtest pending)*
 > **Engine Baseline:** Unity `6000.5.0f1` · `URP 17.5.0` · New Input System (`activeInputHandler: 1`) · Pure C# Domain (`noEngineReferences: true`)
 
 ---
@@ -44,7 +44,7 @@ Within the **7-Phase, 72-Sprint (`S001–S072`), 3–6 Month** production schedu
 
 ```mermaid
 flowchart LR
-    Prev["S015<br/>Upstream Verified"] --> EntryEntry Audit<br/>cz-s001 + cz-s002<br/>+ .NET 9 PASS
+    Prev["S015<br/>Upstream Verified"] --> Entry["Entry Audit<br/>cz-s001 + cz-s002<br/>+ .NET 9 PASS"]
     Entry --> Core["S016<br/>WP-01 .. WP-06 Execution"]
     Core --> Verify["Verification<br/>Bucket A (`.NET 9` + Static Audits) & Bucket B (Unity EditMode/PlayMode)"]
     Verify --> Next["S017<br/>Downstream Unlocked"]
@@ -53,11 +53,11 @@ flowchart LR
 
 ### 2.1 Mandatory Entry Criteria Checklist
 Before starting `WP-01`, the executing engineer or coding agent MUST verify:
-- [ ] Upstream sprint **`S015`** is signed off with `0` open `S0` blockers (`REQ-QA-001`).
-- [ ] `python3 Tools/cz-s001-verify.py static-audit` returns `PASS_STATIC_AUDIT` on the starting commit.
-- [ ] `python3 Tools/cz-s002-verify.py static-audit` returns `PASS_S002_STATIC_AUDIT` (`activeInputHandler: 1`, `URP 17.5.0`).
-- [ ] `dotnet test Tools/CzDomainVerify/CzDomainVerify.csproj --nologo` passes `100%` of existing Pure C# Domain tests.
-- [ ] Clean Git working tree on dedicated feature branch `feat/s016-fair_horde_rules_and_noise_d`.
+- [x] Upstream sprint **`S015`** is signed off with `0` open `S0` blockers (`REQ-QA-001`).
+- [x] `python3 Tools/cz-s001-verify.py static-audit` returns `PASS_STATIC_AUDIT` on the starting commit.
+- [x] `python3 Tools/cz-s002-verify.py static-audit` returns `PASS_S002_STATIC_AUDIT` (`activeInputHandler: 1`, `URP 17.5.0`).
+- [x] `dotnet test Tools/CzDomainVerify/CzDomainVerify.csproj --configuration Release --nologo` passes `100%` of existing Pure C# Domain tests (`128/128`).
+- [ ] Clean Git working tree on dedicated feature branch `feat/s016-fair_horde_rules_and_noise_d` *(working on `refactor/hdrp-to-urp-full-migration`)*.
 
 ---
 
@@ -66,9 +66,9 @@ Before starting `WP-01`, the executing engineer or coding agent MUST verify:
 ### 3.1 Exact File & Assembly Touchpoint Matrix
 | Architectural Layer | Target Files / Assets | Mutation Type | Boundary Rule |
 |---|---|---|---|
-| **Pure C# Domain (`LastSignal.CoopZombies.Domain`)** | `WaveDirectorDomain.cs (RequeueStrandedZombie)` | Create / Extend / Verify | `"noEngineReferences": true`, `"references": []` |
-| **Co-op Runtime (`LastSignal.CoopZombies.Runtime`)** | `ZombieAttackTokenArbitrator.cs, CoopSpawnNodeSelector.cs, CoopNoiseDecoyThrowable.cs, GameplayNoiseSystem.cs` | Implement / Wire | Zero `UnityEngine.Input.`, `#if LS_HAS_NGO` isolated |
-| **Verification (`LastSignal.CoopZombies.Tests` / QA)** | `CoopZombieFairHordePlayModeTests.cs` | Add / Execute | Automated CI + Owner Verification Receipt |
+| **Pure C# Domain (`LastSignal.CoopZombies.Domain`)** | `CoopFairHordeDomain.cs, WaveDirectorDomain.cs, CoopEconomyEscrow.cs, BalanceCatalog.cs, CoopDismembermentDomain.cs` | Create / Extend / Verify | `"noEngineReferences": true`, `"references": []` |
+| **Co-op Runtime & Bridge (`LastSignal.CoopZombies.Runtime` / `Bridge`)** | `ZombieAttackTokenArbitrator.cs, CoopSpawnNodeSelector.cs, CoopNoiseDecoyThrowable.cs, ICoopGameplayNoiseBridge.cs, CoopGameplayNoiseBridge.cs, CoopWaveSpawnDirector.cs, CoopZombieAgent.cs, CoopZombieMatchController.cs, CoopOverclockBench.cs, CoopPlayerController.cs, CoopZombiesHud.cs, CoopPriorityAudioDirector.cs, CoopVfxPoolManager.cs` | Implement / Wire | Zero `UnityEngine.Input.`, `#if LS_HAS_NGO` isolated |
+| **Verification (`LastSignal.CoopZombies.Tests` / QA)** | `S016_Fair_Horde_Rules_and_Noise_Decoy_VerificationTests.cs, CoopZombieFairHordePlayModeTests.cs` | Add / Execute | Automated CI + Owner Verification Receipt |
 | **Vendor Assets (`Assets/ThirdParty/`)** | Read-only vendor assets (`1.6 GB` free core; POLYGON post-`G3`) | **NO CUSTOM SCRIPTS** | Preserve `.meta` GUIDs verbatim |
 
 ### 3.2 Authoritative C# Interface & Data Contract
@@ -214,12 +214,12 @@ dotnet test Tools/CzDomainVerify/CzDomainVerify.csproj --configuration Release -
 ## 9. Sprint Exit Criteria & Owner Handoff Checklist
 
 `S016` transitions to **`COMPLETED`** ONLY when every box below is empirically verified:
-- [ ] All 6 Work Packages (`WP-01` through `WP-06`) implemented and committed cleanly on `feat/s016-*`.
-- [ ] Bucket A offline static audits (`cz-s001`, `cz-s002`) and `.NET 9` domain tests report `100% PASS`.
-- [ ] Applicable Bucket B (Unity EditMode/PlayMode), Bucket C (MPPM 4P), and Bucket D (Windows Standalone) receipts logged honestly (`REQ-GOV-001`) with `0` open `S0` defects (`REQ-QA-001`).
-- [ ] Balance, Architecture, and Traceability docs updated atomically if any constant or interface changed (`REQ-GOV-002`).
-- [ ] Sprint evidence archived under `Docs/06_Implementation_Records/S016_Fair_Horde_Rules_and_Noise_Decoy/` using `10_Verification_Handoff_Template.md`.
-- [ ] Status updated in [00_MASTER_PLAN.md](../00_MASTER_PLAN.md) and [01_SPRINT_INDEX.md](../01_SPRINT_INDEX.md), unlocking **`S017`**.
+- [x] All 6 Work Packages (`WP-01` through `WP-06`) implemented in workspace (`OWNER_PLAYTEST_PENDING` on `refactor/hdrp-to-urp-full-migration`).
+- [x] Bucket A offline static audits (`cz-s001`, `cz-s002`) and `.NET 9` domain tests report `100% PASS` (`128/128`).
+- [ ] Applicable Bucket B (Unity EditMode `128/128` + S016 PlayMode `8/8` PASS; Full PlayMode `75/80` with 5 pre-existing S010/S011/S013 harness failures), Bucket C (MPPM 4P — deferred to `P02`), and Bucket D (Windows Standalone — deferred to `G4`/`G5`) receipts logged honestly (`REQ-GOV-001`) — **Interactive Owner Playtest pending**.
+- [x] Balance, Architecture, and Traceability docs updated atomically (`REQ-GOV-002`).
+- [x] Sprint evidence archived under `Docs/06_Implementation_Records/S016_Fair_Horde_Rules_and_Noise_Decoy/` using `10_Verification_Handoff_Template.md`.
+- [ ] Status updated to `COMPLETED` in [00_MASTER_PLAN.md](../00_MASTER_PLAN.md) and [01_SPRINT_INDEX.md](../01_SPRINT_INDEX.md), unlocking **`S017`** *(awaiting Owner Playtest sign-off)*.
 ---
 
 ## 10. Unity Editor, Inspector & Scene Configuration Blueprint (`S016`)

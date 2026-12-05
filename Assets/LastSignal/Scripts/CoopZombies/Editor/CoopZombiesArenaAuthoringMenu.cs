@@ -53,6 +53,12 @@ namespace LastSignal.CoopZombies.Editor
                 catalog = AssetDatabase.LoadAssetAtPath<CoopPolygonThemeCatalog>(ThemeCatalogPath) ?? GetOrCreateThemeCatalog();
             }
 
+            if (catalog.NoiseDecoyPrefab == null)
+            {
+                CoopS016FairHordeAuthoringMenu.BuildNoiseDecoyAssetsAndBindCatalog();
+                catalog = AssetDatabase.LoadAssetAtPath<CoopPolygonThemeCatalog>(ThemeCatalogPath) ?? GetOrCreateThemeCatalog();
+            }
+
             Material groundMat = GetOrCreateLitMaterial("LP_Asphalt", catalog.GroundColor, 0.14f);
             Material floorConcreteMat = GetOrCreateLitMaterial("LP_Concrete", catalog.ConcreteColor, 0.18f);
             Material wallDarkMat = GetOrCreateLitMaterial("LP_WallDark", catalog.StructureDarkColor, 0.12f);
@@ -309,12 +315,18 @@ namespace LastSignal.CoopZombies.Editor
             playerCtrl.ConfigureReferences(cam, flashlight, weaponHolderGo.transform);
             playerCtrl.ConfigureViewModelRig(weaponGrip, vmCamRig);
 
-            // Match Controller, Wave Spawn Director, Hitmarker Presenter & HUD
+            // Match Controller, Wave Spawn Director, Gameplay Noise Bridge, Hitmarker Presenter & HUD
             var matchGo = new GameObject("CoopZombieMatchController");
             var matchCtrl = matchGo.AddComponent<CoopZombieMatchController>();
             matchCtrl.ConfigureSceneReferences(catalog, floodlights.ToArray(), powerSignifier, playerCtrl);
             var spawnDirector = matchGo.AddComponent<CoopWaveSpawnDirector>();
             spawnDirector.ConfigureAuthority(isHost: true);
+            matchGo.AddComponent<CoopGameplayNoiseBridge>();
+            var severedLimbPool = matchGo.AddComponent<CoopSeveredLimbPool>();
+            if (Application.isPlaying)
+                severedLimbPool.Initialize(catalog);
+            else
+                BindSeveredLimbPoolCatalog(severedLimbPool, catalog);
             var hud = matchGo.AddComponent<CoopZombiesHud>();
             var hitmarkerPresenter = matchGo.AddComponent<CoopHitmarkerPresenter>();
 
@@ -605,7 +617,7 @@ namespace LastSignal.CoopZombies.Editor
             Shader shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null && GraphicsSettings.currentRenderPipeline != null)
                 shader = GraphicsSettings.currentRenderPipeline.defaultShader;
-            if (shader == null) shader = Shader.Find("Standard");
+            if (shader == null) shader = Shader.Find("Universal Render Pipeline/Unlit");
 
             var mat = new Material(shader);
             mat.SetColor("_BaseColor", color);
@@ -652,6 +664,16 @@ namespace LastSignal.CoopZombies.Editor
         {
             if (vfxPoolManager == null) return;
             var so = new SerializedObject(vfxPoolManager);
+            so.FindProperty("_themeCatalog").objectReferenceValue = themeCatalog;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void BindSeveredLimbPoolCatalog(
+            CoopSeveredLimbPool severedLimbPool,
+            CoopPolygonThemeCatalog themeCatalog)
+        {
+            if (severedLimbPool == null) return;
+            var so = new SerializedObject(severedLimbPool);
             so.FindProperty("_themeCatalog").objectReferenceValue = themeCatalog;
             so.ApplyModifiedPropertiesWithoutUndo();
         }

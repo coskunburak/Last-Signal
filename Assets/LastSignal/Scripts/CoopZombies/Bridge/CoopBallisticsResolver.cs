@@ -18,6 +18,8 @@ namespace LastSignal.CoopZombies.Bridge
         public readonly Vector3 Normal;
         public readonly HitZoneKind HitZone;
         public readonly bool IsEnvironmentHit;
+        public readonly bool Dismembered;
+        public readonly bool HeadPopped;
 
         public BallisticHitResult(
             bool hit,
@@ -29,18 +31,21 @@ namespace LastSignal.CoopZombies.Bridge
             bool isPenetrated,
             Vector3 point,
             Vector3 normal)
+            : this(
+                hit,
+                zombieEntityId,
+                isHeadshot,
+                isArmorDeflect,
+                killed,
+                distanceMeters,
+                isPenetrated,
+                point,
+                normal,
+                isHeadshot ? HitZoneKind.Head : (isArmorDeflect ? HitZoneKind.ArmorVest : HitZoneKind.Torso),
+                isEnvironmentHit: false,
+                dismembered: false,
+                headPopped: false)
         {
-            Hit = hit;
-            ZombieEntityId = zombieEntityId;
-            IsHeadshot = isHeadshot;
-            IsArmorDeflect = isArmorDeflect;
-            Killed = killed;
-            DistanceMeters = distanceMeters;
-            IsPenetrated = isPenetrated;
-            Point = point;
-            Normal = normal;
-            HitZone = isHeadshot ? HitZoneKind.Head : (isArmorDeflect ? HitZoneKind.ArmorVest : HitZoneKind.Torso);
-            IsEnvironmentHit = false;
         }
 
         public BallisticHitResult(
@@ -55,6 +60,37 @@ namespace LastSignal.CoopZombies.Bridge
             Vector3 normal,
             HitZoneKind hitZone,
             bool isEnvironmentHit)
+            : this(
+                hit,
+                zombieEntityId,
+                isHeadshot,
+                isArmorDeflect,
+                killed,
+                distanceMeters,
+                isPenetrated,
+                point,
+                normal,
+                hitZone,
+                isEnvironmentHit,
+                dismembered: false,
+                headPopped: false)
+        {
+        }
+
+        public BallisticHitResult(
+            bool hit,
+            int zombieEntityId,
+            bool isHeadshot,
+            bool isArmorDeflect,
+            bool killed,
+            float distanceMeters,
+            bool isPenetrated,
+            Vector3 point,
+            Vector3 normal,
+            HitZoneKind hitZone,
+            bool isEnvironmentHit,
+            bool dismembered,
+            bool headPopped)
         {
             Hit = hit;
             ZombieEntityId = zombieEntityId;
@@ -67,6 +103,8 @@ namespace LastSignal.CoopZombies.Bridge
             Normal = normal;
             HitZone = hitZone;
             IsEnvironmentHit = isEnvironmentHit;
+            Dismembered = dismembered;
+            HeadPopped = headPopped;
         }
     }
 
@@ -327,16 +365,28 @@ namespace LastSignal.CoopZombies.Bridge
 
                 HitZoneKind zone = hitbox.Zone;
                 bool isArmorDeflect = hitbox.Agent.IsArmoredTorsoHit(zone, ammoMod);
-                int zoneDamage = zone == HitZoneKind.Head ? perPelletHeadDamage : perPelletBodyDamage;
-                if (zone == HitZoneKind.BossNodule)
-                    zoneDamage = Mathf.Max(1, Mathf.RoundToInt(zoneDamage * BalanceCatalog.SignalHuskNoduleMultiplier));
-
+                int baseZoneDamage = zone == HitZoneKind.Head ? perPelletHeadDamage : perPelletBodyDamage;
+                float zoneMultiplier = (hitbox.Agent.Archetype == ZombieArchetype.ArmoredRiot && (zone == HitZoneKind.ArmorVest || zone == HitZoneKind.Torso) && !isArmorDeflect)
+                    ? 1.0f
+                    : (zone == HitZoneKind.Head
+                        ? 1.0f
+                        : CoopDismembermentState.GetZoneDamageMultiplier(zone, isArmorDeflect));
+                HitZoneKind feedbackZone = (hitbox.Agent.Archetype == ZombieArchetype.ArmoredRiot && zone == HitZoneKind.ArmorVest && !isArmorDeflect)
+                    ? HitZoneKind.Torso
+                    : zone;
+                int zoneDamage = Mathf.Max(1, Mathf.RoundToInt(baseZoneDamage * zoneMultiplier));
                 int appliedDamage = isPenetrated ? Mathf.Max(1, Mathf.RoundToInt(zoneDamage * 0.75f)) : zoneDamage;
-                if (isArmorDeflect)
-                    appliedDamage = Mathf.Max(1, Mathf.RoundToInt(appliedDamage * BalanceCatalog.ArmoredRiotTorsoMitigation));
 
-                bool isHeadshot = zone == HitZoneKind.Head || zone == HitZoneKind.BossNodule;
-                bool killed = hitbox.Agent.ApplyDamage(appliedDamage, isHeadshot, ammoMod, attacker);
+                bool isHeadshot = feedbackZone == HitZoneKind.Head || feedbackZone == HitZoneKind.BossNodule;
+                bool killed = hitbox.Agent.ApplyDamage(
+                    appliedDamage,
+                    feedbackZone,
+                    isHeadshot,
+                    ammoMod,
+                    attacker,
+                    hit.point,
+                    pelletDir,
+                    out DismemberHitOutcome outcome);
 
                 if (recordedEntityCount < _hitEntityIds.Length)
                     _hitEntityIds[recordedEntityCount++] = entityId;
@@ -351,8 +401,10 @@ namespace LastSignal.CoopZombies.Bridge
                     isPenetrated: isPenetrated,
                     point: hit.point,
                     normal: hit.normal,
-                    hitZone: zone,
-                    isEnvironmentHit: false);
+                    hitZone: feedbackZone,
+                    isEnvironmentHit: false,
+                    dismembered: outcome.LimbSevered,
+                    headPopped: outcome.HeadPopped);
                 return true;
             }
 
