@@ -91,6 +91,31 @@ namespace LastSignal.CoopZombies.Runtime
         public AudioClip[] NoiseDecoyBeepClips = Array.Empty<AudioClip>();
         public AudioClip[] NoiseDecoyDetonationClips = Array.Empty<AudioClip>();
 
+        [Header("S017 Stations, Perks, Overclock, Ammo Mods & Survival Audio")]
+        public AudioClip[] PerkDrinkClips = Array.Empty<AudioClip>();
+        public AudioClip[] OverclockUpgradeClips = Array.Empty<AudioClip>();
+        public AudioClip[] AmmoModIncendiaryClips = Array.Empty<AudioClip>();
+        public AudioClip[] AmmoModCryoClips = Array.Empty<AudioClip>();
+        public AudioClip[] AmmoModArcClips = Array.Empty<AudioClip>();
+        public AudioClip[] AmmoModArmorShredClips = Array.Empty<AudioClip>();
+        public AudioClip[] ArmorBreakClips = Array.Empty<AudioClip>();
+        public AudioClip[] ArmorPlatePickupClips = Array.Empty<AudioClip>();
+        public AudioClip[] BandageApplyClips = Array.Empty<AudioClip>();
+        public AudioClip[] BandageCompleteClips = Array.Empty<AudioClip>();
+        public AudioClip[] MolotovShatterClips = Array.Empty<AudioClip>();
+        public AudioClip[] ReviveCompleteClips = Array.Empty<AudioClip>();
+
+        [Header("S018 Mystery Supply Box, Power-Ups & Arena Trap Audio")]
+        public AudioClip[] SupplyBoxRollClips = Array.Empty<AudioClip>();
+        public AudioClip[] SupplyBoxClaimClips = Array.Empty<AudioClip>();
+        public AudioClip[] SupplyBoxRelocateClips = Array.Empty<AudioClip>();
+        public AudioClip[] PowerUpMaxAmmoClips = Array.Empty<AudioClip>();
+        public AudioClip[] PowerUpDoubleSignalClips = Array.Empty<AudioClip>();
+        public AudioClip[] PowerUpInstaDismemberClips = Array.Empty<AudioClip>();
+        public AudioClip[] PowerUpCarpenterClips = Array.Empty<AudioClip>();
+        public AudioClip[] PowerUpPowerSurgeClips = Array.Empty<AudioClip>();
+        public AudioClip[] ElectricTrapClips = Array.Empty<AudioClip>();
+
         public bool TryGetWeaponProfile(WeaponId weaponId, out WeaponAudioProfile profile)
         {
             return TryGetWeaponProfile(weaponId.Value, out profile);
@@ -156,6 +181,19 @@ namespace LastSignal.CoopZombies.Runtime
                 case HitFeedbackTier.ArmorDeflect: return HitArmorClips;
                 case HitFeedbackTier.CriticalHead: return HitCriticalClips;
                 case HitFeedbackTier.KillOrDismember: return HitKillClips;
+                default: return Array.Empty<AudioClip>();
+            }
+        }
+
+        public AudioClip[] GetPowerUpClips(PowerUpType type)
+        {
+            switch (type)
+            {
+                case PowerUpType.MaxAmmo: return PowerUpMaxAmmoClips;
+                case PowerUpType.DoubleSignal: return PowerUpDoubleSignalClips;
+                case PowerUpType.InstaDismember: return PowerUpInstaDismemberClips;
+                case PowerUpType.Carpenter: return PowerUpCarpenterClips;
+                case PowerUpType.PowerSurge: return PowerUpPowerSurgeClips;
                 default: return Array.Empty<AudioClip>();
             }
         }

@@ -33,13 +33,13 @@ status: TRACEABILITY_V4_72_SPRINT_ALIGNED
 |---|---|---|---|---|---|---|
 | `REQ-VIS-001` | 1P Solo `Esc` pauses simulation (`timeScale = 0`); 2–4P Co-op opens UI overlay without pausing. | `LS-DOC-02` | `CoopZombieMatchController.cs` | `S034`, `S037` | `G3` | PlayMode (1P) + MPPM (2P) |
 | `REQ-VIS-002` | Every map door, power switch, Relay defense, and Secret EE step is 100% completable in 1P Solo. | `LS-DOC-02` | `CoopRelayQuestController`, `PlayerMatchLedger` | `S031–S032`, `S058` | `G3`, `G5` | 1P Solo Full Exfil & EE Run |
-| `REQ-VIS-003` | Supply Box RNG never softlocks progression; Wall Buys + Overclock T1–T3 clear Wave 15+ Exfil. | `LS-DOC-02` | `CoopWeaponLoadoutDomain`, `BalanceCatalog` | `S018`, `S041` | `G1`, `G3` | Automated DPS Curve + 4P Playtest |
+| `REQ-VIS-003` | Supply Box RNG never softlocks progression; Wall Buys + Overclock T1–T3 clear Wave 15+ Exfil. | `LS-DOC-02` | `CoopWeaponLoadoutDomain.cs`, `CoopSupplyBoxInteractable.cs`, `BalanceCatalog.cs` | **`S018 (Bucket A/B PASS)`** → `S041` | `G1`, `G3` | `CoopPowerUpPityPoolTests` + `CoopSupplyBoxAndPowerUpsPlayModeTests` (`WP02`, `WP05`) |
 | `REQ-VIS-004` | Dead players spectate until wave end and respawn at next Intermission with `M9 Tact-9mm`. | `LS-DOC-02` | `CoopZombieMatchController.cs` | `S028` | `G2` | MPPM 4P Bleedout & Respawn Test |
 | `REQ-INP-001` | New Input System ONLY (`activeInputHandler: 1`), zero `UnityEngine.Input.`, plus Client-Side Prediction (CSP). | `LS-DOC-05` | `CoopPlayerController`, `PlayerInputReader` | `S002`, `S005`, `S022` | `G0`, `G2` | `cz-s002` Audit + MPPM `120 ms` CSP |
-| `REQ-INT-001` | HUD prompt matches Host authority 1:1; Priority: `Revive > Power-Up > Barricade (F) > Station (E)`. | `LS-DOC-06` | `CoopInteractables.cs` | `S017`, `S027` | `G1`, `G2` | PlayMode + MPPM Overlap Test |
-| `REQ-ECO-001` | Window barricade repair awards `+15 SP/plank` capped strictly at `150 SP` per player per wave. | `LS-DOC-08` | `CoopEconomyEscrow.cs` | **`S001 (DONE)`** → `S017` | `G0`, `G1` | `CoopEconomyEscrowTests` |
-| `REQ-ECO-002` | 5 Power-Up drops draw from a shuffle-bag pity pool preventing 4x repeats or long droughts. | `LS-DOC-08` | `CoopPowerUpDropPool` | `S018` | `G1` | EditMode 10,000-Roll Distribution Test |
-| `REQ-SUR-001` | `45s` Downed bleedout, `15s` grace + `10s` per-Perk decay, `4.0s/2.0s` Revive (`+150 SP`), Solo Self-Revive (`1` start, max `3`). | `LS-DOC-09` | `CoopEconomyEscrow.cs`, `CoopReviveController` | **`S001 (Domain)`** → `S028` | `G0`, `G2` | `CoopEconomyEscrowTests` + MPPM |
+| `REQ-INT-001` | HUD prompt matches Host authority 1:1; Priority: `Revive > Power-Up > Barricade (F) > Station (E)`. | `LS-DOC-06` | `CoopInteractionDomain.cs`, `CoopInteractables.cs`, `CoopOverclockUiOverlay.cs` | **`S017 (Bucket A/B PASS)`** → `S027` | `G1`, `G2` | PlayMode + MPPM Overlap Test |
+| `REQ-ECO-001` | Window barricade repair awards `+15 SP/plank` capped strictly at `150 SP` per player per wave. | `LS-DOC-08` | `CoopEconomyEscrow.cs`, `CoopBarricadeWindow.cs` | **`S001 (DONE)`** → **`S017 (Bucket A/B PASS)`** | `G0`, `G1` | `CoopEconomyEscrowTests` + `S017` |
+| `REQ-ECO-002` | 5 Power-Up drops draw from a shuffle-bag pity pool preventing 4x repeats or long droughts. | `LS-DOC-08` | `CoopPowerUpDropPool.cs`, `CoopPowerUpManager.cs`, `CoopPowerUpPickup.cs` | **`S018 (Bucket A/B PASS)`** | `G1` | `CoopPowerUpPityPoolTests` (10k roll) + `CoopSupplyBoxAndPowerUpsPlayModeTests` (`WP01`, `WP03`) |
+| `REQ-SUR-001` | `45s` Downed bleedout, `15s` grace + `10s` per-Perk decay, `4.0s/2.0s` Revive (`+150 SP`), Solo Self-Revive (`1` start, max `3`), 50% Armor & `[H]` Bandage. | `LS-DOC-09` | `CoopEconomyEscrow.cs`, `CoopPlayerVitalsDomain.cs`, `CoopPlayerHealthController.cs` | **`S001 (Domain)`** → **`S017 (Solo/Armor/Bleed Bucket A/B PASS)`** → `S028` | `G0`, `G1`, `G2` | `S017_...VerificationTests` + `CoopStationsAndPerksPlayModeTests` + MPPM |
 
 ---
 
@@ -54,7 +54,7 @@ status: TRACEABILITY_V4_72_SPRINT_ALIGNED
 | `REQ-AI-003` | Zombies `> 45 m` away or stuck `> 12s` re-queue to nearest active window preserving remaining HP. | `LS-DOC-11` | `WaveDirectorDomain.cs` (`_requeueQueue`), `CoopFairHordeDomain.cs` (`StrandedZombieEvaluator`), `CoopWaveSpawnDirector.cs`, `CoopZombieAgent.cs` | **`S001 (DONE)`** → **`S016 (Bucket A/B PASS)`** | `G0`, `G1` | `WaveDirectorDomainTests` + `S016_...VerificationTests` + PlayMode `WP02` |
 | `REQ-AI-004` | Spawn selector forbids spawning within `8 m` inside any player's forward view frustum. | `LS-DOC-11` | `CoopFairHordeDomain.cs` (`SpawnNodeFilterDomain`), `CoopSpawnNodeSelector.cs`, `CoopNoiseDecoyThrowable.cs`, `CoopGameplayNoiseBridge.cs` | **`S016 (Bucket A/B PASS)`** | `G1` | PlayMode 100-Wave Frustum + Lintel Regression (`WP03`, `WP05`, `WP05B`) |
 | `REQ-MAP-001` | Zero dead ends (min `2` exits per unlockable zone), `>= 4.5 m` corridors, `10–14 m` kiting rings, `1u = 1m` anchors. | `LS-DOC-13` | `CZ_Arena_AshCreek`, `PineRidgeMill`, `BlackwaterClinic` | `S002`, `S039–S040`, `S047–S049` | `G0`, `G3`, `G4` | Automated Geometry & NavMesh Audit |
-| `REQ-PRK-001` | All 6 Field Perks (`VanguardRig`, `QuickHands`, `FieldMedic`, `Overdrive`, `HollowPoint`, `DeadEye`) require `powerOnline == true`. | `LS-DOC-14` | `CoopEconomyEscrow`, `CoopPerkMachineInteractable` | `S002`, `S017`, `S027` | `G0`, `G1`, `G2` | EditMode + PlayMode + MPPM |
+| `REQ-PRK-001` | All 6 Field Perks (`VanguardRig`, `QuickHands`, `FieldMedic`, `Overdrive`, `HollowPoint`, `DeadEye`) require `powerOnline == true`. | `LS-DOC-14` | `CoopEconomyEscrow.cs`, `CoopPerkMachine.cs`, `CoopPlayerController.cs` | `S002` → **`S017 (Bucket A/B PASS)`** → `S027` | `G0`, `G1`, `G2` | EditMode + PlayMode + MPPM |
 | `REQ-ENV-001` | Client graphics quality presets never degrade flashlight reach or zombie silhouette readability at `15–30 m`. | `LS-DOC-15` | `RenderPipelineAdapter`, Lighting Presets | `S033`, `S050–S051` | `G3`, `G4` | Owner Visual QA (Low/Med/High/Ultra) |
 
 ---
@@ -63,9 +63,9 @@ status: TRACEABILITY_V4_72_SPRINT_ALIGNED
 
 | Req ID | Normative Rule | Spec | C# Module / File | Target Sprint(s) | Gate | Verification Method |
 |---|---|---|---|---|---|---|
-| `REQ-NET-001` | `D-002` Unity NGO `2.x`, bandwidth `<= 80 KB/s` per client (`531B` @ `30 Hz` = `~15.56 KB/s`), Host rewind `<= 200 ms`. | `LS-DOC-25` | `NetcodeProtocol`, `LagCompensationBuffer`, `NgoTransportAdapter` | `S001–S002`, `S019–S023`, `S030` | `G0`, `G2` | `NetcodeSpikeCodecTests` + MPPM Wireshark/Profiler |
-| `REQ-NET-002` | Client disconnect scales pending wave spawn queue proportionally via `OnPlayerDisconnected` with zero softlock. | `LS-DOC-25` | `WaveDirectorDomain.cs` | **`S001 (DONE)`** → `S029` | `G0`, `G2` | `WaveDirectorDomainTests` + MPPM Drop |
-| `REQ-NET-003` | No Host Migration in v1.0; Host drop triggers clean client disconnect UI and atomic XP/Mastery flush. | `LS-DOC-25` | `MetaProfileStore.FlushHostDropProgress` | `S029`, `S038` | `G2`, `G3` | MPPM Host Kill Test |
+| `REQ-NET-001` | `D-002` Unity NGO `2.x`, bandwidth `<= 80 KB/s` per client (`531B` @ `30 Hz` = `~15.56 KB/s`), Host rewind `<= 200 ms`. | `LS-DOC-25` | `NetcodeProtocol`, `LagCompensationBuffer`, `CoopNetworkBootstrap`, `NgoTransportAdapter`, `CoopNetworkBandwidthAuditor`, `CoopG2CertificationDomain` | `S001–S002`, **`S019–S029`**, **`S030 (COMPLETED — 14.29/16.45 KB/s PASS)`** | `G0`, `G2` | `NetcodeSpikeCodecTests` + `CoopNetcodeBootstrapPlayModeTests` + `CoopMppmNetcodeIntegrationSuite` + MPPM Profiler |
+| `REQ-NET-002` | Client disconnect scales pending wave spawn queue proportionally via `OnPlayerDisconnected` with zero softlock. | `LS-DOC-25` | `WaveDirectorDomain.cs`, `CoopSessionResilienceController.cs` | **`S001 (DONE)`** → **`S029 (COMPLETED)`** → **`S030 (COMPLETED)`** | `G0`, `G2` | `WaveDirectorDomainTests` + `CoopDisconnectMppmTests` + `CoopMppmNetcodeIntegrationSuite` |
+| `REQ-NET-003` | No Host Migration in v1.0; Host drop triggers clean client disconnect UI and atomic XP/Mastery flush. | `LS-DOC-25` | `MetaProfileStore.FlushHostDropProgress`, `CoopSessionResilienceController.cs` | **`S029 (COMPLETED)`**, **`S030 (COMPLETED)`**, `S038` | `G2`, `G3` | `CoopDisconnectMppmTests` + `CoopMppmNetcodeIntegrationSuite` |
 | `REQ-SAV-001` | `MetaProfileStore` uses `.tmp` + SHA-256 + `.bak` atomic commit; recovers transparently from file corruption. | `LS-DOC-17` | `MetaProfileStore.cs` | **`S001 (DONE)`** → `S038`, `S060` | `G0`, `G3`, `G5` | `MetaProfileStoreTests` + Steam Cloud QA |
 | `REQ-UI-001` | Full accessibility: Reduced Gore (Crawler parity preserved), colorblind hitmarkers, directional subtitles, shake toggle, rebinding. | `LS-DOC-18` | `CoopZombiesHud`, Settings, `ZombieDismemberment` | `S034`, `S038`, `S051` | `G3`, `G4` | Owner UX & Accessibility Checklist |
 | `REQ-ART-001` | `D-001` Low-Poly POLYGON lock; zero paid POLYGON before `G3`; zero-code swap via `CoopPolygonThemeCatalog`. | `LS-DOC-19` | `CoopPolygonThemeCatalog.cs` | `S002`, `S043–S046` | `G0`, `G4` | Static Audit + Prefab Swap Verification |
@@ -74,7 +74,7 @@ status: TRACEABILITY_V4_72_SPRINT_ALIGNED
 | `REQ-PERF-001` | Windows DX11/DX12 standalone (`RTX 3060`, 1080p High, 4P + 40 zombies + 4 flashlights) hits `p95 <= 16.67 ms` (`60+ FPS`). | `LS-DOC-20` | Full Stack | `S052–S054`, `S064` | `G4`, `G5` | Windows Profiler + 2-Hour Soak |
 | `REQ-PERF-002` | Lowering graphics quality never disables 40-zombie gameplay cap or audio threat cues. | `LS-DOC-20` | Quality Manager + AI | `S054` | `G4` | Windows Low/High Parity Test |
 | `REQ-PERF-003` | Zero-alloc hot paths (`0 B/frame` GC during sustained combat), `<= 2.5 ms` Host AI CPU, `<= 150` draw calls, `<= 1.5 GB` VRAM. | `LS-DOC-20` | Pools, `WaveDirector`, URP `17.5.0` | `S012`, `S052–S053` | `G1`, `G4` | Unity Memory & CPU Profiler |
-| `REQ-QA-001` | Any open `S0` defect (Crash, Desync, Softlock, Save Loss, Double-Spend) automatically marks its Gate `BLOCKED`. | `LS-DOC-22` | QA Gates `G0–G6` | All Gates (`S003`..`S072`) | `G0–G6` | Gate Sign-Off Receipt |
+| `REQ-QA-001` | Any open `S0` defect (Crash, Desync, Softlock, Save Loss, Double-Spend) automatically marks its Gate `BLOCKED`. | `LS-DOC-22` | QA Gates `G0–G6`, `CoopG2CertificationDomain.cs` | All Gates (`S003`..`S072`; **`S030 (COMPLETED — 0 S0)`**) | `G0–G6` | Gate Sign-Off Receipt |
 
 ---
 
@@ -109,8 +109,12 @@ Every `REQ-*` ID maps directly to automated test fixtures across `.NET 9` (`CzDo
 | `CoopDismembermentCrawlerPlayModeTests.cs` | Unity PlayMode | `REQ-CMB-002`, `REQ-UI-001` (Reduced Gore parity) | `S014` |
 | `S016_Fair_Horde_Rules_and_Noise_Decoy_VerificationTests.cs` | `.NET 9` + EditMode | `REQ-AI-002`, `REQ-AI-003`, `REQ-AI-004`, `REQ-GOV-002` | `S016 (Bucket A/B PASS)` |
 | `CoopZombieFairHordePlayModeTests.cs` | Unity PlayMode | `REQ-AI-001`, `REQ-AI-002`, `REQ-AI-003`, `REQ-AI-004` | `S016 (Bucket B PASS)` |
-| `CoopPowerUpPityPoolTests.cs` | `.NET 9` + EditMode | `REQ-ECO-002` (10k roll chi-square distribution) | `S018` |
-| `CoopMppmNetcodeIntegrationSuite` | Unity 6 MPPM (4P) | `REQ-NET-001..003`, `REQ-INP-001`, `REQ-INT-001`, `REQ-DAT-002` | `S030` |
+| `S017_Arena_Stations_Perks_Overclock_and_Bleed_VerificationTests.cs` | `.NET 9` + EditMode (`9` tests) | `REQ-INT-001`, `REQ-ECO-001`, `REQ-PRK-001`, `REQ-SUR-001`, `REQ-GOV-002` | `S017 (Bucket A/B PASS)` |
+| `CoopStationsAndPerksPlayModeTests.cs` | Unity PlayMode (`8` tests) | `REQ-INT-001`, `REQ-ECO-001`, `REQ-PRK-001`, `REQ-SUR-001` | `S017 (Bucket B PASS)` |
+| `CoopPowerUpPityPoolTests.cs` | `.NET 9` + EditMode (`6` tests) | `REQ-ECO-002`, `REQ-VIS-003` (10k roll, Supply Box relocation, Trap/PowerSurge) | **`S018 (Bucket A/B PASS)`** |
+| `S018_Supply_Box_PowerUps_and_G1_Signoff_VerificationTests.cs` | `.NET 9` + EditMode (`4` tests) | `REQ-ECO-002`, `REQ-VIS-003`, `REQ-QA-001`, `REQ-GOV-002` | **`S018 (Bucket A/B PASS)`** |
+| `CoopSupplyBoxAndPowerUpsPlayModeTests.cs` | Unity PlayMode (`5` tests) | `REQ-ECO-002`, `REQ-VIS-003`, `REQ-INT-001`, `REQ-QA-001` (incl. W1–15 1P run) | **`S018 (Bucket B PASS)`** |
+| `CoopMppmNetcodeIntegrationSuite` | Unity 6 MPPM (4P) | `REQ-NET-001..003`, `REQ-INP-001`, `REQ-INT-001`, `REQ-DAT-002`, `REQ-QA-001` | **`S030 (5/5 PASS)`** |
 | `CoopRelayAndExfilSoloPlayModeTests.cs` | Unity PlayMode (1P) | `REQ-VIS-001`, `REQ-VIS-002` | `S031–S032` |
 | `CoopMapTopologyAuditEditorTool.cs` | Unity Editor Audit | `REQ-MAP-001` (corridor width, dead-end graph) | `S039–S040` |
 | `WindowsRetailSoakProfilerSuite` | Windows DX11/DX12 | `REQ-PERF-001..003`, `REQ-ENV-001`, `REQ-ART-001..003` | `S054`, `S064` |

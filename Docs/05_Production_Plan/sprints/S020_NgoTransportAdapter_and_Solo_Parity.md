@@ -7,7 +7,7 @@ date: 2026-12-02
 language: en
 phase: P02
 days: D039-D040
-status: PLANNED
+status: OWNER_PLAYTEST_PENDING
 paid_assets: "0 (Asset-Free-First — Zero Paid POLYGON Before G3)"
 target_gate: G2
 traceability: [ADR-001, D-002, REQ-VIS-001]
@@ -16,7 +16,7 @@ traceability: [ADR-001, D-002, REQ-VIS-001]
 # `S020` — NgoTransportAdapter & LocalLoopbackTransportAdapter Dual-Mode Parity
 
 > **Phase:** [P02 — Unity NGO 2.x Co-op Netcode, CSP, Lag-Comp & Authority](../phases/P02_Unity_NGO_Coop_Netcode.md) · **Timeline:** `D039–D040 (2 Focused Engineering Days / ~10–12 Net Hours)` · **Target Gate:** **`G2`**
-> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`PLANNED`**
+> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`OWNER_PLAYTEST_PENDING`**
 > **Engine Baseline:** Unity `6000.5.0f1` · `URP 17.5.0` · New Input System (`activeInputHandler: 1`) · Pure C# Domain (`noEngineReferences: true`)
 
 ---

@@ -10,6 +10,8 @@ namespace LastSignal.CoopZombies.Runtime
 
         private bool _hasCachedPrompt;
         private bool _cachedOwned;
+        private bool _cachedAffordable;
+        private OverclockTier _cachedTier = (OverclockTier)(-1);
         private string _cachedWeaponId;
         private string _cachedPrompt = string.Empty;
 
@@ -21,23 +23,57 @@ namespace LastSignal.CoopZombies.Runtime
             _hasCachedPrompt = false;
         }
 
+        public override bool CanExecute(CoopZombieMatchController match, CoopPlayerController player)
+        {
+            if (match == null || player == null || player.Loadout == null) return false;
+            if (!match.Catalog.Weapons.TryGetValue(WeaponId, out WeaponSpec spec)) return false;
+            int cost = ResolveCost(player, spec, out _, out _);
+            return match.GetLocalLedger().SignalPoints >= cost;
+        }
+
         public override string GetPrompt(CoopZombieMatchController match, CoopPlayerController player)
         {
             if (match == null || player == null || player.Loadout == null) return string.Empty;
             if (!match.Catalog.Weapons.TryGetValue(WeaponId, out WeaponSpec spec))
                 return "Unknown Weapon";
 
-            bool owned = player.Loadout.OwnsWeapon(WeaponId);
-            if (!_hasCachedPrompt || _cachedOwned != owned || !string.Equals(_cachedWeaponId, _weaponId, StringComparison.Ordinal))
+            int cost = ResolveCost(player, spec, out bool owned, out OverclockTier ownedTier);
+            bool affordable = match.GetLocalLedger().SignalPoints >= cost;
+            if (!_hasCachedPrompt || _cachedOwned != owned || _cachedAffordable != affordable || _cachedTier != ownedTier ||
+                !string.Equals(_cachedWeaponId, _weaponId, StringComparison.Ordinal))
             {
                 _hasCachedPrompt = true;
                 _cachedOwned = owned;
+                _cachedAffordable = affordable;
+                _cachedTier = ownedTier;
                 _cachedWeaponId = _weaponId;
-                int cost = owned ? Math.Max(250, spec.WallBuyCostSp / 2) : spec.WallBuyCostSp;
                 string verb = owned ? "Buy Ammo" : $"Buy {spec.DisplayName}";
-                _cachedPrompt = $"[F] {verb}  ({cost} SP)";
+                _cachedPrompt = affordable
+                    ? $"[E] {verb}  ({cost} SP)"
+                    : $"{verb} [NEED {cost} SP]";
             }
             return _cachedPrompt;
+        }
+
+        public int ResolveCostForPlayer(CoopZombieMatchController match, CoopPlayerController player, out bool owned, out OverclockTier tier)
+        {
+            owned = false;
+            tier = OverclockTier.Tier0;
+            if (match == null || player == null || player.Loadout == null)
+                return 0;
+            if (!match.Catalog.Weapons.TryGetValue(WeaponId, out WeaponSpec spec))
+                return 0;
+            return ResolveCost(player, spec, out owned, out tier);
+        }
+
+        private int ResolveCost(CoopPlayerController player, WeaponSpec spec, out bool owned, out OverclockTier tier)
+        {
+            int slotIdx = player.Loadout.FindSlotIndex(WeaponId);
+            owned = slotIdx >= 0;
+            tier = owned ? player.Loadout.GetSlot(slotIdx).OverclockTier : OverclockTier.Tier0;
+            return owned
+                ? BalanceCatalog.GetOverclockWallAmmoCostSp(tier, spec.WallBuyCostSp)
+                : spec.WallBuyCostSp;
         }
 
         public override bool TryInteract(CoopZombieMatchController match, CoopPlayerController player)

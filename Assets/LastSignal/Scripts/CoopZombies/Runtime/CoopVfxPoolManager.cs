@@ -50,6 +50,9 @@ namespace LastSignal.CoopZombies.Runtime
         private static readonly Color BloodDecalBaseColor = new Color(0.780f, 0.070f, 0.070f, 0.92f);
         private static readonly Color ExplosionFlashBaseColor = new Color(1.000f, 0.720f, 0.250f, 0.90f);
         private static readonly Color ExplosionRingBaseColor = new Color(0.950f, 0.820f, 0.450f, 0.85f);
+        private static readonly Color IncendiaryFlameColor = new Color(1.000f, 0.420f, 0.080f, 1.0f);
+        private static readonly Color CryoFrostColor = new Color(0.450f, 0.880f, 1.000f, 1.0f);
+        private static readonly Color ArmorShredSparkColor = new Color(0.950f, 0.820f, 0.300f, 1.0f);
 
         [SerializeField] private CoopPolygonThemeCatalog _themeCatalog;
 
@@ -352,6 +355,48 @@ namespace LastSignal.CoopZombies.Runtime
             SpawnSparkBurst(worldPos + new Vector3(0.35f, 0.25f, 0.0f), new Vector3(0.75f, 0.66f, 0.0f).normalized, isArmorRicochet: true);
             SpawnSparkBurst(worldPos + new Vector3(-0.25f, 0.25f, 0.28f), new Vector3(-0.58f, 0.66f, 0.48f).normalized, isArmorRicochet: true);
             SpawnSparkBurst(worldPos + new Vector3(-0.18f, 0.25f, -0.30f), new Vector3(-0.42f, 0.68f, -0.60f).normalized, isArmorRicochet: true);
+        }
+
+        public void SpawnArcChainBeam(Vector3 fromWorldPos, Vector3 toWorldPos)
+        {
+            if (!IsInitialized)
+                Initialize(_themeCatalog);
+
+            MuzzleTracerSlot slot = _tracerPool.AcquireNext(SimulatedTime, 0.14f, out _);
+            slot.FlashRemaining = 0f;
+            slot.FlashQuad.SetActive(false);
+            slot.TracerRemaining = 0.14f;
+            slot.Tint = ArcElectricCyanColor;
+
+            slot.TracerLine.SetPosition(0, fromWorldPos);
+            slot.TracerLine.SetPosition(1, toWorldPos);
+            slot.TracerBlock.SetColor(BaseColorId, ArcElectricCyanColor);
+            slot.TracerBlock.SetColor(ColorId, ArcElectricCyanColor);
+            slot.TracerLine.SetPropertyBlock(slot.TracerBlock);
+            slot.TracerLine.enabled = true;
+            slot.Root.SetActive(true);
+        }
+
+        public void SpawnAmmoModProcVfx(AmmoModType mod, Vector3 worldPos)
+        {
+            if (!IsInitialized)
+                Initialize(_themeCatalog);
+
+            Color burstColor;
+            switch (mod)
+            {
+                case AmmoModType.Incendiary: burstColor = IncendiaryFlameColor; break;
+                case AmmoModType.CryoSlow: burstColor = CryoFrostColor; break;
+                case AmmoModType.ArcChain: burstColor = ArcElectricCyanColor; break;
+                case AmmoModType.ArmorShred: burstColor = ArmorShredSparkColor; break;
+                default: return;
+            }
+
+            SparkBurstSlot slot = _sparkPool.AcquireNext(SimulatedTime, SparkDurationSeconds, out _);
+            slot.Root.transform.position = worldPos;
+            slot.Root.SetActive(true);
+            slot.Ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+            EmitRadialBurst(slot.Ps, worldPos, Vector3.up, 7, 3.6f, 0.30f, 0.08f, burstColor);
         }
 
         public bool RegisterSeveredLimbSlot(GameObject limbRoot = null, float lifetimeSeconds = SeveredLimbDurationSeconds)

@@ -59,6 +59,45 @@ namespace LastSignal.CoopZombies.Editor
                 catalog = AssetDatabase.LoadAssetAtPath<CoopPolygonThemeCatalog>(ThemeCatalogPath) ?? GetOrCreateThemeCatalog();
             }
 
+            if (catalog.FragGrenadePrefab == null || catalog.MolotovPrefab == null || catalog.ArmorPlatePickupPrefab == null)
+            {
+                CoopS017StationsAuthoringMenu.BuildEquipmentPrefabsAndBindCatalog();
+                catalog = AssetDatabase.LoadAssetAtPath<CoopPolygonThemeCatalog>(ThemeCatalogPath) ?? GetOrCreateThemeCatalog();
+            }
+
+            if (catalog.PowerUpMaxAmmoPrefab == null || catalog.PowerUpDoubleSignalPrefab == null
+                || catalog.PowerUpInstaDismemberPrefab == null || catalog.PowerUpCarpenterPrefab == null
+                || catalog.PowerUpPowerSurgePrefab == null)
+            {
+                CoopS018SupplyBoxAndPowerUpsAuthoringMenu.BuildPowerUpPrefabsAndBindCatalog();
+                catalog = AssetDatabase.LoadAssetAtPath<CoopPolygonThemeCatalog>(ThemeCatalogPath) ?? GetOrCreateThemeCatalog();
+            }
+
+            if (catalog.NetworkBootstrapPrefab == null || catalog.NetworkPlayerPrefab == null)
+            {
+                CoopS019NetcodeBootstrapAuthoringMenu.BuildNetworkBootstrapAndPrefabs();
+                catalog = AssetDatabase.LoadAssetAtPath<CoopPolygonThemeCatalog>(ThemeCatalogPath) ?? GetOrCreateThemeCatalog();
+            }
+
+            if (coopAudioCatalog.SupplyBoxRollClips == null || coopAudioCatalog.SupplyBoxRollClips.Length == 0
+                || coopAudioCatalog.PowerUpMaxAmmoClips == null || coopAudioCatalog.PowerUpMaxAmmoClips.Length == 0
+                || coopAudioCatalog.ElectricTrapClips == null || coopAudioCatalog.ElectricTrapClips.Length == 0)
+            {
+                CoopS018SupplyBoxAndPowerUpsAuthoringMenu.BindS018AudioClips(coopAudioCatalog);
+                EditorUtility.SetDirty(coopAudioCatalog);
+                AssetDatabase.SaveAssets();
+            }
+
+            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+
+            // Re-load catalog & material assets AFTER NewScene (NewSceneMode.Single runs UnloadUnusedAssets internally).
+            coopAudioCatalog = AssetDatabase.LoadAssetAtPath<CoopAudioCatalogAsset>(CoopAudioCatalogPath);
+            catalog = AssetDatabase.LoadAssetAtPath<CoopPolygonThemeCatalog>(ThemeCatalogPath) ?? GetOrCreateThemeCatalog();
+            if (coopAudioCatalog == null)
+                throw new System.InvalidOperationException($"[CoopZombies] Failed to load CoopAudioCatalogAsset at {CoopAudioCatalogPath} after NewScene.");
+            if (catalog == null)
+                throw new System.InvalidOperationException($"[CoopZombies] Failed to load CoopPolygonThemeCatalog at {ThemeCatalogPath} after NewScene.");
+
             Material groundMat = GetOrCreateLitMaterial("LP_Asphalt", catalog.GroundColor, 0.14f);
             Material floorConcreteMat = GetOrCreateLitMaterial("LP_Concrete", catalog.ConcreteColor, 0.18f);
             Material wallDarkMat = GetOrCreateLitMaterial("LP_WallDark", catalog.StructureDarkColor, 0.12f);
@@ -69,8 +108,6 @@ namespace LastSignal.CoopZombies.Editor
             Material boxMat = GetOrCreateLitMaterial("LP_SupplyBox", new Color(0.24f, 0.32f, 0.20f), 0.22f, new Color(0.55f, 0.42f, 0.12f) * 0.35f);
             Material overclockMat = GetOrCreateLitMaterial("LP_Overclock", catalog.OverclockMagentaColor, 0.35f, catalog.OverclockMagentaColor * 0.8f);
             Material exfilMat = GetOrCreateLitMaterial("LP_Exfil", catalog.ExfilGreenColor, 0.30f, catalog.ExfilGreenColor * 0.7f);
-
-            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
 
             // Cold Night Lighting & Fog
             RenderSettings.fog = true;
@@ -181,10 +218,79 @@ namespace LastSignal.CoopZombies.Editor
             CreateWallBuy(interactablesRoot.transform, "WallBuy_AR556", "wpn_ar556_carbine", new Vector3(24f, 1.3f, -10.8f), metalMat);
             CreateWallBuy(interactablesRoot.transform, "WallBuy_MK14", "wpn_mk14_scout", new Vector3(31f, 1.3f, -10.8f), metalMat);
 
-            // Mystery Supply Box (950 SP)
+            // Mystery Supply Box (950 SP) + 4 Relocatable Anchors (S018)
+            Material boxTrimMat = GetOrCreateLitMaterial("LP_SupplyBoxTrim", catalog.EmergencyAmberColor, 0.40f, catalog.EmergencyAmberColor * 0.55f);
+            Material boxBeamMat = GetOrCreateLitMaterial("LP_SupplyBoxBeam", catalog.EmergencyAmberColor, 0.20f, catalog.EmergencyAmberColor * 1.45f);
+            Material boxPadInactiveMat = GetOrCreateLitMaterial("LP_SupplyBoxPadInactive", new Color(0.22f, 0.25f, 0.28f), 0.15f);
+
+            var anchorsRoot = new GameObject("SupplyBoxAnchors");
+            anchorsRoot.transform.SetParent(interactablesRoot.transform, false);
+
+            var anchorDefs = new (string name, string zoneId, Vector3 pos, Quaternion rot)[]
+            {
+                ("SupplyBoxAnchor_0_CourtyardEast", "courtyard", new Vector3(12.0f, 0.55f, -7.5f), Quaternion.identity),
+                ("SupplyBoxAnchor_1_CourtyardWest", "courtyard", new Vector3(-12.0f, 0.55f, -9.5f), Quaternion.identity),
+                ("SupplyBoxAnchor_2_NorthYard", "north_yard", new Vector3(12.0f, 0.55f, 17.0f), Quaternion.Euler(0f, -90f, 0f)),
+                ("SupplyBoxAnchor_3_EastArmory", "east_armory", new Vector3(21.5f, 0.55f, -5.5f), Quaternion.Euler(0f, 90f, 0f)),
+            };
+
+            var supplyBoxAnchors = new CoopSupplyBoxAnchor[anchorDefs.Length];
+            for (int i = 0; i < anchorDefs.Length; i++)
+            {
+                var def = anchorDefs[i];
+                var anchorGo = new GameObject(def.name);
+                anchorGo.transform.SetParent(anchorsRoot.transform, false);
+                anchorGo.transform.SetPositionAndRotation(def.pos, def.rot);
+
+                GameObject activeVisual = CreateBox("ActivePadBeacon", anchorGo.transform, new Vector3(0f, -0.49f, 0f), new Vector3(2.5f, 0.08f, 1.4f), boxTrimMat, local: true);
+                activeVisual.layer = 2;
+                StripColliderImmediate(activeVisual);
+
+                GameObject inactiveVisual = CreateBox("InactivePadMarker", anchorGo.transform, new Vector3(0f, -0.50f, 0f), new Vector3(2.4f, 0.06f, 1.3f), boxPadInactiveMat, local: true);
+                inactiveVisual.layer = 2;
+                StripColliderImmediate(inactiveVisual);
+
+                var anchor = anchorGo.AddComponent<CoopSupplyBoxAnchor>();
+                anchor.Configure(def.zoneId, activeVisual, inactiveVisual);
+                anchor.SetAnchorActive(i == 0);
+                EditorUtility.SetDirty(anchor);
+                supplyBoxAnchors[i] = anchor;
+            }
+
             GameObject boxGo = CreatePropWithInteractable<CoopSupplyBox>("MysterySupplyBox", interactablesRoot.transform,
-                new Vector3(12.0f, 0.55f, -7.5f), new Vector3(2.2f, 1.1f, 1.1f), boxMat);
+                anchorDefs[0].pos, new Vector3(2.2f, 1.1f, 1.1f), boxMat);
+            SetAudioSurfaceTag(boxGo, CoopSurfaceAudioTag.Wood);
+
+            var lidPivotGo = new GameObject("BoxLidPivot");
+            lidPivotGo.layer = 2;
+            lidPivotGo.transform.SetParent(boxGo.transform, false);
+            lidPivotGo.transform.localPosition = new Vector3(0f, 0.50f, -0.48f);
+            GameObject lidMesh = CreateBox("BoxLidMesh", lidPivotGo.transform, new Vector3(0f, 0.06f, 0.48f), new Vector3(1.02f, 0.14f, 1.02f), boxTrimMat, local: true);
+            lidMesh.layer = 2;
+            StripColliderImmediate(lidMesh);
+
+            var previewPivotGo = new GameObject("BoxWeaponPreviewPivot");
+            previewPivotGo.layer = 2;
+            previewPivotGo.transform.SetParent(boxGo.transform, false);
+            previewPivotGo.transform.localPosition = new Vector3(0f, 0.75f, 0f);
+            previewPivotGo.transform.localScale = new Vector3(1f / 2.2f, 1f / 1.1f, 1f / 1.1f);
+
+            GameObject beamGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            beamGo.name = "BoxSkyBeaconBeam";
+            beamGo.layer = 2;
+            StripColliderImmediate(beamGo);
+            beamGo.transform.SetParent(boxGo.transform, false);
+            beamGo.transform.localPosition = new Vector3(0f, 11.5f, 0f);
+            beamGo.transform.localScale = new Vector3(0.08f, 11.0f, 0.16f);
+            Renderer beamRenderer = beamGo.GetComponent<Renderer>();
+            if (beamRenderer != null)
+            {
+                beamRenderer.shadowCastingMode = ShadowCastingMode.Off;
+                beamRenderer.sharedMaterial = boxBeamMat;
+            }
+
             var boxLightGo = new GameObject("BoxBeacon");
+            boxLightGo.layer = 2;
             boxLightGo.transform.SetParent(boxGo.transform, false);
             boxLightGo.transform.localPosition = new Vector3(0f, 1.4f, 0f);
             var boxLight = boxLightGo.AddComponent<Light>();
@@ -192,6 +298,60 @@ namespace LastSignal.CoopZombies.Editor
             boxLight.color = catalog.EmergencyAmberColor;
             boxLight.range = 7f;
             boxLight.intensity = 2.4f;
+
+            CoopSupplyBox supplyBox = boxGo.GetComponent<CoopSupplyBox>();
+            supplyBox.ConfigureAnchors(supplyBoxAnchors, initialAnchorIndex: 0);
+            supplyBox.ConfigureVisuals(lidPivotGo.transform, previewPivotGo.transform, boxLight, beamRenderer);
+            EditorUtility.SetDirty(supplyBox);
+
+            // Electric Fence Trap in North Signal Yard (S018)
+            Material trapArcMat = GetOrCreateLitMaterial("LP_ElectricTrapArc", catalog.PowerActiveCyanColor, 0.55f, catalog.PowerActiveCyanColor * 1.4f);
+            GameObject trapSwitchGo = CreatePropWithInteractable<CoopArenaTrapInteractable>("ElectricFenceTrap", interactablesRoot.transform,
+                new Vector3(4.2f, 1.0f, 14.5f), new Vector3(0.75f, 1.6f, 0.75f), metalMat);
+            SetAudioSurfaceTag(trapSwitchGo, CoopSurfaceAudioTag.Metal);
+
+            var hazardCenterGo = new GameObject("ElectricFenceHazardCenter");
+            hazardCenterGo.layer = 2;
+            hazardCenterGo.transform.SetParent(interactablesRoot.transform, false);
+            hazardCenterGo.transform.position = new Vector3(0f, 1.0f, 15.5f);
+
+            var arcRenderers = new List<Renderer>(4);
+            GameObject pylonL = CreateBox("ElectricPylonLeft", hazardCenterGo.transform, new Vector3(-2.8f, 0.25f, 0f), new Vector3(0.28f, 2.5f, 0.28f), metalMat, local: true);
+            pylonL.layer = 2;
+            StripColliderImmediate(pylonL);
+            GameObject pylonR = CreateBox("ElectricPylonRight", hazardCenterGo.transform, new Vector3(2.8f, 0.25f, 0f), new Vector3(0.28f, 2.5f, 0.28f), metalMat, local: true);
+            pylonR.layer = 2;
+            StripColliderImmediate(pylonR);
+
+            GameObject arcBarTop = CreateBox("ElectricArcTop", hazardCenterGo.transform, new Vector3(0f, 1.35f, 0f), new Vector3(5.6f, 0.14f, 0.14f), trapArcMat, local: true);
+            arcBarTop.layer = 2;
+            StripColliderImmediate(arcBarTop);
+            arcRenderers.Add(arcBarTop.GetComponent<Renderer>());
+
+            GameObject arcBarMid = CreateBox("ElectricArcMid", hazardCenterGo.transform, new Vector3(0f, 0.45f, 0f), new Vector3(5.6f, 0.08f, 0.08f), trapArcMat, local: true);
+            arcBarMid.layer = 2;
+            StripColliderImmediate(arcBarMid);
+            arcRenderers.Add(arcBarMid.GetComponent<Renderer>());
+
+            GameObject switchIndicator = CreateBox("TrapSwitchIndicator", trapSwitchGo.transform, new Vector3(0f, 0.58f, 0f), new Vector3(0.55f, 0.18f, 0.55f), trapArcMat, local: true);
+            switchIndicator.layer = 2;
+            StripColliderImmediate(switchIndicator);
+            arcRenderers.Add(switchIndicator.GetComponent<Renderer>());
+
+            var trapLightGo = new GameObject("ElectricTrapLight");
+            trapLightGo.layer = 2;
+            trapLightGo.transform.SetParent(hazardCenterGo.transform, false);
+            trapLightGo.transform.localPosition = new Vector3(0f, 0.9f, 0f);
+            var trapLight = trapLightGo.AddComponent<Light>();
+            trapLight.type = LightType.Point;
+            trapLight.color = catalog.PowerActiveCyanColor;
+            trapLight.range = 7.5f;
+            trapLight.intensity = 0f;
+            trapLight.enabled = false;
+
+            CoopArenaTrapInteractable electricTrap = trapSwitchGo.GetComponent<CoopArenaTrapInteractable>();
+            electricTrap.Configure("Electric Fence", new Vector3(2.8f, 1.5f, 1.2f), hazardCenterGo.transform, arcRenderers.ToArray(), trapLight);
+            EditorUtility.SetDirty(electricTrap);
 
             // Power Grid Generator (Zone 2) + Floodlights
             GameObject genGo = CreatePropWithInteractable<CoopPowerGenerator>("PowerGenerator", interactablesRoot.transform,
@@ -232,8 +392,9 @@ namespace LastSignal.CoopZombies.Editor
             CreatePerkMachine(interactablesRoot.transform, PerkType.DeadEye, new Vector3(33.4f, 1.25f, 11.8f), catalog);
 
             // Overclock Workbench (Pack-a-Punch + Ammo Mod)
-            CreatePropWithInteractable<CoopOverclockBench>("OverclockWorkbench", interactablesRoot.transform,
+            GameObject overclockGo = CreatePropWithInteractable<CoopOverclockBench>("OverclockWorkbench", interactablesRoot.transform,
                 new Vector3(28.5f, 0.95f, 1.0f), new Vector3(2.2f, 1.3f, 1.2f), overclockMat);
+            AttachStationAccentLight(overclockGo, "OverclockAccentLight", catalog.OverclockMagentaColor, new Vector3(0f, 0.9f, 0f));
 
             // Exfil Radio (Wave 15+)
             CreatePropWithInteractable<CoopExfilRadio>("ExfilRadioBeacon", interactablesRoot.transform,
@@ -241,16 +402,20 @@ namespace LastSignal.CoopZombies.Editor
 
             // Player FPS Rig (New Input System)
             var playerGo = new GameObject("CoopPlayer");
-            playerGo.transform.position = new Vector3(0f, 1.05f, -4f);
+            playerGo.transform.position = new Vector3(0f, 0.05f, -4f);
             var cc = playerGo.AddComponent<CharacterController>();
-            cc.height = 1.8f;
+            cc.height = CoopPlayerController.StandingColliderHeight;
             cc.radius = 0.35f;
-            cc.center = Vector3.zero;
+            cc.center = new Vector3(0f, CoopPlayerController.StandingColliderHeight * 0.5f, 0f);
+
+            var visualCamRootGo = new GameObject("VisualCameraRoot");
+            visualCamRootGo.transform.SetParent(playerGo.transform, false);
+            visualCamRootGo.transform.localPosition = Vector3.zero;
 
             var camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
-            camGo.transform.SetParent(playerGo.transform, false);
-            camGo.transform.localPosition = new Vector3(0f, 0.65f, 0f);
+            camGo.transform.SetParent(visualCamRootGo.transform, false);
+            camGo.transform.localPosition = new Vector3(0f, CoopPlayerController.StandingEyeHeightMeters, 0f);
             var cam = camGo.AddComponent<Camera>();
             cam.fieldOfView = 90f;
             cam.nearClipPlane = 0.08f;
@@ -314,10 +479,26 @@ namespace LastSignal.CoopZombies.Editor
             var playerCtrl = playerGo.AddComponent<CoopPlayerController>();
             playerCtrl.ConfigureReferences(cam, flashlight, weaponHolderGo.transform);
             playerCtrl.ConfigureViewModelRig(weaponGrip, vmCamRig);
+            var predictionCtrl = playerGo.AddComponent<CoopPlayerPredictionController>();
+            predictionCtrl.SetVisualCameraRoot(visualCamRootGo.transform);
+            playerCtrl.ConfigureVisualCameraRoot(visualCamRootGo.transform);
+            playerCtrl.ConfigurePredictionController(predictionCtrl);
+
+            var healthController = playerGo.AddComponent<CoopPlayerHealthController>();
+            healthController.SetAudioDirector(priorityAudioDirector);
+            var ammoModProcessor = playerGo.AddComponent<CoopAmmoModProcessor>();
+            var overclockOverlay = playerGo.AddComponent<CoopOverclockUiOverlay>();
+            var interactionSensor = playerGo.AddComponent<CoopInteractionSensor>();
 
             // Match Controller, Wave Spawn Director, Gameplay Noise Bridge, Hitmarker Presenter & HUD
             var matchGo = new GameObject("CoopZombieMatchController");
             var matchCtrl = matchGo.AddComponent<CoopZombieMatchController>();
+            matchGo.AddComponent<CoopSnapshotBroadcaster>();
+            matchGo.AddComponent<CoopSnapshotReceiver>();
+            matchGo.AddComponent<CoopWeaponNetworkBridge>();
+            matchGo.AddComponent<CoopRemotePlayerManager>();
+            matchGo.AddComponent<CoopZombiePoolManager>();
+            matchGo.AddComponent<CoopMppmSessionBootstrapper>();
             matchCtrl.ConfigureSceneReferences(catalog, floodlights.ToArray(), powerSignifier, playerCtrl);
             var spawnDirector = matchGo.AddComponent<CoopWaveSpawnDirector>();
             spawnDirector.ConfigureAuthority(isHost: true);
@@ -327,13 +508,30 @@ namespace LastSignal.CoopZombies.Editor
                 severedLimbPool.Initialize(catalog);
             else
                 BindSeveredLimbPoolCatalog(severedLimbPool, catalog);
+            var powerUpManager = matchGo.AddComponent<CoopPowerUpManager>();
+            if (Application.isPlaying)
+                powerUpManager.Initialize(matchCtrl, catalog, 2026);
             var hud = matchGo.AddComponent<CoopZombiesHud>();
             var hitmarkerPresenter = matchGo.AddComponent<CoopHitmarkerPresenter>();
 
             playerCtrl.ConfigureHitmarkerPresenter(hitmarkerPresenter);
-            BindPlayerControllerReferences(playerCtrl, cam, flashlight, weaponHolderGo.transform, weaponGrip, vmCamRig, hitmarkerPresenter);
+            BindPlayerControllerReferences(playerCtrl, visualCamRootGo.transform, cam, flashlight, weaponHolderGo.transform, weaponGrip, vmCamRig, hitmarkerPresenter, predictionCtrl);
+            ammoModProcessor.Configure(matchCtrl, playerCtrl, vfxPoolManager, priorityAudioDirector);
+            overclockOverlay.Configure(matchCtrl, playerCtrl);
+            interactionSensor.Initialize(matchCtrl, playerCtrl, overclockOverlay);
             hud.ConfigureReferences(matchCtrl, playerCtrl, hitmarkerPresenter);
             BindHudReferences(hud, matchCtrl, playerCtrl, hitmarkerPresenter);
+
+            AssertAudioCatalogBound(priorityAudioDirector, "CoopPriorityAudioDirector");
+            AssertAudioCatalogBound(weaponAudioPresenter, "CoopWeaponAudioPresenter");
+            AssertAudioCatalogBound(footstepAudioPresenter, "CoopFootstepAudioPresenter");
+
+            if (catalog.NetworkBootstrapPrefab != null)
+            {
+                var bootstrapGo = PrefabUtility.InstantiatePrefab(catalog.NetworkBootstrapPrefab) as GameObject;
+                if (bootstrapGo != null)
+                    bootstrapGo.name = "CoopNetworkBootstrap";
+            }
 
             EditorSceneManager.SaveScene(scene, ArenaScenePath);
             RegisterArenaSceneInBuildSettings(ArenaScenePath);
@@ -469,7 +667,8 @@ namespace LastSignal.CoopZombies.Editor
 
         private static void CreatePerkMachine(Transform parent, PerkType perk, Vector3 pos, CoopPolygonThemeCatalog catalog)
         {
-            Material mat = GetOrCreateLitMaterial($"LP_Perk_{perk}", CoopPolygonThemeCatalog.GetPerkColor(perk), 0.30f, CoopPolygonThemeCatalog.GetPerkColor(perk) * 0.55f);
+            Color perkColor = CoopPolygonThemeCatalog.GetPerkColor(perk);
+            Material mat = GetOrCreateLitMaterial($"LP_Perk_{perk}", perkColor, 0.30f, perkColor * 0.55f);
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = $"PerkMachine_{perk}";
             go.transform.SetParent(parent, false);
@@ -477,6 +676,22 @@ namespace LastSignal.CoopZombies.Editor
             go.transform.localScale = new Vector3(1.1f, 2.5f, 1.0f);
             go.GetComponent<Renderer>().sharedMaterial = mat;
             go.AddComponent<CoopPerkMachine>().Configure(perk);
+            AttachStationAccentLight(go, "PerkAccentLight", perkColor, new Vector3(0f, 0.65f, 0f));
+        }
+
+        private static void AttachStationAccentLight(GameObject stationGo, string lightName, Color color, Vector3 localPos)
+        {
+            if (stationGo == null) return;
+            var lightGo = new GameObject(lightName);
+            lightGo.transform.SetParent(stationGo.transform, false);
+            lightGo.transform.localPosition = localPos;
+            var pointLight = lightGo.AddComponent<Light>();
+            pointLight.type = LightType.Point;
+            pointLight.color = color;
+            pointLight.range = 4.5f;
+            pointLight.intensity = 1.8f;
+            pointLight.shadows = LightShadows.None;
+            pointLight.enabled = false;
         }
 
         private static GameObject CreatePropWithInteractable<T>(string name, Transform parent, Vector3 pos, Vector3 scale, Material mat)
@@ -646,6 +861,16 @@ namespace LastSignal.CoopZombies.Editor
             tag.Surface = surface;
         }
 
+        private static void AssertAudioCatalogBound(Component component, string label)
+        {
+            if (component == null)
+                throw new System.InvalidOperationException($"[CoopZombies] Missing {label} component while building Ash Creek.");
+            var so = new SerializedObject(component);
+            SerializedProperty prop = so.FindProperty("_catalog");
+            if (prop == null || prop.objectReferenceValue == null)
+                throw new System.InvalidOperationException($"[CoopZombies] {label}._catalog serialized reference is null before saving Ash Creek.");
+        }
+
         private static void BindPriorityAudioDirectorReferences(
             CoopPriorityAudioDirector director,
             CoopAudioCatalogAsset audioCatalog,
@@ -718,22 +943,33 @@ namespace LastSignal.CoopZombies.Editor
 
         private static void BindPlayerControllerReferences(
             CoopPlayerController playerCtrl,
+            Transform visualCameraRoot,
             Camera cam,
             Light flashlight,
             Transform weaponHolder,
             CoopFirstPersonWeaponGrip weaponGrip,
             CoopViewModelCameraRig vmCamRig,
-            CoopHitmarkerPresenter hitmarkerPresenter)
+            CoopHitmarkerPresenter hitmarkerPresenter,
+            CoopPlayerPredictionController predictionCtrl)
         {
             if (playerCtrl == null) return;
             var so = new SerializedObject(playerCtrl);
+            so.FindProperty("_visualCameraRoot").objectReferenceValue = visualCameraRoot;
             so.FindProperty("_playerCamera").objectReferenceValue = cam;
             so.FindProperty("_flashlight").objectReferenceValue = flashlight;
             so.FindProperty("_weaponHolder").objectReferenceValue = weaponHolder;
             so.FindProperty("_weaponGrip").objectReferenceValue = weaponGrip;
             so.FindProperty("_viewModelCameraRig").objectReferenceValue = vmCamRig;
             so.FindProperty("_hitmarkerPresenter").objectReferenceValue = hitmarkerPresenter;
+            so.FindProperty("_predictionController").objectReferenceValue = predictionCtrl;
             so.ApplyModifiedPropertiesWithoutUndo();
+
+            if (predictionCtrl != null)
+            {
+                var predSo = new SerializedObject(predictionCtrl);
+                predSo.FindProperty("_visualCameraRoot").objectReferenceValue = visualCameraRoot;
+                predSo.ApplyModifiedPropertiesWithoutUndo();
+            }
         }
 
         private static void BindHudReferences(
@@ -748,6 +984,14 @@ namespace LastSignal.CoopZombies.Editor
             so.FindProperty("_player").objectReferenceValue = playerCtrl;
             so.FindProperty("_hitmarkerPresenter").objectReferenceValue = hitmarkerPresenter;
             so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        private static void StripColliderImmediate(GameObject go)
+        {
+            if (go == null) return;
+            Collider col = go.GetComponent<Collider>();
+            if (col != null)
+                Object.DestroyImmediate(col);
         }
 
         private static void EnsureFolder(string assetFolderPath)

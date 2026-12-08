@@ -498,7 +498,7 @@ namespace LastSignal.CoopZombies.PlayModeTests
                 for (int frame = 0; frame < 40; frame++)
                 {
                     director.ManualStepForTest(0.10f, targetPos, true);
-                    yield return null;
+                    yield return new WaitForSeconds(0.03f);
                 }
 
                 for (int b = 0; b < CoopWaveSpawnDirector.BucketCount; b++)

@@ -89,6 +89,11 @@ namespace LastSignal.CoopZombies.Domain
 
         public void Tick(float deltaSeconds, bool isSprinting, bool hasOverdrive)
         {
+            Tick(deltaSeconds, isSprinting, hasOverdrive, hasPowerSurge: false);
+        }
+
+        public void Tick(float deltaSeconds, bool isSprinting, bool hasOverdrive, bool hasPowerSurge)
+        {
             if (float.IsNaN(deltaSeconds) || float.IsInfinity(deltaSeconds) || deltaSeconds <= 0f)
                 return;
 
@@ -107,6 +112,8 @@ namespace LastSignal.CoopZombies.Domain
             if (regenDt > 0f)
             {
                 float rate = hasOverdrive ? BaseRegenPerSecond * OverdriveRegenMultiplier : BaseRegenPerSecond;
+                if (hasPowerSurge)
+                    rate *= BalanceCatalog.PowerSurgeStaminaRegenMultiplier;
                 CurrentStamina = Math.Min(MaxStamina, CurrentStamina + rate * regenDt);
                 if (CurrentStamina >= ResumeThreshold)
                     IsExhausted = false;

@@ -14,7 +14,15 @@ namespace LastSignal.CoopZombies.Runtime
     [RequireComponent(typeof(CharacterController))]
     public sealed class CoopPlayerController : MonoBehaviour
     {
+        public const float StandingColliderHeight = 1.80f;
+        public const float CrouchingColliderHeight = 1.15f;
+        public const float DownedColliderHeight = 0.90f;
+        public const float StandingEyeHeightMeters = 1.60f;
+        public const float CrouchingEyeHeightMeters = 1.05f;
+        public const float DownedEyeHeightMeters = 0.62f;
+
         [Header("Camera & Viewmodel")]
+        [SerializeField] private Transform _visualCameraRoot;
         [SerializeField] private Camera _playerCamera;
         [SerializeField] private Light _flashlight;
         [SerializeField] private Transform _weaponHolder;
@@ -22,7 +30,10 @@ namespace LastSignal.CoopZombies.Runtime
         [SerializeField] private CoopViewModelCameraRig _viewModelCameraRig;
         [SerializeField] private CoopCrowbarSwingPresenter _crowbarPresenter;
         [SerializeField] private CoopHitmarkerPresenter _hitmarkerPresenter;
+        [SerializeField] private CoopPlayerPredictionController _predictionController;
+        [SerializeField] private CoopPlayerAnimatorDriver _animatorDriver;
         [SerializeField] private float _baseFovDegrees = 90f;
+        [SerializeField] private float _eyeHeightLerpSpeed = 12f;
 
         [Header("Movement & Combat Tuning")]
         [SerializeField] private float _walkSpeed = 5.4f;
@@ -31,14 +42,28 @@ namespace LastSignal.CoopZombies.Runtime
         [SerializeField] private float _jumpHeight = 1.25f;
         [SerializeField] private float _mouseSensitivity = 0.14f;
         [SerializeField] private float _adsSensitivityMultiplier = 0.60f;
-        [SerializeField] private float _weaponSwapCooldownSeconds = 0.25f;
 
         public CoopWeaponLoadout Loadout { get; private set; }
-        public float MaxHealth { get; private set; } = 100f;
-        public float CurrentHealth { get; private set; } = 100f;
-        public float MaxArmor { get; private set; } = 100f;
-        public float CurrentArmor { get; private set; }
-        public bool IsBleeding { get; private set; }
+        public CoopPlayerHealthController HealthController => _healthController;
+        public CoopAmmoModProcessor AmmoModProcessor => _ammoModProcessor;
+        public CoopInteractionSensor InteractionSensor => _interactionSensor;
+        public CoopOverclockUiOverlay OverclockOverlay => _overclockOverlay;
+        public float MaxHealth => _healthController != null ? _healthController.MaxHealth : _fallbackMaxHealth;
+        public float CurrentHealth => _healthController != null ? _healthController.CurrentHealth : _fallbackCurrentHealth;
+        public float MaxArmor => _healthController != null ? _healthController.MaxArmor : 100f;
+        public float CurrentArmor => _healthController != null ? _healthController.CurrentArmor : _fallbackCurrentArmor;
+        public bool IsBleeding => _healthController != null ? _healthController.IsBleeding : _fallbackIsBleeding;
+        public bool IsBandaging => _healthController != null && _healthController.IsBandaging;
+        public float BandageProgress01 => _healthController != null ? _healthController.BandageProgress01 : 0f;
+        public bool IsInvulnerable => _healthController != null && _healthController.IsInvulnerable;
+        public bool IsDrinkingPerk => _perkDrinkTimer > 0f;
+        public float PerkDrinkRemainingSeconds => _perkDrinkTimer;
+        public LethalEquipmentType LethalType => _match?.GetLocalLedger()?.LethalType ?? LethalEquipmentType.FragGrenade;
+        public int LethalCharges => _match?.GetLocalLedger()?.LethalCharges ?? 0;
+        public int SelfReviveCharges => _match?.GetLocalLedger()?.SelfReviveCharges ?? 0;
+        public string ParallelBarricadePrompt => _interactionSensor != null ? _interactionSensor.ParallelBarricadePrompt : string.Empty;
+        public float HoldRepairProgress01 => _interactionSensor != null ? _interactionSensor.HoldRepairProgress01 : 0f;
+        public float HoldReviveProgress01 => _interactionSensor != null ? _interactionSensor.HoldReviveProgress01 : 0f;
         public bool IsFlashlightOn => _flashlight != null && _flashlight.enabled;
         public Vector3 FlashlightOrigin => _flashlight != null
             ? _flashlight.transform.position
@@ -50,6 +75,7 @@ namespace LastSignal.CoopZombies.Runtime
         public float ReloadProgress01 => Loadout?.ActiveSlot != null && Loadout.ActiveSlot.IsReloading ? Loadout.ActiveSlot.ReloadProgress01 : 0f;
         public bool IsAiming { get; private set; }
         public bool IsSprinting { get; private set; }
+        public bool IsCrouching { get; private set; }
         public bool IsQuickMeleeSwinging => _quickMeleeState.IsSwingVisualActive || (_crowbarPresenter != null && _crowbarPresenter.IsSwinging);
         public bool CanSwapWeapon => _swapCooldownRemaining <= 0f && !IsQuickMeleeSwinging;
         public string ActivePrompt { get; private set; } = string.Empty;
@@ -59,11 +85,26 @@ namespace LastSignal.CoopZombies.Runtime
         public bool LastHitWasHeadshot { get; private set; }
         public HitFeedbackTier LastHitTier { get; private set; }
         public float SelfReviveProgress01 { get; private set; }
+        public bool IsReviveInProgress { get; private set; }
+        public bool IsSpectating => _isSpectating;
+        public bool IsBeingRevivedByTeammate { get; private set; }
+        public float BeingRevivedProgress01 { get; private set; }
+        public int BeingRevivedBySlot { get; private set; }
         public bool CursorLocked { get; private set; }
         public CoopFirstPersonWeaponGrip WeaponGrip => _weaponGrip;
         public CoopViewModelCameraRig ViewModelCameraRig => _viewModelCameraRig;
+        public Transform VisualCameraRoot => _visualCameraRoot;
+        public CoopPlayerPredictionController PredictionController => _predictionController;
+        public CoopPlayerAnimatorDriver AnimatorDriver => _animatorDriver;
+        public float WalkSpeed => _walkSpeed;
+        public float SprintMultiplier => _sprintMultiplier;
+        public float Gravity => _gravity;
+        public float JumpHeight => _jumpHeight;
+        public Vector3 ExternalKnockbackVelocity => _externalKnockbackVelocity;
         public Camera ViewCamera => _playerCamera;
-        public int NoiseDecoyCharges => _match?.GetLocalLedger().NoiseDecoyCharges ?? 0;
+        public Transform EyeTransform => _playerCamera != null ? _playerCamera.transform : transform;
+        public float LookPitchDeg => _pitchDeg;
+        public int NoiseDecoyCharges => _match?.GetLocalLedger()?.NoiseDecoyCharges ?? 0;
         public CoopCrowbarSwingPresenter CrowbarPresenter => _crowbarPresenter;
         public CoopHitmarkerPresenter HitmarkerPresenter => _hitmarkerPresenter;
         public CoopStaminaDomain Stamina => _stamina;
@@ -77,6 +118,7 @@ namespace LastSignal.CoopZombies.Runtime
         public Transform ActiveMuzzleSocket => _activeViewModelRig != null ? _activeViewModelRig.MuzzleSocket : null;
         public Transform ActiveEjectionPort => _activeViewModelRig != null ? _activeViewModelRig.EjectionPort : null;
         public float BaseFovDegrees => _baseFovDegrees;
+        public float CurrentEyeHeightLocalY => _playerCamera != null ? _playerCamera.transform.localPosition.y : StandingEyeHeightMeters;
         public float CurrentAdsAmount => _weaponGrip != null ? _weaponGrip.AdsAmount : (IsAiming ? 1f : 0f);
         public float HorizontalSpeedMps => Mathf.Sqrt(
             _lastHorizontalVelocity.x * _lastHorizontalVelocity.x +
@@ -102,12 +144,15 @@ namespace LastSignal.CoopZombies.Runtime
         private GameObject _currentViewModel;
         private CoopWeaponViewModelRig _activeViewModelRig;
         private Material _viewModelMat;
+        private Material _viewModelBodyMat;
 
         private float _pitchDeg;
         private float _verticalVelocity;
         private float _fireCooldown;
         private float _swapCooldownRemaining;
         private float _decoyThrowCooldown;
+        private float _lethalThrowCooldown;
+        private float _perkDrinkTimer;
         private float _recoilOffset;
         private float _cameraPunchPitch;
         private float _cameraPunchRoll;
@@ -115,16 +160,30 @@ namespace LastSignal.CoopZombies.Runtime
         private Vector3 _lastFallbackImpactPoint;
         private int _shotTickCounter;
         private uint _shotSequence;
-        private bool _selfReviveUsedThisCycle;
         private bool _fallbackIsReloading;
         private bool _externalQuickMeleeInputActive;
         private bool _tertiaryConsumedThisFrame;
+        private float _fallbackMaxHealth = 100f;
+        private float _fallbackCurrentHealth = 100f;
+        private float _fallbackCurrentArmor;
+        private bool _fallbackIsBleeding;
         private Vector3 _lastHorizontalVelocity;
         private Vector2 _lastLookDelta;
         private Vector3 _externalKnockbackVelocity;
         private float _bleedDamageAccumulator;
+        private bool _latchedJumpInput;
+        private bool _isSpectating;
+        private bool _wasDownedLastFrame;
+        private bool _hasSavedPreDownedSlot;
+        private int _preDownedSlotIndex;
+        private WeaponSlotState _downedFallbackPistol;
+        private bool _usingDownedFallbackPistol;
         private CoopPriorityAudioDirector _priorityAudioDirector;
         private CoopWeaponAudioPresenter _weaponAudioPresenter;
+        private CoopPlayerHealthController _healthController;
+        private CoopAmmoModProcessor _ammoModProcessor;
+        private CoopInteractionSensor _interactionSensor;
+        private CoopOverclockUiOverlay _overclockOverlay;
 
         private readonly Vector3 _hipWeaponPos = new Vector3(0.20f, -0.18f, 0.42f);
         private readonly Vector3 _adsWeaponPos = new Vector3(0.02f, -0.17f, 0.36f);
@@ -141,9 +200,46 @@ namespace LastSignal.CoopZombies.Runtime
             if (_crowbarPresenter == null) _crowbarPresenter = GetComponent<CoopCrowbarSwingPresenter>();
             if (_hitmarkerPresenter == null)
                 _hitmarkerPresenter = GetComponent<CoopHitmarkerPresenter>() ?? GetComponentInChildren<CoopHitmarkerPresenter>();
+            _healthController = GetComponent<CoopPlayerHealthController>();
+            _ammoModProcessor = GetComponent<CoopAmmoModProcessor>();
+            _interactionSensor = GetComponent<CoopInteractionSensor>();
+            _overclockOverlay = GetComponent<CoopOverclockUiOverlay>();
+            if (_predictionController == null)
+                _predictionController = GetComponent<CoopPlayerPredictionController>();
+            if (_animatorDriver == null)
+                _animatorDriver = GetComponent<CoopPlayerAnimatorDriver>() ?? GetComponentInChildren<CoopPlayerAnimatorDriver>(true);
             CacheAudioComponents();
 
             DiscoverShotFeedbackSinks();
+        }
+
+        private void OnDestroy()
+        {
+            DestroyRuntimeMaterial(ref _viewModelBodyMat);
+            DestroyRuntimeMaterial(ref _viewModelMat);
+        }
+
+        private static void DestroyEditOrPlay(UnityEngine.Object obj)
+        {
+            if (obj == null)
+                return;
+
+            if (Application.isPlaying)
+                UnityEngine.Object.Destroy(obj);
+            else
+                UnityEngine.Object.DestroyImmediate(obj);
+        }
+
+        private static void DestroyRuntimeMaterial(ref Material mat)
+        {
+            if (mat == null)
+                return;
+
+            if (Application.isPlaying)
+                UnityEngine.Object.Destroy(mat);
+            else
+                UnityEngine.Object.DestroyImmediate(mat);
+            mat = null;
         }
 
         public void SetWeaponDriver(ICoopWeaponDriver driver)
@@ -239,6 +335,81 @@ namespace LastSignal.CoopZombies.Runtime
             }
         }
 
+        public void SetCrouching(bool crouching)
+        {
+            IsCrouching = crouching;
+            ApplyPostureCapsuleAndEyeHeight(
+                downed: false,
+                crouching: crouching,
+                dt: 0f,
+                instant: !Application.isPlaying);
+        }
+
+        public void ApplyPostureCapsuleAndEyeHeight(bool downed, bool crouching, float dt, bool instant = false)
+        {
+            float targetHeight = downed
+                ? DownedColliderHeight
+                : (crouching ? CrouchingColliderHeight : StandingColliderHeight);
+            float targetCenterY = targetHeight * 0.5f;
+            float targetEyeY = downed
+                ? DownedEyeHeightMeters
+                : (crouching ? CrouchingEyeHeightMeters : StandingEyeHeightMeters);
+
+            if (_cc != null)
+            {
+                if (instant)
+                {
+                    if (_cc.center.y < 0.10f && transform.position.y >= 0.80f)
+                    {
+                        Vector3 pos = transform.position;
+                        pos.y = Mathf.Max(0.05f, pos.y - targetCenterY);
+                        transform.position = pos;
+                    }
+                    _cc.height = targetHeight;
+                    Vector3 c = _cc.center;
+                    c.y = targetCenterY;
+                    _cc.center = c;
+                }
+                else if (!Mathf.Approximately(_cc.height, targetHeight) || !Mathf.Approximately(_cc.center.y, targetCenterY))
+                {
+                    float capsuleStep = Mathf.Max(0f, dt) * 10f;
+                    _cc.height = Mathf.MoveTowards(_cc.height, targetHeight, capsuleStep);
+                    Vector3 c = _cc.center;
+                    c.y = Mathf.MoveTowards(c.y, targetCenterY, capsuleStep * 0.5f);
+                    _cc.center = c;
+                }
+            }
+
+            if (_playerCamera != null)
+            {
+                Transform camTr = _playerCamera.transform;
+                Vector3 localPos = camTr.localPosition;
+                if (instant)
+                {
+                    if (!Mathf.Approximately(localPos.y, targetEyeY))
+                    {
+                        localPos.y = targetEyeY;
+                        camTr.localPosition = localPos;
+                    }
+                }
+                else if (!Mathf.Approximately(localPos.y, targetEyeY))
+                {
+                    float t = 1f - Mathf.Exp(-Mathf.Max(1f, _eyeHeightLerpSpeed) * Mathf.Max(0f, dt));
+                    float nextY = Mathf.Lerp(localPos.y, targetEyeY, t);
+                    if (Mathf.Abs(nextY - targetEyeY) < 0.001f)
+                        nextY = targetEyeY;
+                    localPos.y = nextY;
+                    camTr.localPosition = localPos;
+                }
+            }
+        }
+
+        public void SetFlashlightEnabled(bool enabled)
+        {
+            if (_flashlight != null)
+                _flashlight.enabled = enabled;
+        }
+
         public void SetFeedbackSink(ICoopCombatFeedbackSink sink) => _feedbackSink = sink;
         public void SetExternalQuickMeleeInputActive(bool active) => _externalQuickMeleeInputActive = active;
 
@@ -258,6 +429,93 @@ namespace LastSignal.CoopZombies.Runtime
         public void ConfigureHitmarkerPresenter(CoopHitmarkerPresenter presenter)
         {
             _hitmarkerPresenter = presenter;
+        }
+
+        public void ConfigureVisualCameraRoot(Transform visualCameraRoot)
+        {
+            _visualCameraRoot = visualCameraRoot;
+            _predictionController?.SetVisualCameraRoot(visualCameraRoot);
+        }
+
+        public void ConfigurePredictionController(CoopPlayerPredictionController predictionController)
+        {
+            _predictionController = predictionController;
+            if (_predictionController != null)
+            {
+                Transform camRoot = _visualCameraRoot != null
+                    ? _visualCameraRoot
+                    : (_playerCamera != null ? _playerCamera.transform : null);
+                _predictionController.Configure(this, _cc, camRoot);
+            }
+        }
+
+        public void ConfigureAnimatorDriver(CoopPlayerAnimatorDriver driver)
+        {
+            _animatorDriver = driver;
+        }
+
+        public CoopMovementTuning BuildMovementTuning()
+        {
+            return new CoopMovementTuning(
+                walkSpeed: _walkSpeed,
+                sprintMultiplier: _sprintMultiplier,
+                downedSpeed: 1.1f,
+                gravity: _gravity,
+                jumpHeight: _jumpHeight,
+                groundedStickVelocityY: -2.0f,
+                arenaHalfExtentMeters: CoopSnapshotCodec.ArenaHalfExtentMeters,
+                minY: -32.0f,
+                maxY: 48.0f,
+                speedhackToleranceMultiplier: 1.05f,
+                maxVerticalSpeedDownMps: 40.0f);
+        }
+
+        public CoopMovementInputFrame CaptureMovementInputFrame(
+            uint tick,
+            float fixedDeltaTime,
+            bool consumeLatchedJump = true)
+        {
+            Keyboard kb = Keyboard.current;
+            float moveX = kb != null ? ((kb.dKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed ? 1f : 0f)) : 0f;
+            float moveZ = kb != null ? ((kb.wKey.isPressed ? 1f : 0f) - (kb.sKey.isPressed ? 1f : 0f)) : 0f;
+
+            PlayerMatchLedger ledger = _match != null ? _match.GetLocalLedger() : null;
+            bool downed = ledger != null && ledger.IsDowned;
+            bool hasOverdrive = !downed && ledger != null && ledger.HasPerk(PerkType.Overdrive);
+            bool hasPowerSurge = _match != null && _match.IsPowerSurgeActive;
+            bool wantsSprint = kb != null && kb.leftShiftKey.isPressed;
+            bool wantsJump = _latchedJumpInput || (kb != null && kb.spaceKey.isPressed);
+            if (consumeLatchedJump)
+                _latchedJumpInput = false;
+
+            CoopMovementInputFlags flags = CoopMovementInputFlags.None;
+            if (wantsSprint) flags |= CoopMovementInputFlags.Sprint;
+            if (wantsJump) flags |= CoopMovementInputFlags.Jump;
+            if (IsAiming) flags |= CoopMovementInputFlags.Aiming;
+            if (downed) flags |= CoopMovementInputFlags.Downed;
+            if (hasOverdrive) flags |= CoopMovementInputFlags.HasOverdrive;
+            if (hasPowerSurge) flags |= CoopMovementInputFlags.HasPowerSurge;
+            if (IsBandaging) flags |= CoopMovementInputFlags.IsBandaging;
+
+            WeaponSlotState activeSlot = Loadout?.ActiveSlot;
+            byte weaponIndex = activeSlot != null ? CoopWeaponIndexMap.ToByte(activeSlot.Spec.Id) : (byte)0;
+            OverclockTier overclockTier = activeSlot != null ? activeSlot.OverclockTier : OverclockTier.Tier0;
+            byte presentationMeta = CoopMovementInputFrame.PackPresentationMeta(
+                weaponIndex,
+                overclockTier,
+                IsFlashlightOn,
+                IsReloading,
+                IsCrouching);
+
+            return new CoopMovementInputFrame(
+                tick,
+                moveX,
+                moveZ,
+                transform.eulerAngles.y,
+                _pitchDeg,
+                flags,
+                fixedDeltaTime,
+                presentationMeta);
         }
 
         public void SetBaseFovDegrees(float fovDegrees)
@@ -294,11 +552,29 @@ namespace LastSignal.CoopZombies.Runtime
             _quickMeleeState.Reset();
             LastMeleeResult = default;
             _decoyThrowCooldown = 0f;
+            _lethalThrowCooldown = 0f;
+            _perkDrinkTimer = 0f;
             _tertiaryConsumedThisFrame = false;
             _cameraPunchPitch = 0f;
             _cameraPunchRoll = 0f;
             _cameraPunchFovKick = 0f;
             _lastFallbackImpactPoint = Vector3.zero;
+
+            if (_healthController == null)
+                _healthController = GetComponent<CoopPlayerHealthController>() ?? gameObject.AddComponent<CoopPlayerHealthController>();
+            _healthController.Initialize(_match, ResolvePriorityAudioDirector(), hasVanguardRig: false);
+
+            if (_ammoModProcessor == null)
+                _ammoModProcessor = GetComponent<CoopAmmoModProcessor>() ?? gameObject.AddComponent<CoopAmmoModProcessor>();
+            _ammoModProcessor.Configure(_match, this, GetComponent<CoopVfxPoolManager>(), ResolvePriorityAudioDirector());
+
+            if (_overclockOverlay == null)
+                _overclockOverlay = GetComponent<CoopOverclockUiOverlay>() ?? gameObject.AddComponent<CoopOverclockUiOverlay>();
+            _overclockOverlay.Configure(_match, this);
+
+            if (_interactionSensor == null)
+                _interactionSensor = GetComponent<CoopInteractionSensor>() ?? gameObject.AddComponent<CoopInteractionSensor>();
+            _interactionSensor.Initialize(_match, this, _overclockOverlay);
 
             if (_weaponDriverBinder != null)
                 _weaponDriverBinder.BindLoadout(Loadout, _catalog, _match?.GetLocalLedger(), this);
@@ -325,6 +601,8 @@ namespace LastSignal.CoopZombies.Runtime
                 _viewModelCameraRig.Configure(_playerCamera, _baseFovDegrees);
             }
 
+            ApplyPostureCapsuleAndEyeHeight(downed: false, crouching: false, dt: 0f, instant: true);
+
             if (_weaponHolder == null && _playerCamera != null)
             {
                 var holder = new GameObject("WeaponHolder");
@@ -333,11 +611,35 @@ namespace LastSignal.CoopZombies.Runtime
                 _weaponHolder = holder.transform;
             }
 
-            CurrentHealth = MaxHealth;
-            CurrentArmor = 0f;
-            IsBleeding = false;
+            _fallbackMaxHealth = 100f;
+            _fallbackCurrentHealth = 100f;
+            _fallbackCurrentArmor = 0f;
+            _fallbackIsBleeding = false;
             _bleedDamageAccumulator = 0f;
+            _latchedJumpInput = false;
             _externalKnockbackVelocity = Vector3.zero;
+            _isSpectating = false;
+            _wasDownedLastFrame = false;
+            _hasSavedPreDownedSlot = false;
+            _preDownedSlotIndex = 0;
+            _usingDownedFallbackPistol = false;
+            IsBeingRevivedByTeammate = false;
+            BeingRevivedProgress01 = 0f;
+            BeingRevivedBySlot = 0;
+            if (_cc != null && !_cc.enabled)
+                _cc.enabled = true;
+            if (_weaponHolder != null && !_weaponHolder.gameObject.activeSelf)
+                _weaponHolder.gameObject.SetActive(true);
+            if (_predictionController == null)
+                _predictionController = GetComponent<CoopPlayerPredictionController>();
+            if (_predictionController != null)
+            {
+                Transform camRoot = _visualCameraRoot != null
+                    ? _visualCameraRoot
+                    : (_playerCamera != null ? _playerCamera.transform : null);
+                _predictionController.Configure(this, _cc, camRoot, _match?.Transport, (byte)Mathf.Clamp(_match != null ? _match.LocalPlayerId.Slot : 1, 1, CoopSnapshotCodec.MaxPlayers));
+                _predictionController.BindSnapshotReceiver(_match?.SnapshotReceiver);
+            }
             RefreshEquippedViewModel();
             if (_crowbarPresenter == null)
                 _crowbarPresenter = GetComponent<CoopCrowbarSwingPresenter>() ?? gameObject.AddComponent<CoopCrowbarSwingPresenter>();
@@ -355,20 +657,59 @@ namespace LastSignal.CoopZombies.Runtime
                 if (CursorLocked) SetCursorLock(false);
                 IsAiming = false;
                 IsSprinting = false;
+                SetCrouching(false);
+                _perkDrinkTimer = 0f;
+                _overclockOverlay?.Close(restoreCursorLock: false);
+                _interactionSensor?.ClearActiveStates();
+                _match.UpdateDeadEyeWeakpointHighlights(false);
                 _weaponDriverBinder?.SetAiming(false);
                 _crowbarPresenter?.CancelSwing(_currentViewModel);
+                PlayerMatchLedger endLedger = _match.GetLocalLedger();
+                SyncAnimatorDriverState(endLedger, endLedger != null && endLedger.IsDowned);
                 return;
             }
 
             HandleCursorLockToggle();
 
             PlayerMatchLedger ledger = _match.GetLocalLedger();
+            bool dead = ledger != null && ledger.IsDead;
+            if (dead)
+            {
+                if (!_isSpectating)
+                    EnterSpectatorMode();
+                IsReviveInProgress = false;
+                IsBeingRevivedByTeammate = false;
+                BeingRevivedProgress01 = 0f;
+                BeingRevivedBySlot = 0;
+                SelfReviveProgress01 = 0f;
+                _wasDownedLastFrame = false;
+                SyncAnimatorDriverState(ledger, downed: false);
+                return;
+            }
+            else if (_isSpectating)
+            {
+                ExitSpectatorMode();
+            }
+
             bool downed = ledger != null && ledger.IsDowned;
             if (downed)
             {
+                if (!_wasDownedLastFrame)
+                    EnterDownedSidearmState();
+                _wasDownedLastFrame = true;
+                _perkDrinkTimer = 0f;
+                _overclockOverlay?.Close(restoreCursorLock: false);
                 _crowbarPresenter?.CancelSwing(_currentViewModel);
                 _quickMeleeState.CancelVisual();
             }
+            else if (_wasDownedLastFrame)
+            {
+                _wasDownedLastFrame = false;
+                RestoreAfterRevive();
+            }
+
+            if (_perkDrinkTimer > 0f)
+                _perkDrinkTimer = Mathf.Max(0f, _perkDrinkTimer - Time.deltaTime);
 
             StepQuickMelee(Time.deltaTime);
 
@@ -378,12 +719,24 @@ namespace LastSignal.CoopZombies.Runtime
             _cameraPunchFovKick = Mathf.Lerp(_cameraPunchFovKick, 0f, punchDecay);
 
             UpdateAimingState(downed);
+            _match.UpdateDeadEyeWeakpointHighlights(IsAiming && !downed && ledger != null && ledger.HasPerk(PerkType.DeadEye));
             HandleLookAndMovement();
             TickHitmarkerPresenter(ledger, downed);
 
-            if (downed)
+            if (!downed)
             {
+                SelfReviveProgress01 = 0f;
+                IsReviveInProgress = false;
+                IsBeingRevivedByTeammate = false;
+                BeingRevivedProgress01 = 0f;
+                BeingRevivedBySlot = 0;
+            }
+            else
+            {
+                if (_fireCooldown > 0f) _fireCooldown -= Time.deltaTime;
+                HandleDownedSidearmFire(ledger);
                 HandleDownedSelfRevive();
+                SyncAnimatorDriverState(ledger, downed);
                 return;
             }
 
@@ -391,11 +744,42 @@ namespace LastSignal.CoopZombies.Runtime
             if (_fireCooldown > 0f) _fireCooldown -= Time.deltaTime;
             if (_swapCooldownRemaining > 0f) _swapCooldownRemaining = Mathf.Max(0f, _swapCooldownRemaining - Time.deltaTime);
             if (_decoyThrowCooldown > 0f) _decoyThrowCooldown = Mathf.Max(0f, _decoyThrowCooldown - Time.deltaTime);
+            if (_lethalThrowCooldown > 0f) _lethalThrowCooldown = Mathf.Max(0f, _lethalThrowCooldown - Time.deltaTime);
 
             UpdateWeaponReload(ledger);
             UpdateInteractionProbe();
+            TickBandaging(ledger);
             UpdateWeaponActions(ledger);
             UpdateViewModelPose();
+            SyncAnimatorDriverState(ledger, downed);
+        }
+
+        private void SyncAnimatorDriverState(PlayerMatchLedger ledger, bool downed)
+        {
+            if (_animatorDriver == null)
+                return;
+
+            WeaponId activeId = Loadout != null && Loadout.ActiveSlot != null
+                ? Loadout.ActiveSlot.Spec.Id
+                : default;
+            var horizVel = new Vec3(_lastHorizontalVelocity.x, 0f, _lastHorizontalVelocity.z);
+            bool dead = ledger != null && ledger.IsDead;
+
+            CoopPlayerAnimationState animState = CoopPlayerAnimationMapper.BuildState(
+                in horizVel,
+                transform.eulerAngles.y,
+                _pitchDeg,
+                activeId,
+                IsAiming,
+                IsSprinting,
+                IsReloading,
+                IsGrounded,
+                downed,
+                dead,
+                IsBleeding,
+                isCrouching: IsCrouching,
+                referenceRunSpeedMps: _walkSpeed);
+            _animatorDriver.ApplyState(in animState, Time.deltaTime);
         }
 
         private void OnApplicationFocus(bool hasFocus)
@@ -405,14 +789,19 @@ namespace LastSignal.CoopZombies.Runtime
 
             IsAiming = false;
             IsSprinting = false;
+            SetCrouching(false);
             SelfReviveProgress01 = 0f;
+            _perkDrinkTimer = 0f;
             _externalKnockbackVelocity = Vector3.zero;
             _decoyThrowCooldown = 0f;
+            _lethalThrowCooldown = 0f;
             _lastLookDelta = Vector2.zero;
             _lastHorizontalVelocity = Vector3.zero;
+            _latchedJumpInput = false;
             _cameraPunchPitch = 0f;
             _cameraPunchRoll = 0f;
             _cameraPunchFovKick = 0f;
+            _match?.UpdateDeadEyeWeakpointHighlights(false);
             _weaponDriverBinder?.SetAiming(false);
             _weaponGrip?.ResetProceduralState();
             _crowbarPresenter?.CancelSwing(_currentViewModel);
@@ -422,20 +811,25 @@ namespace LastSignal.CoopZombies.Runtime
         private void UpdateAimingState(bool downed)
         {
             Mouse mouse = Mouse.current;
-            bool wantsAim = !downed && CursorLocked && !IsReloading && !IsQuickMeleeSwinging && mouse != null && mouse.rightButton.isPressed;
+            bool wantsAim = !downed && CursorLocked && !IsReloading && !IsQuickMeleeSwinging && !IsBandaging && !IsDrinkingPerk
+                && (_overclockOverlay == null || !_overclockOverlay.IsOpen)
+                && mouse != null && mouse.rightButton.isPressed;
             IsAiming = wantsAim;
             _weaponDriverBinder?.SetAiming(wantsAim);
         }
 
         private void HandleCursorLockToggle()
         {
+            if (_overclockOverlay != null && (_overclockOverlay.IsOpen || _overclockOverlay.LastClosedFrame == Time.frameCount))
+                return;
+
             if (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame)
                 SetCursorLock(false);
             else if (!CursorLocked && Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame)
                 SetCursorLock(true);
         }
 
-        private void SetCursorLock(bool locked)
+        public void SetCursorLock(bool locked)
         {
             CursorLocked = locked;
             Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
@@ -471,6 +865,22 @@ namespace LastSignal.CoopZombies.Runtime
             if (_playerCamera != null)
                 _playerCamera.transform.localRotation = Quaternion.Euler(_pitchDeg + _cameraPunchPitch, 0f, _cameraPunchRoll);
 
+            if (_predictionController != null && _predictionController.IsRemoteClientPredictionActive)
+            {
+                if (kb.spaceKey.wasPressedThisFrame)
+                    _latchedJumpInput = true;
+
+                CoopPredictedState predicted = _predictionController.CurrentPredictedState;
+                IsSprinting = predicted.IsSprinting;
+                PlayerMatchLedger remoteLedger = _match != null ? _match.GetLocalLedger() : null;
+                bool remoteDowned = remoteLedger != null && remoteLedger.IsDowned;
+                IsCrouching = !remoteDowned && !IsSprinting && IsGrounded && kb.leftCtrlKey.isPressed;
+                if (_match != null)
+                    ApplyPostureCapsuleAndEyeHeight(remoteDowned, IsCrouching, Time.deltaTime, instant: false);
+                _lastHorizontalVelocity = new Vector3(predicted.Velocity.X, 0f, predicted.Velocity.Z);
+                return;
+            }
+
             float moveX = (kb.dKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed ? 1f : 0f);
             float moveZ = (kb.wKey.isPressed ? 1f : 0f) - (kb.sKey.isPressed ? 1f : 0f);
             Vector3 wish = (transform.right * moveX + transform.forward * moveZ);
@@ -484,18 +894,28 @@ namespace LastSignal.CoopZombies.Runtime
             if (sprinting && IsReloading)
                 InterruptActiveReload();
 
-            float speed = downed ? 1.8f : _walkSpeed;
+            bool wantsCrouch = !downed && !sprinting && IsGrounded && kb.leftCtrlKey.isPressed;
+            IsCrouching = wantsCrouch;
+            ApplyPostureCapsuleAndEyeHeight(downed, IsCrouching, Time.deltaTime, instant: false);
+
+            float speed = downed ? 1.1f : _walkSpeed;
             if (sprinting) speed *= _sprintMultiplier;
-            if (hasOverdrive) speed *= 1.18f;
+            else if (IsCrouching) speed *= 0.60f;
+            if (hasOverdrive) speed *= BalanceCatalog.OverdriveMoveSpeedMultiplier;
+            if (!downed && _healthController != null) speed *= _healthController.MoveSpeedMultiplier;
 
             _lastHorizontalVelocity = wish * speed;
 
             if (_cc.isGrounded && _verticalVelocity < 0f)
                 _verticalVelocity = -2.0f;
             if (!downed && _cc.isGrounded && kb.spaceKey.wasPressedThisFrame && _stamina.TrySpendForJump())
+            {
                 _verticalVelocity = Mathf.Sqrt(_jumpHeight * -2f * _gravity);
+                _animatorDriver?.TriggerJump();
+            }
 
-            _stamina.Tick(Time.deltaTime, sprinting, hasOverdrive);
+            bool hasPowerSurge = _match != null && _match.IsPowerSurgeActive;
+            _stamina.Tick(Time.deltaTime, sprinting, hasOverdrive, hasPowerSurge);
 
             _verticalVelocity += _gravity * Time.deltaTime;
             Vector3 velocity = _lastHorizontalVelocity + _externalKnockbackVelocity + Vector3.up * _verticalVelocity;
@@ -526,8 +946,10 @@ namespace LastSignal.CoopZombies.Runtime
             Mouse mouse = Mouse.current;
             Gamepad gp = Gamepad.current;
 
-            // Flashlight toggle [T] (suppressed on frames where [T] consumed an interactable's tertiary prompt)
-            if (kb != null && !_tertiaryConsumedThisFrame && kb.tKey.wasPressedThisFrame && _flashlight != null)
+            bool overlayOpen = _overclockOverlay != null && _overclockOverlay.IsOpen;
+
+            // Flashlight toggle [T] (suppressed when Overclock overlay is open or when [T] consumed an interactable's tertiary prompt)
+            if (kb != null && !overlayOpen && !_tertiaryConsumedThisFrame && kb.tKey.wasPressedThisFrame && _flashlight != null)
                 _flashlight.enabled = !_flashlight.enabled;
 
             // Noise Decoy Throw [4 / G outside Intermission & skip frame / Gamepad LB]
@@ -539,7 +961,7 @@ namespace LastSignal.CoopZombies.Runtime
                 || (gp != null && gp.leftShoulder.wasPressedThisFrame);
 
             bool downedOrDead = ledger != null && (ledger.IsDowned || ledger.IsDead);
-            if (throwDecoyPressed && CursorLocked && !downedOrDead && _decoyThrowCooldown <= 0f)
+            if (throwDecoyPressed && CursorLocked && !overlayOpen && !downedOrDead && _decoyThrowCooldown <= 0f)
             {
                 if (NoiseDecoyCharges <= 0)
                 {
@@ -552,10 +974,29 @@ namespace LastSignal.CoopZombies.Runtime
                 }
             }
 
+            // Lethal Equipment Throw [3 / C / Gamepad RB]
+            bool throwLethalPressed = (kb != null && (kb.digit3Key.wasPressedThisFrame || kb.cKey.wasPressedThisFrame))
+                || (gp != null && gp.rightShoulder.wasPressedThisFrame);
+            if (throwLethalPressed && CursorLocked && !overlayOpen && !downedOrDead && _lethalThrowCooldown <= 0f)
+            {
+                if (LethalCharges <= 0)
+                {
+                    _lethalThrowCooldown = 0.35f;
+                    ResolvePriorityAudioDirector()?.PlayUiDeniedCue();
+                }
+                else if (TryThrowLethal())
+                {
+                    _lethalThrowCooldown = 0.35f;
+                }
+            }
+
+            if (IsBandaging || IsDrinkingPerk || overlayOpen)
+                return;
+
             // Quick Melee [V / Gamepad R3] fallback when CoopInputBridge/PlayerInputReader is not active
             bool quickMeleePressed = (kb != null && kb.vKey.wasPressedThisFrame)
                 || (gp != null && gp.rightStickButton.wasPressedThisFrame);
-            if (!_externalQuickMeleeInputActive && quickMeleePressed)
+            if (CursorLocked && !_externalQuickMeleeInputActive && quickMeleePressed)
                 RequestQuickMelee();
 
             if (IsQuickMeleeSwinging)
@@ -565,8 +1006,8 @@ namespace LastSignal.CoopZombies.Runtime
                 return;
             }
 
-            // Weapon switching [1], [2], [Q], or mouse scroll (with swap cooldown)
-            if (CanSwapWeapon)
+            // Weapon switching [1], [2], [Q], or mouse scroll (with swap cooldown; gated by CursorLocked && !overlayOpen)
+            if (CursorLocked && CanSwapWeapon)
             {
                 if (kb != null && kb.digit1Key.wasPressedThisFrame) TrySwitchSlot(0);
                 else if (kb != null && kb.digit2Key.wasPressedThisFrame) TrySwitchSlot(1);
@@ -578,7 +1019,7 @@ namespace LastSignal.CoopZombies.Runtime
             }
 
             // Reload [R]
-            if (kb != null && kb.rKey.wasPressedThisFrame && !IsReloading && Loadout.CanReloadActive())
+            if (CursorLocked && kb != null && kb.rKey.wasPressedThisFrame && !IsReloading && Loadout.CanReloadActive())
                 BeginReload(ledger);
 
             // ADS [RMB] (state updated pre-movement; re-sync after reload triggers)
@@ -633,7 +1074,68 @@ namespace LastSignal.CoopZombies.Runtime
                 _catalog = BalanceCatalog.CreateDefaultV2();
             WeaponBallisticsSpec ballistics = _catalog.GetBallistics(slot.Spec.Id);
             bool hasDeadEye = ledger != null && ledger.HasPerk(PerkType.DeadEye);
+            bool hasHollowPoint = ledger != null && ledger.HasPerk(PerkType.HollowPoint);
             float spreadDeg = ballistics.GetEffectiveSpreadDegrees(IsAiming, hasDeadEye);
+
+            if (_match != null && _match.IsRemoteCoopClient && _match.WeaponNetworkBridge != null)
+            {
+                if (!Loadout.TryConsumeRound())
+                {
+                    DispatchWeaponDryFire(slot.Spec.Id);
+                    return;
+                }
+
+                _match.NotifyPlayerAuditoryEvent(transform.position, 48f, 1.0f, isReload: false);
+                float remoteCadence = slot.Spec.Id.Value == "wpn_compact_45" ? 0.085f :
+                                      slot.Spec.Id.Value == "wpn_ar556_carbine" ? 0.105f :
+                                      slot.Spec.Id.Value == "wpn_m870_pump" ? 0.72f :
+                                      slot.Spec.Id.Value == "wpn_357_revolver" ? 0.34f : 0.18f;
+                if (ledger != null && ledger.HasPerk(PerkType.Overdrive))
+                    remoteCadence *= 0.80f;
+
+                _fireCooldown = remoteCadence;
+                _recoilOffset = 0.09f;
+                _shotSequence++;
+                NotifyGripShotFired(slot.Spec.Id);
+                _animatorDriver?.TriggerFire(IsAiming);
+                _hitmarkerPresenter?.NotifyShotFired(ballistics.RecoilPitchDegrees, spreadDeg, IsAiming);
+
+                Vector3 remoteMuzzle = ActiveMuzzleSocket != null ? ActiveMuzzleSocket.position : centerRay.origin;
+                Vector3 remoteEnd = centerRay.origin + centerRay.direction * ballistics.MaxRangeMeters;
+                DispatchWeaponFired(
+                    slot.Spec.Id,
+                    slot.OverclockTier,
+                    remoteMuzzle,
+                    centerRay.direction,
+                    remoteEnd,
+                    ActiveEjectionPort,
+                    _shotSequence);
+
+                byte playerSlot = (byte)Mathf.Clamp(
+                    _match.Transport != null && _match.Transport.LocalPlayerSlot > 0
+                        ? _match.Transport.LocalPlayerSlot
+                        : _match.LocalPlayerId.Slot,
+                    1,
+                    CoopSnapshotCodec.MaxPlayers);
+                int clientTick = _match.SnapshotReceiver != null && _match.SnapshotReceiver.LastAcceptedTick > 0u
+                    ? unchecked((int)_match.SnapshotReceiver.LastAcceptedTick)
+                    : unchecked((int)_match.CurrentServerTick);
+
+                _match.WeaponNetworkBridge.SubmitFireCommand(
+                    _shotSequence,
+                    playerSlot,
+                    clientTick,
+                    centerRay.origin,
+                    centerRay.direction,
+                    slot.Spec.Id,
+                    slot.OverclockTier,
+                    slot.AmmoMod,
+                    IsAiming,
+                    hasDeadEye,
+                    hasHollowPoint,
+                    ballistics.MaxRangeMeters);
+                return;
+            }
 
             if (_weaponDriver != null)
             {
@@ -651,6 +1153,7 @@ namespace LastSignal.CoopZombies.Runtime
                     _fireCooldown = driverCadence;
                     _recoilOffset = 0.09f;
                     NotifyGripShotFired(slot.Spec.Id);
+                    _animatorDriver?.TriggerFire(IsAiming);
                     _hitmarkerPresenter?.NotifyShotFired(ballistics.RecoilPitchDegrees, spreadDeg, IsAiming);
 
                     if (!(_weaponDriver is ICoopShotFeedbackRegistrar))
@@ -667,6 +1170,28 @@ namespace LastSignal.CoopZombies.Runtime
                             endPoint,
                             ActiveEjectionPort,
                             shotResult.ShotId);
+                    }
+
+                    if (_match != null &&
+                        _match.Transport != null &&
+                        _match.Transport.IsHost &&
+                        _match.Transport.ConnectedPlayerCount > 1)
+                    {
+                        byte hostSlot = (byte)Mathf.Clamp(
+                            _match.Transport.LocalPlayerSlot > 0 ? _match.Transport.LocalPlayerSlot : _match.LocalPlayerId.Slot,
+                            1,
+                            CoopSnapshotCodec.MaxPlayers);
+                        _match.WeaponNetworkBridge?.BroadcastHostShotVfx(
+                            shotResult.ShotId,
+                            hostSlot,
+                            unchecked((int)_match.CurrentServerTick),
+                            centerRay.origin,
+                            shotResult.Direction,
+                            slot.Spec.Id,
+                            slot.OverclockTier,
+                            slot.AmmoMod,
+                            IsAiming,
+                            ballistics.MaxRangeMeters);
                     }
 
                     if (shotResult.HitTier != CoopHitFeedbackTier.None)
@@ -731,6 +1256,7 @@ namespace LastSignal.CoopZombies.Runtime
             _recoilOffset = 0.09f;
             _shotSequence++;
             NotifyGripShotFired(slot.Spec.Id);
+            _animatorDriver?.TriggerFire(IsAiming);
             _hitmarkerPresenter?.NotifyShotFired(ballistics.RecoilPitchDegrees, spreadDeg, IsAiming);
 
             int pellets = slot.Spec.Id.Value == "wpn_m870_pump" ? 8 : 1;
@@ -765,15 +1291,20 @@ namespace LastSignal.CoopZombies.Runtime
                         bool isArmorDeflect = hitbox.Agent.IsArmoredTorsoHit(zone, slot.AmmoMod);
                         bool headshot = zone == HitZoneKind.Head || zone == HitZoneKind.BossNodule;
                         int baseDmg = Loadout.GetEffectiveDamage(zone == HitZoneKind.Head, ledger);
-                        float zoneMult = (hitbox.Agent.Archetype == ZombieArchetype.ArmoredRiot && (zone == HitZoneKind.ArmorVest || zone == HitZoneKind.Torso) && !isArmorDeflect)
-                            ? 1.0f
+                        float zoneMult = (hitbox.Agent.Archetype == ZombieArchetype.ArmoredRiot && (zone == HitZoneKind.ArmorVest || zone == HitZoneKind.Torso))
+                            ? BalanceCatalog.ComputeArmoredTorsoDamageMultiplier(!isArmorDeflect, hasHollowPoint)
                             : CoopDismembermentState.GetZoneDamageMultiplier(zone, isArmorDeflect);
                         HitZoneKind feedbackZone = (hitbox.Agent.Archetype == ZombieArchetype.ArmoredRiot && zone == HitZoneKind.ArmorVest && !isArmorDeflect)
                             ? HitZoneKind.Torso
                             : zone;
                         int dmg = Mathf.Max(1, Mathf.RoundToInt((baseDmg * zoneMult) / pellets));
 
-                        bool killed = hitbox.Agent.ApplyDamage(dmg, feedbackZone, headshot, slot.AmmoMod, this, hit.point, dir, out DismemberHitOutcome outcome);
+                        AmmoModType directMod = (slot.AmmoMod == AmmoModType.CryoSlow && _ammoModProcessor != null)
+                            ? AmmoModType.None
+                            : slot.AmmoMod;
+                        bool killed = hitbox.Agent.ApplyDamage(dmg, feedbackZone, headshot, directMod, this, hit.point, dir, out DismemberHitOutcome outcome);
+                        if (slot.AmmoMod != AmmoModType.None && _ammoModProcessor != null)
+                            _ammoModProcessor.OnZombieHit(slot.AmmoMod, hitbox.Agent, dmg, Time.time);
                         HitFeedbackTier tier = HitFeedbackTierResolver.Resolve(true, killed || outcome.LimbSevered || outcome.HeadPopped, feedbackZone, isArmorDeflect);
                         int spDelta = killed
                             ? (headshot ? BalanceCatalog.HeadshotKillSpReward : BalanceCatalog.BodyKillSpReward)
@@ -823,6 +1354,28 @@ namespace LastSignal.CoopZombies.Runtime
                 fallbackEndPoint,
                 ActiveEjectionPort,
                 _shotSequence);
+
+            if (_match != null &&
+                _match.Transport != null &&
+                _match.Transport.IsHost &&
+                _match.Transport.ConnectedPlayerCount > 1)
+            {
+                byte hostSlot = (byte)Mathf.Clamp(
+                    _match.Transport.LocalPlayerSlot > 0 ? _match.Transport.LocalPlayerSlot : _match.LocalPlayerId.Slot,
+                    1,
+                    CoopSnapshotCodec.MaxPlayers);
+                _match.WeaponNetworkBridge?.BroadcastHostShotVfx(
+                    _shotSequence,
+                    hostSlot,
+                    unchecked((int)_match.CurrentServerTick),
+                    centerRay.origin,
+                    centerRay.direction,
+                    slot.Spec.Id,
+                    slot.OverclockTier,
+                    slot.AmmoMod,
+                    IsAiming,
+                    ballistics.MaxRangeMeters);
+            }
 
             if (bestFallbackTier != HitFeedbackTier.None)
             {
@@ -884,11 +1437,12 @@ namespace LastSignal.CoopZombies.Runtime
             _cameraPunchPitch = -1.2f;
             _cameraPunchRoll = -2.4f;
             _weaponGrip?.NotifyMeleeImpulse();
+            _animatorDriver?.TriggerQuickMelee();
             _crowbarPresenter?.BeginSwing(CoopQuickMeleeState.VisualSwingSeconds, _currentViewModel);
 
             Vector3 eyeOrigin = _playerCamera != null
                 ? _playerCamera.transform.position
-                : transform.position + Vector3.up * 0.65f;
+                : transform.position + Vector3.up * 1.45f;
             _feedbackSink?.OnQuickMeleeSwing(eyeOrigin);
             return true;
         }
@@ -906,7 +1460,7 @@ namespace LastSignal.CoopZombies.Runtime
         {
             Vector3 eyeOrigin = _playerCamera != null
                 ? _playerCamera.transform.position
-                : transform.position + Vector3.up * 0.65f;
+                : transform.position + Vector3.up * 1.45f;
             Vector3 eyeDir = _playerCamera != null
                 ? _playerCamera.transform.forward
                 : transform.forward;
@@ -1119,11 +1673,16 @@ namespace LastSignal.CoopZombies.Runtime
             {
                 _weaponDriver.BeginOrResumeReload(hasQuickHands);
                 _fallbackIsReloading = _weaponDriver.IsReloading;
+                if (_fallbackIsReloading)
+                    _animatorDriver?.TriggerReload();
                 return;
             }
 
             if (Loadout.BeginOrResumeReloadActive(hasQuickHands))
+            {
                 _fallbackIsReloading = true;
+                _animatorDriver?.TriggerReload();
+            }
         }
 
         private void InterruptActiveReload()
@@ -1149,7 +1708,7 @@ namespace LastSignal.CoopZombies.Runtime
 
         private void OnWeaponSlotChanged()
         {
-            _swapCooldownRemaining = _weaponSwapCooldownSeconds;
+            _swapCooldownRemaining = CoopWeaponLoadout.GetEffectiveSwapSeconds(_match?.GetLocalLedger());
             _fallbackIsReloading = false;
 
             if (_weaponDriver != null && Loadout?.ActiveSlot != null)
@@ -1165,6 +1724,7 @@ namespace LastSignal.CoopZombies.Runtime
             _quickMeleeState.CancelVisual();
             RefreshEquippedViewModel();
             _weaponGrip?.NotifyWeaponEquipped();
+            _animatorDriver?.TriggerWeaponSwap();
             if (!(_weaponDriver is ICoopShotFeedbackRegistrar) && Loadout?.ActiveSlot?.Spec != null)
                 DispatchWeaponEquipped(Loadout.ActiveSlot.Spec.Id);
         }
@@ -1177,9 +1737,26 @@ namespace LastSignal.CoopZombies.Runtime
             _tertiaryConsumedThisFrame = false;
             if (_playerCamera == null) return;
 
+            if (_interactionSensor != null)
+            {
+                bool wasOverlayOpen = _overclockOverlay != null && _overclockOverlay.IsOpen;
+                _interactionSensor.TickProbe(_playerCamera.transform, Time.deltaTime, allowInputExecution: !wasOverlayOpen);
+                ActivePrompt = _interactionSensor.PrimaryPrompt;
+                SecondaryPrompt = _interactionSensor.SecondaryPrompt;
+                TertiaryPrompt = _interactionSensor.TertiaryPrompt;
+                _tertiaryConsumedThisFrame = _interactionSensor.TertiaryConsumedThisFrame;
+
+                if (wasOverlayOpen && _overclockOverlay != null && _overclockOverlay.IsOpen &&
+                    Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
+                {
+                    _overclockOverlay.Close(restoreCursorLock: true);
+                }
+                return;
+            }
+
             Ray ray = new Ray(_playerCamera.transform.position, _playerCamera.transform.forward);
             const int safeMask = ~(1 << 2) & ~(1 << CoopWeaponViewModelRig.ViewModelLayer);
-            if (!Physics.Raycast(ray, out RaycastHit hit, 3.4f, safeMask, QueryTriggerInteraction.Collide))
+            if (!Physics.Raycast(ray, out RaycastHit hit, BalanceCatalog.StationInteractRangeMeters, safeMask, QueryTriggerInteraction.Collide))
                 return;
 
             CoopInteractable interactable = hit.collider.GetComponentInParent<CoopInteractable>();
@@ -1192,34 +1769,105 @@ namespace LastSignal.CoopZombies.Runtime
             Keyboard kb = Keyboard.current;
             if (kb == null) return;
 
-            if (kb.fKey.wasPressedThisFrame)
-                interactable.TryInteract(_match, this);
-            else if (kb.hKey.wasPressedThisFrame)
-                interactable.TrySecondaryInteract(_match, this);
-            else if (kb.tKey.wasPressedThisFrame && !string.IsNullOrEmpty(TertiaryPrompt))
+            if (interactable is CoopBarricadeWindow)
             {
-                _tertiaryConsumedThisFrame = true;
-                if (!interactable.TryTertiaryInteract(_match, this))
-                    ResolvePriorityAudioDirector()?.PlayUiDeniedCue();
+                if (kb.fKey.wasPressedThisFrame)
+                    interactable.TryInteract(_match, this);
+            }
+            else
+            {
+                if (kb.eKey.wasPressedThisFrame)
+                    interactable.TryInteract(_match, this);
+                else if (kb.hKey.wasPressedThisFrame && !IsBleeding)
+                    interactable.TrySecondaryInteract(_match, this);
+                else if (kb.tKey.wasPressedThisFrame && !string.IsNullOrEmpty(TertiaryPrompt))
+                {
+                    _tertiaryConsumedThisFrame = true;
+                    if (!interactable.TryTertiaryInteract(_match, this))
+                        ResolvePriorityAudioDirector()?.PlayUiDeniedCue();
+                }
+            }
+        }
+
+        private void TickBandaging(PlayerMatchLedger ledger)
+        {
+            if (_healthController == null)
+                return;
+
+            bool downedOrDead = ledger != null && (ledger.IsDowned || ledger.IsDead);
+            bool secondaryConsumed = _interactionSensor != null && _interactionSensor.SecondaryConsumedByStationThisFrame;
+            Keyboard kb = Keyboard.current;
+            bool holdBandage = !secondaryConsumed && kb != null && kb.hKey.isPressed;
+            _healthController.TickBandage(Time.deltaTime, holdBandage, IsSprinting, downedOrDead, out _);
+            if (_healthController.IsBandaging)
+            {
+                IsAiming = false;
+                _weaponDriverBinder?.SetAiming(false);
+                if (IsReloading)
+                    InterruptActiveReload();
             }
         }
 
         private void HandleDownedSelfRevive()
         {
-            ActivePrompt = _selfReviveUsedThisCycle
-                ? "DOWNED — BLEEDING OUT"
-                : "[HOLD F] Field Self-Revive Injector";
+            PlayerMatchLedger ledger = _match != null ? _match.GetLocalLedger() : null;
+            int charges = ledger != null ? ledger.SelfReviveCharges : 0;
+            bool hasCharges = charges > 0;
+            bool isSolo = _match != null && _match.IsSoloMatch;
+
+            int localSlot = _match != null ? _match.LocalPlayerId.Slot : 1;
+            CoopReviveNetworkController reviveNet = _match != null ? _match.ReviveNetworkController : null;
+            bool teammateReviving = false;
+            float netProgress = 0f;
+            int reviverSlot = 0;
+            if (reviveNet != null && reviveNet.TryGetSlotState(localSlot, out CoopPlayerVitalReplicatedSlot vitalSnap))
+            {
+                teammateReviving = vitalSnap.IsBeingRevived && vitalSnap.PrimaryReviverSlot != localSlot;
+                netProgress = vitalSnap.ReviveProgress01;
+                reviverSlot = vitalSnap.PrimaryReviverSlot;
+            }
+
+            IsBeingRevivedByTeammate = teammateReviving;
+            BeingRevivedBySlot = reviverSlot;
+            BeingRevivedProgress01 = netProgress;
+
+            if (!isSolo && !hasCharges)
+            {
+                ActivePrompt = teammateReviving
+                    ? $"BEING REVIVED BY P{reviverSlot} — BLEEDOUT PAUSED"
+                    : "DOWNED — WAITING FOR TEAMMATE REVIVE";
+                SecondaryPrompt = string.Empty;
+                TertiaryPrompt = string.Empty;
+                IsReviveInProgress = teammateReviving;
+                SelfReviveProgress01 = 0f;
+                return;
+            }
+
+            ActivePrompt = hasCharges
+                ? $"[HOLD E] Field Self-Revive Injector ({charges} left)"
+                : (teammateReviving ? $"BEING REVIVED BY P{reviverSlot} — BLEEDOUT PAUSED" : "DOWNED — NO SELF-REVIVES LEFT");
             SecondaryPrompt = string.Empty;
             TertiaryPrompt = string.Empty;
 
             Keyboard kb = Keyboard.current;
-            if (!_selfReviveUsedThisCycle && kb != null && kb.fKey.isPressed)
+            bool holdingSelfRevive = hasCharges && kb != null && kb.eKey.isPressed;
+            IsReviveInProgress = holdingSelfRevive || teammateReviving;
+
+            if (reviveNet != null)
             {
-                SelfReviveProgress01 += Time.deltaTime / 2.2f;
+                reviveNet.SubmitLocalReviveHold(localSlot, holdingSelfRevive);
+                SelfReviveProgress01 = holdingSelfRevive || teammateReviving ? netProgress : Mathf.Max(0f, SelfReviveProgress01 - Time.deltaTime);
+                return;
+            }
+
+            if (holdingSelfRevive)
+            {
+                float duration = CoopWeaponLoadout.GetEffectiveReviveSeconds(ledger);
+                SelfReviveProgress01 += Time.deltaTime / Mathf.Max(0.1f, duration);
                 if (SelfReviveProgress01 >= 1f)
                 {
                     SelfReviveProgress01 = 0f;
-                    _selfReviveUsedThisCycle = true;
+                    IsReviveInProgress = false;
                     _match.TrySelfRevive();
                 }
             }
@@ -1229,10 +1877,218 @@ namespace LastSignal.CoopZombies.Runtime
             }
         }
 
+        private void EnterDownedSidearmState()
+        {
+            if (Loadout == null)
+                return;
+
+            IsAiming = false;
+            IsSprinting = false;
+            SetCrouching(false);
+            InterruptActiveReload();
+            _weaponDriverBinder?.SetAiming(false);
+
+            int m9Index = Loadout.FindSlotIndex(CoopWeaponLoadout.StarterWeaponId);
+            if (m9Index >= 0)
+            {
+                _hasSavedPreDownedSlot = Loadout.ActiveSlotIndex != m9Index;
+                _preDownedSlotIndex = Loadout.ActiveSlotIndex;
+                _usingDownedFallbackPistol = false;
+                if (Loadout.ActiveSlotIndex != m9Index)
+                {
+                    Loadout.SwitchSlot(m9Index);
+                    OnWeaponSlotChanged();
+                }
+                return;
+            }
+
+            _hasSavedPreDownedSlot = true;
+            _preDownedSlotIndex = Loadout.ActiveSlotIndex;
+            _usingDownedFallbackPistol = true;
+
+            if (_catalog != null && _catalog.Weapons.TryGetValue(CoopWeaponLoadout.StarterWeaponId, out WeaponSpec m9Spec))
+            {
+                if (_downedFallbackPistol == null)
+                    _downedFallbackPistol = new WeaponSlotState(m9Spec);
+                _downedFallbackPistol.SetAmmo(15, 45);
+            }
+
+            if (_weaponDriver != null)
+            {
+                _weaponDriver.EquipWeapon(
+                    CoopWeaponLoadout.StarterWeaponId,
+                    OverclockTier.Tier0,
+                    AmmoModType.None,
+                    (byte)MechanicalReloadStage.Ready);
+            }
+        }
+
+        private void HandleDownedSidearmFire(PlayerMatchLedger ledger)
+        {
+            WeaponSlotState pistolSlot = _usingDownedFallbackPistol ? _downedFallbackPistol : Loadout?.ActiveSlot;
+            if (pistolSlot == null)
+                return;
+
+            Mouse mouse = Mouse.current;
+            if (CursorLocked && mouse != null && mouse.leftButton.wasPressedThisFrame && _fireCooldown <= 0f)
+            {
+                if (pistolSlot.AmmoInMag > 0)
+                    FireActiveWeapon(pistolSlot, ledger);
+                else
+                    DispatchWeaponDryFire(pistolSlot.Spec.Id);
+            }
+        }
+
+        public void EnterSpectatorMode()
+        {
+            if (_isSpectating)
+                return;
+
+            _isSpectating = true;
+            _wasDownedLastFrame = false;
+            _usingDownedFallbackPistol = false;
+            IsAiming = false;
+            IsSprinting = false;
+            SetCrouching(false);
+            ActivePrompt = string.Empty;
+            SecondaryPrompt = string.Empty;
+            TertiaryPrompt = string.Empty;
+            _perkDrinkTimer = 0f;
+            _overclockOverlay?.Close(restoreCursorLock: false);
+            _interactionSensor?.ClearActiveStates();
+            _weaponDriverBinder?.SetAiming(false);
+            _crowbarPresenter?.CancelSwing(_currentViewModel);
+            _quickMeleeState.CancelVisual();
+            if (_flashlight != null)
+                _flashlight.enabled = false;
+            if (_weaponHolder != null)
+                _weaponHolder.gameObject.SetActive(false);
+            if (_cc != null)
+                _cc.enabled = false;
+        }
+
+        public void ExitSpectatorMode()
+        {
+            if (!_isSpectating)
+                return;
+
+            _isSpectating = false;
+            if (_weaponHolder != null)
+                _weaponHolder.gameObject.SetActive(true);
+            if (_cc != null)
+                _cc.enabled = true;
+        }
+
+        public void ExitSpectatorAndRespawn(Vector3 spawnPosition)
+        {
+            ExitSpectatorMode();
+
+            if (_cc != null)
+            {
+                _cc.enabled = false;
+                transform.position = spawnPosition;
+                _cc.enabled = true;
+            }
+            else
+            {
+                transform.position = spawnPosition;
+            }
+
+            if (Loadout != null && _catalog != null)
+            {
+                Loadout.ResetToStarter(
+                    _catalog,
+                    CoopReviveDomain.IntermissionRespawnM9AmmoInMag,
+                    CoopReviveDomain.IntermissionRespawnM9ReserveAmmo);
+            }
+
+            _hasSavedPreDownedSlot = false;
+            _preDownedSlotIndex = 0;
+            _usingDownedFallbackPistol = false;
+            _wasDownedLastFrame = false;
+            IsBeingRevivedByTeammate = false;
+            BeingRevivedProgress01 = 0f;
+            BeingRevivedBySlot = 0;
+            SelfReviveProgress01 = 0f;
+            IsReviveInProgress = false;
+
+            if (_healthController != null)
+            {
+                _healthController.Initialize(_match, ResolvePriorityAudioDirector(), hasVanguardRig: false);
+            }
+            else
+            {
+                _fallbackMaxHealth = BalanceCatalog.BaseMaxHp;
+                _fallbackCurrentHealth = BalanceCatalog.BaseMaxHp;
+                _fallbackCurrentArmor = 0f;
+                _fallbackIsBleeding = false;
+            }
+
+            _bleedDamageAccumulator = 0f;
+            _verticalVelocity = 0f;
+            _externalKnockbackVelocity = Vector3.zero;
+            ApplyPostureCapsuleAndEyeHeight(downed: false, crouching: false, dt: 0f, instant: true);
+            OnWeaponSlotChanged();
+
+            if (_predictionController != null)
+            {
+                Transform camRoot = _visualCameraRoot != null
+                    ? _visualCameraRoot
+                    : (_playerCamera != null ? _playerCamera.transform : null);
+                _predictionController.Configure(this, _cc, camRoot, _match?.Transport, (byte)Mathf.Clamp(_match != null ? _match.LocalPlayerId.Slot : 1, 1, CoopSnapshotCodec.MaxPlayers));
+                _predictionController.BindSnapshotReceiver(_match?.SnapshotReceiver);
+            }
+        }
+
         public bool ApplyDamage(int damage)
         {
-            CurrentHealth = Mathf.Max(0f, CurrentHealth - damage);
-            return CurrentHealth <= 0f;
+            if (damage > 0)
+                _animatorDriver?.TriggerHitReact(damage);
+            if (_healthController != null)
+                return _healthController.ApplyDirectDamage(damage);
+
+            _fallbackCurrentHealth = Mathf.Max(0f, _fallbackCurrentHealth - damage);
+            return _fallbackCurrentHealth <= 0f;
+        }
+
+        public bool TryThrowLethal()
+        {
+            if (_match == null)
+                return false;
+
+            PlayerMatchLedger ledger = _match.GetLocalLedger();
+            if (ledger != null && (ledger.IsDowned || ledger.IsDead))
+                return false;
+
+            Vector3 origin = _playerCamera != null
+                ? _playerCamera.transform.position + _playerCamera.transform.forward * 0.45f
+                : transform.position + Vector3.up * 1.5f + transform.forward * 0.45f;
+            Vector3 forward = _playerCamera != null
+                ? _playerCamera.transform.forward
+                : transform.forward;
+
+            if (_match.TryThrowLethalEquipment(this, origin, forward * 15f + Vector3.up * 4.5f, out _))
+            {
+                IsAiming = false;
+                _weaponDriverBinder?.SetAiming(false);
+                InterruptActiveReload();
+                _animatorDriver?.TriggerThrowGrenade();
+                return true;
+            }
+            return false;
+        }
+
+        public void BeginPerkDrinkPresentation(PerkType perk)
+        {
+            _perkDrinkTimer = BalanceCatalog.PerkDrinkDurationSeconds;
+            IsAiming = false;
+            _weaponDriverBinder?.SetAiming(false);
+            if (IsReloading)
+                InterruptActiveReload();
+            _cameraPunchPitch = -1.6f;
+            _cameraPunchRoll = 2.0f;
+            _weaponGrip?.NotifyMeleeImpulse();
+            ResolvePriorityAudioDirector()?.PlayPerkDrink(transform.position);
         }
 
         public bool TryThrowNoiseDecoy()
@@ -1256,6 +2112,7 @@ namespace LastSignal.CoopZombies.Runtime
                 IsAiming = false;
                 _weaponDriverBinder?.SetAiming(false);
                 InterruptActiveReload();
+                _animatorDriver?.TriggerThrowGrenade();
                 return true;
             }
 
@@ -1310,31 +2167,58 @@ namespace LastSignal.CoopZombies.Runtime
 
         public void RegenerateHealth(float amount)
         {
-            CurrentHealth = Mathf.Min(MaxHealth, CurrentHealth + amount);
+            if (_healthController != null)
+            {
+                _healthController.RegenerateHealth(amount);
+                return;
+            }
+            _fallbackCurrentHealth = Mathf.Min(_fallbackMaxHealth, _fallbackCurrentHealth + amount);
         }
 
         public void RefreshPerkStats()
         {
             bool vanguard = _match != null && _match.HasPerk(PerkType.VanguardRig);
-            float prevMax = MaxHealth;
-            MaxHealth = vanguard ? 175f : 100f;
-            if (MaxHealth > prevMax)
-                CurrentHealth += (MaxHealth - prevMax);
+            if (_healthController != null)
+            {
+                _healthController.SyncVanguardRig(vanguard);
+                return;
+            }
+            float prevMax = _fallbackMaxHealth;
+            _fallbackMaxHealth = vanguard ? BalanceCatalog.VanguardRigMaxHp : BalanceCatalog.BaseMaxHp;
+            if (_fallbackMaxHealth > prevMax)
+                _fallbackCurrentHealth = Mathf.Min(_fallbackMaxHealth, _fallbackCurrentHealth + (_fallbackMaxHealth - prevMax));
+            else
+                _fallbackCurrentHealth = Mathf.Min(_fallbackMaxHealth, _fallbackCurrentHealth);
         }
 
         public void SetArmor(float armorPoints)
         {
-            CurrentArmor = Mathf.Clamp(armorPoints, 0f, MaxArmor);
+            if (_healthController != null)
+            {
+                _healthController.SetArmor(armorPoints);
+                return;
+            }
+            _fallbackCurrentArmor = Mathf.Clamp(armorPoints, 0f, MaxArmor);
         }
 
         public void ApplyBleed()
         {
-            IsBleeding = true;
+            if (_healthController != null)
+            {
+                _healthController.ApplyBleed();
+                return;
+            }
+            _fallbackIsBleeding = true;
         }
 
         public void ClearBleed()
         {
-            IsBleeding = false;
+            if (_healthController != null)
+            {
+                _healthController.ClearBleed();
+                return;
+            }
+            _fallbackIsBleeding = false;
             _bleedDamageAccumulator = 0f;
         }
 
@@ -1362,10 +2246,52 @@ namespace LastSignal.CoopZombies.Runtime
 
         public void RestoreAfterRevive()
         {
-            CurrentHealth = MaxHealth * 0.75f;
-            IsBleeding = false;
+            bool vanguard = _match != null && _match.HasPerk(PerkType.VanguardRig);
+            if (_healthController != null)
+            {
+                _healthController.CompleteRevive(vanguard);
+            }
+            else
+            {
+                _fallbackMaxHealth = vanguard ? BalanceCatalog.VanguardRigMaxHp : BalanceCatalog.BaseMaxHp;
+                _fallbackCurrentHealth = _fallbackMaxHealth;
+                _fallbackCurrentArmor = 0f;
+                _fallbackIsBleeding = false;
+            }
             _bleedDamageAccumulator = 0f;
+            _latchedJumpInput = false;
             _externalKnockbackVelocity = Vector3.zero;
+            _wasDownedLastFrame = false;
+            _usingDownedFallbackPistol = false;
+            IsBeingRevivedByTeammate = false;
+            BeingRevivedProgress01 = 0f;
+            BeingRevivedBySlot = 0;
+            SelfReviveProgress01 = 0f;
+            IsReviveInProgress = false;
+
+            if (_hasSavedPreDownedSlot && Loadout != null)
+            {
+                int restoreSlot = _preDownedSlotIndex;
+                _hasSavedPreDownedSlot = false;
+                if (Loadout.SwitchSlot(restoreSlot))
+                    OnWeaponSlotChanged();
+            }
+            else if (Loadout?.ActiveSlot != null)
+            {
+                OnWeaponSlotChanged();
+            }
+
+            ApplyPostureCapsuleAndEyeHeight(downed: false, crouching: IsCrouching, dt: 0f, instant: true);
+            if (_predictionController == null)
+                _predictionController = GetComponent<CoopPlayerPredictionController>();
+            if (_predictionController != null)
+            {
+                Transform camRoot = _visualCameraRoot != null
+                    ? _visualCameraRoot
+                    : (_playerCamera != null ? _playerCamera.transform : null);
+                _predictionController.Configure(this, _cc, camRoot, _match?.Transport, (byte)Mathf.Clamp(_match != null ? _match.LocalPlayerId.Slot : 1, 1, CoopSnapshotCodec.MaxPlayers));
+                _predictionController.BindSnapshotReceiver(_match?.SnapshotReceiver);
+            }
         }
 
         public void RefreshEquippedViewModel()
@@ -1381,6 +2307,7 @@ namespace LastSignal.CoopZombies.Runtime
                 _currentViewModel = null;
                 _activeViewModelRig = null;
             }
+            DestroyRuntimeMaterial(ref _viewModelBodyMat);
 
             if (_catalog == null)
                 _catalog = BalanceCatalog.CreateDefaultV2();
@@ -1411,13 +2338,14 @@ namespace LastSignal.CoopZombies.Runtime
                         ? new Color(0.70f, 0.28f, 0.88f)
                         : new Color(0.20f, 0.22f, 0.25f));
 
-                Material bodyMat = _match?.ThemeCatalog != null
-                    ? _match.ThemeCatalog.CreateRuntimeLitMaterial(bodyTint, 0.35f)
-                    : _viewModelMat;
+                if (_match?.ThemeCatalog != null)
+                    _viewModelBodyMat = _match.ThemeCatalog.CreateRuntimeLitMaterial(bodyTint, 0.35f);
+
+                Material bodyMat = _viewModelBodyMat != null ? _viewModelBodyMat : _viewModelMat;
 
                 bool isSidearm = spec.Id.Value == "wpn_m9_9mm" || spec.Id.Value == "wpn_357_revolver";
                 var receiver = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                UnityEngine.Object.Destroy(receiver.GetComponent<Collider>());
+                DestroyEditOrPlay(receiver.GetComponent<Collider>());
                 receiver.transform.SetParent(_currentViewModel.transform, false);
                 receiver.transform.localScale = isSidearm
                     ? new Vector3(0.06f, 0.08f, 0.24f)
@@ -1425,7 +2353,7 @@ namespace LastSignal.CoopZombies.Runtime
                 if (bodyMat != null) receiver.GetComponent<Renderer>().sharedMaterial = bodyMat;
 
                 var barrel = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                UnityEngine.Object.Destroy(barrel.GetComponent<Collider>());
+                DestroyEditOrPlay(barrel.GetComponent<Collider>());
                 barrel.transform.SetParent(_currentViewModel.transform, false);
                 barrel.transform.localPosition = new Vector3(0f, 0.02f, 0.24f);
                 barrel.transform.localScale = new Vector3(0.035f, 0.035f, 0.22f);
@@ -1449,7 +2377,7 @@ namespace LastSignal.CoopZombies.Runtime
 
         public void OnWeaponAcquiredFromStation()
         {
-            _swapCooldownRemaining = _weaponSwapCooldownSeconds;
+            _swapCooldownRemaining = CoopWeaponLoadout.GetEffectiveSwapSeconds(_match?.GetLocalLedger());
             _fallbackIsReloading = false;
 
             if (_weaponDriver != null && Loadout?.ActiveSlot != null)
@@ -1465,6 +2393,7 @@ namespace LastSignal.CoopZombies.Runtime
             _quickMeleeState.CancelVisual();
             RefreshEquippedViewModel();
             _weaponGrip?.NotifyWeaponEquipped();
+            _animatorDriver?.TriggerWeaponSwap();
             if (!(_weaponDriver is ICoopShotFeedbackRegistrar) && Loadout?.ActiveSlot?.Spec != null)
                 DispatchWeaponEquipped(Loadout.ActiveSlot.Spec.Id);
         }
@@ -1485,6 +2414,23 @@ namespace LastSignal.CoopZombies.Runtime
             }
 
             _activeViewModelRig?.ApplyOverclockVisual(slot.OverclockTier, slot.Spec.IsWonderWeapon);
+        }
+
+        public void OnMaxAmmoGranted()
+        {
+            _fallbackIsReloading = false;
+            _fireCooldown = 0f;
+            if (_weaponDriver != null)
+            {
+                _weaponDriver.InterruptReloadForAction();
+                if (_weaponDriver is ICoopMaxAmmoResettable resettable)
+                    resettable.NotifyMaxAmmoGranted();
+            }
+            else
+            {
+                Loadout?.InterruptReloadActive();
+            }
+            _weaponGrip?.ResetProceduralState();
         }
 
         private CoopWeaponViewModelRig AttachFallbackRig(GameObject root, WeaponId weaponId)
@@ -1544,7 +2490,7 @@ namespace LastSignal.CoopZombies.Runtime
                     grounded,
                     IsSprinting,
                     IsAiming,
-                    IsReloading,
+                    IsReloading || IsBandaging || IsDrinkingPerk,
                     hasDeadEye,
                     _lastLookDelta,
                     reloadStage,
@@ -1581,6 +2527,39 @@ namespace LastSignal.CoopZombies.Runtime
                 HorizontalSpeedMps,
                 IsSprinting && !downed,
                 IsGrounded);
+        }
+
+        public void ApplyAuthoritativeHitConfirm(in HitConfirmPacket confirm, OverclockTier overclockTier = OverclockTier.Tier0)
+        {
+            if (!confirm.Confirmed)
+                return;
+
+            HitFeedbackTier tier = confirm.HitTier != HitFeedbackTier.None
+                ? confirm.HitTier
+                : HitFeedbackTierResolver.Resolve(
+                    hit: true,
+                    killedOrDismembered: confirm.Killed || confirm.Dismembered || confirm.HeadPopped,
+                    zone: confirm.HitZone,
+                    armorMitigated: confirm.IsArmorDeflect);
+
+            LastHitTier = tier;
+            HitmarkerTimer = HitFeedbackTierResolver.GetDurationSeconds(tier);
+            LastHitWasHeadshot = confirm.IsHeadshot ||
+                                 confirm.HitZone == HitZoneKind.Head ||
+                                 confirm.HitZone == HitZoneKind.BossNodule;
+
+            _hitmarkerPresenter?.NotifyHit(tier);
+            if (confirm.SignalPointsDelta > 0)
+                _hitmarkerPresenter?.NotifySpAwarded(confirm.SignalPointsDelta, tier);
+
+            DispatchWeaponHitConfirmed(
+                tier,
+                confirm.HitZone,
+                new Vector3(confirm.HitPoint.X, confirm.HitPoint.Y, confirm.HitPoint.Z),
+                new Vector3(confirm.HitNormal.X, confirm.HitNormal.Y, confirm.HitNormal.Z),
+                isEnvironment: false,
+                confirm.SignalPointsDelta,
+                overclockTier);
         }
 
         private void DispatchWeaponFired(

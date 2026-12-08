@@ -1,11 +1,15 @@
 using System;
 using LastSignal.CoopZombies.Domain;
+using UnityEngine;
 
 namespace LastSignal.CoopZombies.Runtime
 {
     public sealed class CoopOverclockBench : CoopInteractable
     {
-        private const string OfflinePrompt = "Overclock Bench (Requires Power Grid)";
+        private static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
+        private const string OfflinePrompt = "Overclock Bench [REQUIRES FACILITY POWER]";
+        private const string OpenOverlayPrompt = "[E] Open Signal Overclock Bench";
+        private const string CloseOverlayPrompt = "[E] Close Signal Overclock Bench";
         private const string DecoyFullPrompt = "Noise Decoy FULL [2/2]";
 
         private static readonly AmmoModType[] ModCycle =
@@ -17,16 +21,80 @@ namespace LastSignal.CoopZombies.Runtime
         };
 
         private int _modIndex;
-        private int _cachedPromptState = int.MinValue;
-        private string _cachedWeaponId;
-        private OverclockTier _cachedTier;
-        private string _cachedPrompt = string.Empty;
-
-        private int _cachedModIndex = -1;
-        private string _cachedSecondaryPrompt = string.Empty;
-
         private int _cachedDecoyCharges = int.MinValue;
         private string _cachedTertiaryPrompt = string.Empty;
+        private Renderer _renderer;
+        private Light _accentLight;
+        private MaterialPropertyBlock _propBlock;
+        private CoopOverclockUiOverlay _overlay;
+        private bool _subscribed;
+
+        public bool IsPowerVisualOnline { get; private set; }
+
+        private void Awake()
+        {
+            _renderer = GetComponentInChildren<Renderer>();
+            _accentLight = GetComponentInChildren<Light>(true);
+            _propBlock = new MaterialPropertyBlock();
+            ApplyPowerStateVisual(false);
+        }
+
+        private void OnEnable()
+        {
+            EnsureMatchSubscription();
+        }
+
+        private void Start()
+        {
+            EnsureMatchSubscription();
+        }
+
+        private void EnsureMatchSubscription()
+        {
+            CoopZombieMatchController match = CoopZombieMatchController.Instance;
+            if (match != null && !_subscribed)
+            {
+                match.PowerGridChanged += ApplyPowerStateVisual;
+                _subscribed = true;
+                ApplyPowerStateVisual(match.PowerGridOnline);
+            }
+        }
+
+        private void OnDisable()
+        {
+            if (_subscribed && CoopZombieMatchController.Instance != null)
+                CoopZombieMatchController.Instance.PowerGridChanged -= ApplyPowerStateVisual;
+            _subscribed = false;
+        }
+
+        public void ApplyPowerStateVisual(bool powerOnline)
+        {
+            IsPowerVisualOnline = powerOnline;
+            if (_renderer == null)
+                _renderer = GetComponentInChildren<Renderer>();
+            if (_accentLight == null)
+                _accentLight = GetComponentInChildren<Light>(true);
+
+            Color ocColor = new Color(0.753f, 0.267f, 0.898f, 1f);
+            if (_renderer != null)
+            {
+                if (_propBlock == null)
+                    _propBlock = new MaterialPropertyBlock();
+                _propBlock.SetColor(EmissionColorId, ocColor * (powerOnline ? 1.1f : 0.08f));
+                _renderer.SetPropertyBlock(_propBlock);
+            }
+
+            if (_accentLight != null)
+            {
+                _accentLight.color = ocColor;
+                _accentLight.enabled = powerOnline;
+            }
+        }
+
+        public override bool CanExecute(CoopZombieMatchController match, CoopPlayerController player)
+        {
+            return match != null && match.PowerGridOnline && player != null;
+        }
 
         public override string GetPrompt(CoopZombieMatchController match, CoopPlayerController player)
         {
@@ -36,54 +104,36 @@ namespace LastSignal.CoopZombies.Runtime
             if (!match.PowerGridOnline)
                 return OfflinePrompt;
 
-            WeaponSlotState activeSlot = player.Loadout.ActiveSlot;
-            string weaponId = activeSlot.Spec.Id.Value;
-            OverclockTier current = activeSlot.OverclockTier;
-            int promptState = current >= OverclockTier.Tier3 ? 1 : 2;
-
-            if (_cachedPromptState != promptState ||
-                _cachedTier != current ||
-                !string.Equals(_cachedWeaponId, weaponId, StringComparison.Ordinal))
-            {
-                _cachedPromptState = promptState;
-                _cachedTier = current;
-                _cachedWeaponId = weaponId;
-
-                if (promptState == 1)
-                {
-                    _cachedPrompt = $"{activeSlot.Spec.DisplayName} MAX OVERCLOCK [Tier 3]";
-                }
-                else
-                {
-                    OverclockTier next = (OverclockTier)((int)current + 1);
-                    BalanceCatalog.GetOverclockCost(next, out int sp, out int salvage);
-                    _cachedPrompt = $"[F] Overclock {activeSlot.Spec.DisplayName} -> {next}  ({sp} SP + {salvage} Salvage)";
-                }
-            }
-            return _cachedPrompt;
+            CoopOverclockUiOverlay overlay = ResolveOverlay(player);
+            return overlay != null && overlay.IsOpen ? CloseOverlayPrompt : OpenOverlayPrompt;
         }
 
-        public override string GetSecondaryPrompt(CoopZombieMatchController match, CoopPlayerController player)
-        {
-            if (match == null || !match.PowerGridOnline) return string.Empty;
-            int idx = _modIndex % ModCycle.Length;
-            if (_cachedModIndex != idx)
-            {
-                _cachedModIndex = idx;
-                AmmoModType nextMod = ModCycle[idx];
-                _cachedSecondaryPrompt = $"[H] Install {nextMod} Ammo Mod  ({BalanceCatalog.AmmoModCostSp} SP + {BalanceCatalog.AmmoModCostSalvage} Salvage)";
-            }
-            return _cachedSecondaryPrompt;
-        }
+        public override string GetSecondaryPrompt(CoopZombieMatchController match, CoopPlayerController player) => string.Empty;
 
         public override bool TryInteract(CoopZombieMatchController match, CoopPlayerController player)
         {
-            return match != null && player != null && match.TryOverclockWeapon(player);
+            if (match == null || player == null)
+                return false;
+
+            if (!match.PowerGridOnline)
+                return false;
+
+            CoopOverclockUiOverlay overlay = ResolveOverlay(player);
+            if (overlay != null)
+            {
+                if (overlay.IsOpen)
+                    overlay.Close(restoreCursorLock: true);
+                else
+                    overlay.Open(this, match, player);
+                return true;
+            }
+
+            return match.TryOverclockWeapon(player);
         }
 
         public override bool TrySecondaryInteract(CoopZombieMatchController match, CoopPlayerController player)
         {
-            if (match == null || player == null) return false;
+            if (match == null || player == null || !match.PowerGridOnline) return false;
             AmmoModType mod = ModCycle[_modIndex % ModCycle.Length];
             bool ok = match.TryPurchaseAmmoMod(player, mod);
             if (ok) _modIndex = (_modIndex + 1) % ModCycle.Length;
@@ -112,6 +162,17 @@ namespace LastSignal.CoopZombies.Runtime
         public override bool TryTertiaryInteract(CoopZombieMatchController match, CoopPlayerController player)
         {
             return match != null && player != null && match.PowerGridOnline && match.TryCraftNoiseDecoy(player);
+        }
+
+        private CoopOverclockUiOverlay ResolveOverlay(CoopPlayerController player)
+        {
+            if (_overlay != null)
+                return _overlay;
+            if (player != null)
+                _overlay = player.GetComponent<CoopOverclockUiOverlay>() ?? player.GetComponentInChildren<CoopOverclockUiOverlay>();
+            if (_overlay == null)
+                _overlay = FindAnyObjectByType<CoopOverclockUiOverlay>();
+            return _overlay;
         }
     }
 }

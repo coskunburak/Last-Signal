@@ -7,7 +7,7 @@ date: 2026-12-02
 language: en
 phase: P02
 days: D059-D060
-status: PLANNED
+status: COMPLETED
 paid_assets: "0 (Asset-Free-First — Zero Paid POLYGON Before G3)"
 target_gate: G2
 traceability: [REQ-NET-001, REQ-NET-002, REQ-NET-003, REQ-QA-001]
@@ -16,7 +16,7 @@ traceability: [REQ-NET-001, REQ-NET-002, REQ-NET-003, REQ-QA-001]
 # `S030` — Unity 6 MPPM 4P Stress Test (100-150ms + 2% Loss), Bandwidth Audit & Gate G2
 
 > **Phase:** [P02 — Unity NGO 2.x Co-op Netcode, CSP, Lag-Comp & Authority](../phases/P02_Unity_NGO_Coop_Netcode.md) · **Timeline:** `D059–D060 (2 Focused Engineering Days / ~10–12 Net Hours)` · **Target Gate:** **`G2`**
-> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`PLANNED`**
+> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`COMPLETED`** *(Gate `G2` `READY_FOR_OWNER_SIGNOFF`)*
 > **Engine Baseline:** Unity `6000.5.0f1` · `URP 17.5.0` · New Input System (`activeInputHandler: 1`) · Pure C# Domain (`noEngineReferences: true`)
 
 ---
@@ -44,7 +44,7 @@ Within the **7-Phase, 72-Sprint (`S001–S072`), 3–6 Month** production schedu
 
 ```mermaid
 flowchart LR
-    Prev["S029<br/>Upstream Verified"] --> EntryEntry Audit<br/>cz-s001 + cz-s002<br/>+ .NET 9 PASS
+    Prev["S029<br/>Upstream Verified"] --> Entry["Entry Audit<br/>cz-s001 + cz-s002<br/>+ .NET 9 PASS"]
     Entry --> Core["S030<br/>WP-01 .. WP-06 Execution"]
     Core --> Verify["Verification<br/>Bucket A + Bucket B + Bucket C (Unity 6 MPPM 4-Player Network Stress)"]
     Verify --> Next["S031<br/>Downstream Unlocked"]

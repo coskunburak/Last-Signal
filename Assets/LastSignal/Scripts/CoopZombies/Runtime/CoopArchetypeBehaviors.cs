@@ -227,6 +227,17 @@ namespace LastSignal.CoopZombies.Runtime
             UpdateArmorSignifierVisual();
         }
 
+        public void NotifyPermanentArmorShatter()
+        {
+            if (_archetype != ZombieArchetype.ArmoredRiot)
+                return;
+
+            _armorState.ApplyPermanentArmorShatter();
+            if (_armorVestRenderer != null)
+                _armorVestRenderer.enabled = false;
+            UpdateArmorSignifierVisual();
+        }
+
         public void NotifyPlayerAuditoryEvent(Vector3 position, float radiusMeters, float intensity, bool isReload)
         {
             if (_archetype != ZombieArchetype.Stalker || _agent == null || _agent.IsDead || _agent.IsCrawler)

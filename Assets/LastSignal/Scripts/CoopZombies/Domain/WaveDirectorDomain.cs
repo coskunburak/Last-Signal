@@ -89,11 +89,18 @@ namespace LastSignal.CoopZombies.Domain
         private readonly Queue<QueuedZombieEntry> _spawnQueue = new Queue<QueuedZombieEntry>();
         private readonly Queue<QueuedZombieEntry> _requeueQueue = new Queue<QueuedZombieEntry>();
         private readonly Dictionary<int, ActiveZombieRecord> _activeZombies = new Dictionary<int, ActiveZombieRecord>();
+        private readonly List<QueuedZombieEntry> _trimScratch = new List<QueuedZombieEntry>(64);
         private int _nextEntityId = 1;
 
         public MatchPhase Phase { get; private set; } = MatchPhase.Lobby;
         public int CurrentWave { get; private set; }
         public int PlayerCount { get; private set; }
+        public int LastDisconnectTrimmedCount { get; private set; }
+        public int DisconnectScaleCount { get; private set; }
+        public bool IsLateJoinWindowOpen =>
+            CurrentWave <= CoopConnectionApprovalCodec.MaxLateJoinWave &&
+            Phase != MatchPhase.SquadWipe &&
+            Phase != MatchPhase.VictoryExfil;
         public int ActiveCap => CalculateActiveCap(PlayerCount);
         public int PendingInQueue => _requeueQueue.Count + _spawnQueue.Count;
         public int RequeuedPendingCount => _requeueQueue.Count;
@@ -159,6 +166,8 @@ namespace LastSignal.CoopZombies.Domain
             _requeueQueue.Clear();
             _spawnQueue.Clear();
             _activeZombies.Clear();
+            LastDisconnectTrimmedCount = 0;
+            DisconnectScaleCount = 0;
             Phase = MatchPhase.Intermission;
         }
 
@@ -335,29 +344,64 @@ namespace LastSignal.CoopZombies.Domain
         }
 
         /// <summary>
+        /// Updates active player count upward when a peer joins the match (1..4).
+        /// </summary>
+        public void OnPlayerConnected(int totalPlayers)
+        {
+            if (totalPlayers < 1 || totalPlayers > 4)
+                throw new ArgumentOutOfRangeException(nameof(totalPlayers), "TotalPlayers must be 1..4.");
+            if (totalPlayers > PlayerCount)
+                PlayerCount = totalPlayers;
+        }
+
+        /// <summary>
         /// Dynamically scales down remaining unspawned queue on client disconnect without softlocking (REQ-NET-002).
         /// </summary>
-        public void OnPlayerDisconnected(int remainingPlayers)
+        public bool TryOnPlayerDisconnected(int remainingPlayers, out int removedFromQueue)
         {
             if (remainingPlayers < 1 || remainingPlayers > 4)
                 throw new ArgumentOutOfRangeException(nameof(remainingPlayers), "RemainingPlayers must be 1..4.");
             if (remainingPlayers >= PlayerCount)
-                return;
+            {
+                removedFromQueue = 0;
+                LastDisconnectTrimmedCount = 0;
+                return false;
+            }
 
             double ratio = (1.0 + 0.45 * (remainingPlayers - 1)) / (1.0 + 0.45 * (PlayerCount - 1));
             PlayerCount = remainingPlayers;
 
             if (_spawnQueue.Count > 1)
             {
-                int targetQueue = Math.Max(1, (int)Math.Round(_spawnQueue.Count * ratio, MidpointRounding.AwayFromZero));
-                var trimmed = new Queue<QueuedZombieEntry>(targetQueue);
-                while (trimmed.Count < targetQueue && _spawnQueue.Count > 0)
-                    trimmed.Enqueue(_spawnQueue.Dequeue());
+                int beforeCount = _spawnQueue.Count;
+                int targetQueue = Math.Max(1, (int)Math.Round(beforeCount * ratio, MidpointRounding.AwayFromZero));
+
+                _trimScratch.Clear();
+                while (_trimScratch.Count < targetQueue && _spawnQueue.Count > 0)
+                    _trimScratch.Add(_spawnQueue.Dequeue());
+
                 _spawnQueue.Clear();
-                while (trimmed.Count > 0)
-                    _spawnQueue.Enqueue(trimmed.Dequeue());
+                for (int i = 0; i < _trimScratch.Count; i++)
+                    _spawnQueue.Enqueue(_trimScratch[i]);
+                _trimScratch.Clear();
+
+                removedFromQueue = beforeCount - _spawnQueue.Count;
+                LastDisconnectTrimmedCount = removedFromQueue;
             }
+            else
+            {
+                removedFromQueue = 0;
+                LastDisconnectTrimmedCount = 0;
+            }
+
+            DisconnectScaleCount++;
+            return true;
         }
+
+        /// <summary>
+        /// Dynamically scales down remaining unspawned queue on client disconnect without softlocking (REQ-NET-002).
+        /// </summary>
+        public void OnPlayerDisconnected(int remainingPlayers) => TryOnPlayerDisconnected(remainingPlayers, out _);
 
         public void BeginExfilSiege()
         {

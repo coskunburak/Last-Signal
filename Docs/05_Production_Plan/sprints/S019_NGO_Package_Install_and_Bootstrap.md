@@ -7,7 +7,7 @@ date: 2026-12-02
 language: en
 phase: P02
 days: D037-D038
-status: PLANNED
+status: OWNER_PLAYTEST_PENDING
 paid_assets: "0 (Asset-Free-First — Zero Paid POLYGON Before G3)"
 target_gate: G2
 traceability: [D-002, REQ-NET-001, ADR-001]
@@ -16,7 +16,7 @@ traceability: [D-002, REQ-NET-001, ADR-001]
 # `S019` — Unity NGO 2.x Package Install, LS_HAS_NGO Activation & NetworkManager Bootstrap
 
 > **Phase:** [P02 — Unity NGO 2.x Co-op Netcode, CSP, Lag-Comp & Authority](../phases/P02_Unity_NGO_Coop_Netcode.md) · **Timeline:** `D037–D038 (2 Focused Engineering Days / ~10–12 Net Hours)` · **Target Gate:** **`G2`**
-> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`PLANNED`**
+> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`OWNER_PLAYTEST_PENDING`** *(Bucket A `155/155` + EditMode `161/161` + S019 PlayMode `6/6` + Full PlayMode `99/99` PASS; Owner MPPM GUI verification pending)*
 > **Engine Baseline:** Unity `6000.5.0f1` · `URP 17.5.0` · New Input System (`activeInputHandler: 1`) · Pure C# Domain (`noEngineReferences: true`)
 
 ---
@@ -214,12 +214,12 @@ dotnet test Tools/CzDomainVerify/CzDomainVerify.csproj --configuration Release -
 ## 9. Sprint Exit Criteria & Owner Handoff Checklist
 
 `S019` transitions to **`COMPLETED`** ONLY when every box below is empirically verified:
-- [ ] All 6 Work Packages (`WP-01` through `WP-06`) implemented and committed cleanly on `feat/s019-*`.
-- [ ] Bucket A offline static audits (`cz-s001`, `cz-s002`) and `.NET 9` domain tests report `100% PASS`.
-- [ ] Applicable Bucket B (Unity EditMode/PlayMode), Bucket C (MPPM 4P), and Bucket D (Windows Standalone) receipts logged honestly (`REQ-GOV-001`) with `0` open `S0` defects (`REQ-QA-001`).
-- [ ] Balance, Architecture, and Traceability docs updated atomically if any constant or interface changed (`REQ-GOV-002`).
-- [ ] Sprint evidence archived under `Docs/06_Implementation_Records/S019_NGO_Package_Install_and_Bootstrap/` using `10_Verification_Handoff_Template.md`.
-- [ ] Status updated in [00_MASTER_PLAN.md](../00_MASTER_PLAN.md) and [01_SPRINT_INDEX.md](../01_SPRINT_INDEX.md), unlocking **`S020`**.
+- [x] All 6 Work Packages (`WP-01` through `WP-06`) implemented cleanly on working tree (`feat/s019` scope on `refactor/hdrp-to-urp-full-migration`).
+- [x] Bucket A offline static audits (`cz-s001`, `cz-s002`) and `.NET 9` domain tests (`155/155`) report `100% PASS`.
+- [x] Bucket B (Unity EditMode `161/161`, S019 PlayMode `6/6`, Full PlayMode `99/99`) receipts logged honestly (`REQ-GOV-001`) with `0` open `S0` defects (`REQ-QA-001`); Bucket C GUI MPPM multi-process verification marked `OWNER_PLAYTEST_PENDING`; Bucket D deferred to `S054`/`S064` (`ADR-012`).
+- [x] Balance, Architecture, and Traceability docs updated atomically (`REQ-GOV-002`).
+- [x] Sprint evidence archived under `Docs/06_Implementation_Records/S019_NGO_Package_Install_and_Bootstrap/` using `10_Verification_Handoff_Template.md`.
+- [x] Status updated in [00_MASTER_PLAN.md](../00_MASTER_PLAN.md) and [01_SPRINT_INDEX.md](../01_SPRINT_INDEX.md), ready for Owner MPPM sign-off to unlock **`S020`**.
 ---
 
 ## 10. Unity Editor, Inspector & Scene Configuration Blueprint (`S019`)

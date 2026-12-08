@@ -48,6 +48,8 @@ namespace LastSignal.CoopZombies.Editor
             BindFootstepClips(catalog);
             BindAmbienceAndMusicLoops(catalog);
             BindNoiseDecoyClips(catalog);
+            CoopS017StationsAuthoringMenu.BindS017AudioClips(catalog);
+            CoopS018SupplyBoxAndPowerUpsAuthoringMenu.BindS018AudioClips(catalog);
 
             EditorUtility.SetDirty(catalog);
             AssetDatabase.SaveAssets();

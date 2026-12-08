@@ -618,10 +618,10 @@ namespace LastSignal.CoopZombies.Editor
                 }
 
                 int spawnPointCount = CountValidSpawnPoints(targetScene, out int totalFound, out int missingZoneCount);
-                InspectArenaSceneComponents(targetScene, out bool hasNoiseBridge, out bool hasOverclockBench, out int standardShaderCount);
+                InspectArenaSceneComponents(targetScene, out bool hasNoiseBridge, out bool hasOverclockBench, out bool hasBoundAudioCatalogs, out int standardShaderCount);
                 bool anyDirty = false;
 
-                if (spawnPointCount < 4 || !hasNoiseBridge || !hasOverclockBench)
+                if (spawnPointCount < 4 || !hasNoiseBridge || !hasOverclockBench || !hasBoundAudioCatalogs)
                 {
                     anyDirty = HasAnyDirtyLoadedScene();
                     if (!anyDirty)
@@ -632,7 +632,7 @@ namespace LastSignal.CoopZombies.Editor
                             openedAdditive = false;
                         }
 
-                        Debug.Log($"[CoopZombies][S016] {ArenaScenePath} needs rebuild (spawns={spawnPointCount}, noiseBridge={hasNoiseBridge}, bench={hasOverclockBench}). Rebuilding arena via Menu 1...");
+                        Debug.Log($"[CoopZombies][S016] {ArenaScenePath} needs rebuild (spawns={spawnPointCount}, noiseBridge={hasNoiseBridge}, bench={hasOverclockBench}, audioCatalogs={hasBoundAudioCatalogs}). Rebuilding arena via Menu 1...");
                         CoopZombiesArenaAuthoringMenu.BuildPlayableArena();
 
                         targetScene = SceneManager.GetSceneByPath(ArenaScenePath);
@@ -643,8 +643,14 @@ namespace LastSignal.CoopZombies.Editor
                         }
 
                         spawnPointCount = CountValidSpawnPoints(targetScene, out totalFound, out missingZoneCount);
-                        InspectArenaSceneComponents(targetScene, out hasNoiseBridge, out hasOverclockBench, out standardShaderCount);
+                        InspectArenaSceneComponents(targetScene, out hasNoiseBridge, out hasOverclockBench, out hasBoundAudioCatalogs, out standardShaderCount);
                     }
+                }
+
+                if (!hasBoundAudioCatalogs)
+                {
+                    Debug.LogError($"[CoopZombies][S016] {ArenaScenePath} has missing or unbound _catalog on CoopPriorityAudioDirector/CoopWeaponAudioPresenter/CoopFootstepAudioPresenter.");
+                    errorCount++;
                 }
 
                 if (spawnPointCount < 4)
@@ -682,14 +688,20 @@ namespace LastSignal.CoopZombies.Editor
             Scene scene,
             out bool hasNoiseBridge,
             out bool hasOverclockBench,
+            out bool hasBoundAudioCatalogs,
             out int standardShaderCount)
         {
             hasNoiseBridge = false;
             hasOverclockBench = false;
+            hasBoundAudioCatalogs = false;
             standardShaderCount = 0;
 
             if (!scene.IsValid() || !scene.isLoaded)
                 return;
+
+            bool hasDirector = false;
+            bool hasWeaponPresenter = false;
+            bool hasFootstepPresenter = false;
 
             GameObject[] roots = scene.GetRootGameObjects();
             for (int i = 0; i < roots.Length; i++)
@@ -711,6 +723,27 @@ namespace LastSignal.CoopZombies.Editor
                 if (!hasOverclockBench && root.GetComponentsInChildren<CoopOverclockBench>(true).Length > 0)
                     hasOverclockBench = true;
 
+                CoopPriorityAudioDirector[] directors = root.GetComponentsInChildren<CoopPriorityAudioDirector>(true);
+                for (int d = 0; d < directors.Length; d++)
+                {
+                    if (HasSerializedCatalog(directors[d]))
+                        hasDirector = true;
+                }
+
+                CoopWeaponAudioPresenter[] weaponPresenters = root.GetComponentsInChildren<CoopWeaponAudioPresenter>(true);
+                for (int w = 0; w < weaponPresenters.Length; w++)
+                {
+                    if (HasSerializedCatalog(weaponPresenters[w]))
+                        hasWeaponPresenter = true;
+                }
+
+                CoopFootstepAudioPresenter[] footstepPresenters = root.GetComponentsInChildren<CoopFootstepAudioPresenter>(true);
+                for (int f = 0; f < footstepPresenters.Length; f++)
+                {
+                    if (HasSerializedCatalog(footstepPresenters[f]))
+                        hasFootstepPresenter = true;
+                }
+
                 Renderer[] renderers = root.GetComponentsInChildren<Renderer>(true);
                 for (int r = 0; r < renderers.Length; r++)
                 {
@@ -723,6 +756,17 @@ namespace LastSignal.CoopZombies.Editor
                     }
                 }
             }
+
+            hasBoundAudioCatalogs = hasDirector && hasWeaponPresenter && hasFootstepPresenter;
+        }
+
+        private static bool HasSerializedCatalog(Component component)
+        {
+            if (component == null)
+                return false;
+            var so = new SerializedObject(component);
+            SerializedProperty prop = so.FindProperty("_catalog");
+            return prop != null && prop.objectReferenceValue != null;
         }
 
         private static void EnsureFolder(string assetFolderPath)

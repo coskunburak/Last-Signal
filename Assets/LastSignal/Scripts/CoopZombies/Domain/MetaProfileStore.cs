@@ -15,6 +15,7 @@ namespace LastSignal.CoopZombies.Domain
         public long AccountXp { get; set; }
         public int AccountLevel => 1 + (int)(AccountXp / 1000L);
         public Dictionary<string, int> WeaponKills { get; } = new Dictionary<string, int>(StringComparer.Ordinal);
+        public Dictionary<string, int> WeaponHeadshots { get; } = new Dictionary<string, int>(StringComparer.Ordinal);
         public Dictionary<string, int> MapHighestWave { get; } = new Dictionary<string, int>(StringComparer.Ordinal);
         public HashSet<string> MapExfilBadges { get; } = new HashSet<string>(StringComparer.Ordinal);
     }
@@ -73,7 +74,13 @@ namespace LastSignal.CoopZombies.Domain
             string sha = ComputeSha256Hex(body);
             string envelope = "SHA256=" + sha + "\n" + body;
 
-            File.WriteAllText(_tempPath, envelope, Encoding.UTF8);
+            using (var fs = new FileStream(_tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
+            using (var writer = new StreamWriter(fs, new UTF8Encoding(false)))
+            {
+                writer.Write(envelope);
+                writer.Flush();
+                fs.Flush(flushToDisk: true);
+            }
 
             // Verify written temp file before touching primary/backup
             string verifyText = File.ReadAllText(_tempPath, Encoding.UTF8);
@@ -137,6 +144,20 @@ namespace LastSignal.CoopZombies.Domain
             long earnedXp,
             IReadOnlyDictionary<string, int> weaponKillsDelta)
         {
+            return FlushHostDropProgress(accountId, earnedXp, weaponKillsDelta, null, null, 0);
+        }
+
+        /// <summary>
+        /// Immediately flushes client earned XP, weapon kills, weapon headshots, and highest wave on Host disconnect (REQ-SAV-001).
+        /// </summary>
+        public MetaProfileData FlushHostDropProgress(
+            SteamAccountId accountId,
+            long earnedXp,
+            IReadOnlyDictionary<string, int> weaponKillsDelta,
+            IReadOnlyDictionary<string, int> weaponHeadshotsDelta,
+            string mapId = null,
+            int highestWaveReached = 0)
+        {
             var load = LoadOrRecover(accountId);
             var profile = load.Profile;
             if (earnedXp > 0) profile.AccountXp += earnedXp;
@@ -149,6 +170,23 @@ namespace LastSignal.CoopZombies.Domain
                     profile.WeaponKills.TryGetValue(kv.Key, out int existing);
                     profile.WeaponKills[kv.Key] = existing + kv.Value;
                 }
+            }
+
+            if (weaponHeadshotsDelta != null)
+            {
+                foreach (var kv in weaponHeadshotsDelta)
+                {
+                    if (kv.Value <= 0 || string.IsNullOrWhiteSpace(kv.Key)) continue;
+                    profile.WeaponHeadshots.TryGetValue(kv.Key, out int existing);
+                    profile.WeaponHeadshots[kv.Key] = existing + kv.Value;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(mapId) && highestWaveReached > 0)
+            {
+                string trimmedMapId = mapId.Trim();
+                profile.MapHighestWave.TryGetValue(trimmedMapId, out int existingWave);
+                profile.MapHighestWave[trimmedMapId] = Math.Max(existingWave, highestWaveReached);
             }
 
             SaveAtomic(profile);
@@ -167,6 +205,11 @@ namespace LastSignal.CoopZombies.Domain
             wKeys.Sort(StringComparer.Ordinal);
             foreach (string wk in wKeys)
                 sb.AppendFormat(CultureInfo.InvariantCulture, "WK:{0}={1}\n", wk, p.WeaponKills[wk]);
+
+            var whKeys = new List<string>(p.WeaponHeadshots.Keys);
+            whKeys.Sort(StringComparer.Ordinal);
+            foreach (string wh in whKeys)
+                sb.AppendFormat(CultureInfo.InvariantCulture, "WH:{0}={1}\n", wh, p.WeaponHeadshots[wh]);
 
             var mKeys = new List<string>(p.MapHighestWave.Keys);
             mKeys.Sort(StringComparer.Ordinal);
@@ -202,24 +245,49 @@ namespace LastSignal.CoopZombies.Domain
             {
                 string line = lines[i];
                 if (line.StartsWith("SCHEMA=", StringComparison.Ordinal))
-                    parsed.SchemaVersion = int.Parse(line.Substring(7), CultureInfo.InvariantCulture);
+                {
+                    if (!int.TryParse(line.Substring(7), NumberStyles.Integer, CultureInfo.InvariantCulture, out int schemaVersion))
+                        return false;
+                    parsed.SchemaVersion = schemaVersion;
+                }
                 else if (line.StartsWith("STEAM_ID=", StringComparison.Ordinal))
-                    parsed.SteamId = ulong.Parse(line.Substring(9), CultureInfo.InvariantCulture);
+                {
+                    if (!ulong.TryParse(line.Substring(9), NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong steamId))
+                        return false;
+                    parsed.SteamId = steamId;
+                }
                 else if (line.StartsWith("GEN=", StringComparison.Ordinal))
-                    parsed.Generation = long.Parse(line.Substring(4), CultureInfo.InvariantCulture);
+                {
+                    if (!long.TryParse(line.Substring(4), NumberStyles.Integer, CultureInfo.InvariantCulture, out long generation))
+                        return false;
+                    parsed.Generation = generation;
+                }
                 else if (line.StartsWith("XP=", StringComparison.Ordinal))
-                    parsed.AccountXp = long.Parse(line.Substring(3), CultureInfo.InvariantCulture);
+                {
+                    if (!long.TryParse(line.Substring(3), NumberStyles.Integer, CultureInfo.InvariantCulture, out long accountXp))
+                        return false;
+                    parsed.AccountXp = accountXp;
+                }
                 else if (line.StartsWith("WK:", StringComparison.Ordinal))
                 {
                     int eq = line.IndexOf('=');
-                    if (eq > 3)
-                        parsed.WeaponKills[line.Substring(3, eq - 3)] = int.Parse(line.Substring(eq + 1), CultureInfo.InvariantCulture);
+                    if (eq <= 3 || !int.TryParse(line.Substring(eq + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int kills))
+                        return false;
+                    parsed.WeaponKills[line.Substring(3, eq - 3)] = kills;
+                }
+                else if (line.StartsWith("WH:", StringComparison.Ordinal))
+                {
+                    int eq = line.IndexOf('=');
+                    if (eq <= 3 || !int.TryParse(line.Substring(eq + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int headshots))
+                        return false;
+                    parsed.WeaponHeadshots[line.Substring(3, eq - 3)] = headshots;
                 }
                 else if (line.StartsWith("MW:", StringComparison.Ordinal))
                 {
                     int eq = line.IndexOf('=');
-                    if (eq > 3)
-                        parsed.MapHighestWave[line.Substring(3, eq - 3)] = int.Parse(line.Substring(eq + 1), CultureInfo.InvariantCulture);
+                    if (eq <= 3 || !int.TryParse(line.Substring(eq + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int highestWave))
+                        return false;
+                    parsed.MapHighestWave[line.Substring(3, eq - 3)] = highestWave;
                 }
                 else if (line.StartsWith("MB=", StringComparison.Ordinal))
                 {

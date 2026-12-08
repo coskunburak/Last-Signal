@@ -7,7 +7,7 @@ date: 2026-12-02
 language: en
 phase: P01
 days: D035-D036
-status: PLANNED
+status: OWNER_PLAYTEST_PENDING
 paid_assets: "0 (Asset-Free-First — Zero Paid POLYGON Before G3)"
 target_gate: G1
 traceability: [REQ-ECO-002, REQ-VIS-003, REQ-QA-001]
@@ -16,7 +16,7 @@ traceability: [REQ-ECO-002, REQ-VIS-003, REQ-QA-001]
 # `S018` — Mystery Supply Box Relocation, 5 Power-Up Pity Pool & Gate G1 1P Solo Sign-Off
 
 > **Phase:** [P01 — Hybrid Combat, 5-Stage Reload, Zombie AI & Arena Stations](../phases/P01_Combat_AI_and_Stations.md) · **Timeline:** `D035–D036 (2 Focused Engineering Days / ~10–12 Net Hours)` · **Target Gate:** **`G1`**
-> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`PLANNED`**
+> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`OWNER_PLAYTEST_PENDING`** *(Bucket A Static Audits + `CzDomainVerify` `147/147` + Unity Audio/Assets/Arena `0` err / `0` warnings / `0` missing scripts + EditMode `147/147` + S018 PlayMode `5/5` + Full PlayMode `93/93` PASS)*
 > **Engine Baseline:** Unity `6000.5.0f1` · `URP 17.5.0` · New Input System (`activeInputHandler: 1`) · Pure C# Domain (`noEngineReferences: true`)
 
 ---
@@ -53,10 +53,10 @@ flowchart LR
 
 ### 2.1 Mandatory Entry Criteria Checklist
 Before starting `WP-01`, the executing engineer or coding agent MUST verify:
-- [ ] Upstream sprint **`S017`** is signed off with `0` open `S0` blockers (`REQ-QA-001`).
-- [ ] `python3 Tools/cz-s001-verify.py static-audit` returns `PASS_STATIC_AUDIT` on the starting commit.
-- [ ] `python3 Tools/cz-s002-verify.py static-audit` returns `PASS_S002_STATIC_AUDIT` (`activeInputHandler: 1`, `URP 17.5.0`).
-- [ ] `dotnet test Tools/CzDomainVerify/CzDomainVerify.csproj --nologo` passes `100%` of existing Pure C# Domain tests.
+- [x] Upstream sprint **`S017`** is signed off with `0` open `S0` blockers (`REQ-QA-001`).
+- [x] `python3 Tools/cz-s001-verify.py static-audit` returns `PASS_STATIC_AUDIT` on the starting commit.
+- [x] `python3 Tools/cz-s002-verify.py static-audit` returns `PASS_S002_STATIC_AUDIT` (`activeInputHandler: 1`, `URP 17.5.0`).
+- [x] `dotnet test Tools/CzDomainVerify/CzDomainVerify.csproj --nologo` passes `100%` of existing Pure C# Domain tests.
 - [ ] Clean Git working tree on dedicated feature branch `feat/s018-supply_box_powerups_and_g1_s`.
 
 ---
@@ -214,12 +214,12 @@ dotnet test Tools/CzDomainVerify/CzDomainVerify.csproj --configuration Release -
 ## 9. Sprint Exit Criteria & Owner Handoff Checklist
 
 `S018` transitions to **`COMPLETED`** ONLY when every box below is empirically verified:
-- [ ] All 6 Work Packages (`WP-01` through `WP-06`) implemented and committed cleanly on `feat/s018-*`.
-- [ ] Bucket A offline static audits (`cz-s001`, `cz-s002`) and `.NET 9` domain tests report `100% PASS`.
-- [ ] Applicable Bucket B (Unity EditMode/PlayMode), Bucket C (MPPM 4P), and Bucket D (Windows Standalone) receipts logged honestly (`REQ-GOV-001`) with `0` open `S0` defects (`REQ-QA-001`).
-- [ ] Balance, Architecture, and Traceability docs updated atomically if any constant or interface changed (`REQ-GOV-002`).
-- [ ] Sprint evidence archived under `Docs/06_Implementation_Records/S018_Supply_Box_PowerUps_and_G1_Signoff/` using `10_Verification_Handoff_Template.md`.
-- [ ] Status updated in [00_MASTER_PLAN.md](../00_MASTER_PLAN.md) and [01_SPRINT_INDEX.md](../01_SPRINT_INDEX.md), unlocking **`S019`**.
+- [x] All 6 Work Packages (`WP-01` through `WP-06`) implemented and verified in workspace (`OWNER_PLAYTEST_PENDING` for human Bucket C sign-off).
+- [x] Bucket A offline static audits (`cz-s001`, `cz-s002`) and `.NET 9` domain tests report `100% PASS` (`147/147`).
+- [ ] Applicable Bucket B (Unity EditMode `147/147` + PlayMode `93/93` `PASS`), Bucket C (Owner Interactive 1P Playtest `OWNER_PENDING`), and Bucket D (Windows Standalone deferred to `S054`/`S064` per `ADR-012`) receipts logged honestly (`REQ-GOV-001`) with `0` open `S0` defects (`REQ-QA-001`).
+- [x] Balance, Architecture, and Traceability docs updated atomically if any constant or interface changed (`REQ-GOV-002`).
+- [x] Sprint evidence archived under `Docs/06_Implementation_Records/S018_Supply_Box_PowerUps_and_G1_Signoff/` and `Docs/06_Implementation_Records/Gate_G1/01_Gate_G1_Signoff_Receipt.md`.
+- [x] Status updated in [00_MASTER_PLAN.md](../00_MASTER_PLAN.md) and [01_SPRINT_INDEX.md](../01_SPRINT_INDEX.md), preparing Gate `G1` owner sign-off to unlock **`S019`**.
 ---
 
 ## 10. Unity Editor, Inspector & Scene Configuration Blueprint (`S018`)

@@ -449,6 +449,159 @@ namespace LastSignal.CoopZombies.Runtime
                 cueKey: "UiDenied");
         }
 
+        public bool PlayPerkDrink(Vector3 position)
+        {
+            if (_catalog == null) return false;
+            AudioClip[] clips = (_catalog.PerkDrinkClips != null && _catalog.PerkDrinkClips.Length > 0)
+                ? _catalog.PerkDrinkClips
+                : _catalog.StationPurchaseClips;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            return clip != null && PlayClip(AudioPriorityTier.StationsVo, clip, position, spatial: false, 0.85f, 1.0f, 0.03f, 0.6f, "PerkDrink");
+        }
+
+        public bool PlayOverclockUpgrade(Vector3 position)
+        {
+            if (_catalog == null) return false;
+            AudioClip[] clips = (_catalog.OverclockUpgradeClips != null && _catalog.OverclockUpgradeClips.Length > 0)
+                ? _catalog.OverclockUpgradeClips
+                : _catalog.PowerGridOnlineClips;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            return clip != null && PlayClip(AudioPriorityTier.StationsVo, clip, position, spatial: false, 0.90f, 1.05f, 0.03f, 0.7f, "OverclockUpgrade");
+        }
+
+        public bool PlayAmmoModProc(AmmoModType mod, Vector3 position)
+        {
+            if (_catalog == null) return false;
+            AudioClip[] clips;
+            switch (mod)
+            {
+                case AmmoModType.Incendiary: clips = _catalog.AmmoModIncendiaryClips; break;
+                case AmmoModType.CryoSlow: clips = _catalog.AmmoModCryoClips; break;
+                case AmmoModType.ArcChain: clips = _catalog.AmmoModArcClips; break;
+                case AmmoModType.ArmorShred: clips = _catalog.AmmoModArmorShredClips; break;
+                default: clips = null; break;
+            }
+            if (clips == null || clips.Length == 0)
+                clips = _catalog.HitArmorClips;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            return clip != null && PlayClip(AudioPriorityTier.CombatFeedback, clip, position, spatial: true, 0.78f, 1.0f, 0.05f, 0.35f, "AmmoModProc");
+        }
+
+        public bool PlayArmorBreak(Vector3 position)
+        {
+            if (_catalog == null) return false;
+            AudioClip[] clips = (_catalog.ArmorBreakClips != null && _catalog.ArmorBreakClips.Length > 0)
+                ? _catalog.ArmorBreakClips
+                : _catalog.HitArmorClips;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            return clip != null && PlayClip(AudioPriorityTier.ThreatCritical, clip, position, spatial: false, 0.92f, 0.88f, 0.03f, 0.45f, "ArmorBreak");
+        }
+
+        public bool PlayArmorPlatePickup(Vector3 position)
+        {
+            if (_catalog == null) return false;
+            AudioClip[] clips = (_catalog.ArmorPlatePickupClips != null && _catalog.ArmorPlatePickupClips.Length > 0)
+                ? _catalog.ArmorPlatePickupClips
+                : _catalog.StationPurchaseClips;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            return clip != null && PlayClip(AudioPriorityTier.CombatFeedback, clip, position, spatial: false, 0.75f, 1.05f, 0.03f, 0.3f, "ArmorPlate");
+        }
+
+        public bool PlayBandageApply(Vector3 position)
+        {
+            if (_catalog == null) return false;
+            AudioClip[] clips = (_catalog.BandageApplyClips != null && _catalog.BandageApplyClips.Length > 0)
+                ? _catalog.BandageApplyClips
+                : _catalog.MeleeSwingClips;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            return clip != null && PlayClip(AudioPriorityTier.CombatFeedback, clip, position, spatial: false, 0.65f, 0.96f, 0.03f, 0.35f, "BandageApply");
+        }
+
+        public bool PlayBandageComplete(Vector3 position)
+        {
+            if (_catalog == null) return false;
+            AudioClip[] clips = (_catalog.BandageCompleteClips != null && _catalog.BandageCompleteClips.Length > 0)
+                ? _catalog.BandageCompleteClips
+                : _catalog.StationPurchaseClips;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            return clip != null && PlayClip(AudioPriorityTier.CombatFeedback, clip, position, spatial: false, 0.80f, 1.10f, 0.03f, 0.35f, "BandageComplete");
+        }
+
+        public bool PlayMolotovShatter(Vector3 position)
+        {
+            if (_catalog == null) return false;
+            AudioClip[] clips = (_catalog.MolotovShatterClips != null && _catalog.MolotovShatterClips.Length > 0)
+                ? _catalog.MolotovShatterClips
+                : _catalog.NoiseDecoyDetonationClips;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            return clip != null && PlayClip(AudioPriorityTier.WeaponsPlayer, clip, position, spatial: true, 0.90f, 1.0f, 0.05f, 0.55f, "MolotovShatter");
+        }
+
+        public bool PlayReviveComplete(Vector3 position)
+        {
+            if (_catalog == null) return false;
+            AudioClip[] clips = (_catalog.ReviveCompleteClips != null && _catalog.ReviveCompleteClips.Length > 0)
+                ? _catalog.ReviveCompleteClips
+                : _catalog.BandageCompleteClips;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            return clip != null && PlayClip(AudioPriorityTier.ThreatCritical, clip, position, spatial: false, 0.90f, 1.0f, 0.02f, 0.45f, "ReviveComplete");
+        }
+
+        public bool PlaySupplyBoxCue(AudioClip[] clips, Vector3 position, float baseVolume = 0.88f, float basePitch = 1.0f, string cueKey = "SupplyBoxCue")
+        {
+            if (_catalog == null) return false;
+            AudioClip[] effectiveClips = (clips != null && clips.Length > 0)
+                ? clips
+                : _catalog.StationPurchaseClips;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(effectiveClips, ++_pitchSeed);
+            return clip != null && PlayClip(AudioPriorityTier.StationsVo, clip, position, spatial: true, baseVolume, basePitch, 0.03f, 0.50f, cueKey);
+        }
+
+        public bool PlaySupplyBoxRoll(Vector3 position)
+        {
+            if (_catalog == null) return false;
+            return PlaySupplyBoxCue(_catalog.SupplyBoxRollClips, position, 0.88f, 1.04f, "SupplyBoxRoll");
+        }
+
+        public bool PlaySupplyBoxClaim(Vector3 position)
+        {
+            if (_catalog == null) return false;
+            return PlaySupplyBoxCue(_catalog.SupplyBoxClaimClips, position, 0.90f, 1.00f, "SupplyBoxClaim");
+        }
+
+        public bool PlaySupplyBoxRelocate(Vector3 position)
+        {
+            if (_catalog == null) return false;
+            AudioClip[] clips = (_catalog.SupplyBoxRelocateClips != null && _catalog.SupplyBoxRelocateClips.Length > 0)
+                ? _catalog.SupplyBoxRelocateClips
+                : _catalog.PowerGridOnlineClips;
+            return PlaySupplyBoxCue(clips, position, 0.95f, 0.95f, "SupplyBoxRelocate");
+        }
+
+        public bool PlayPowerUpAnnouncer(PowerUpType type, Vector3 position)
+        {
+            if (_catalog == null) return false;
+            AudioClip[] clips = _catalog.GetPowerUpClips(type);
+            if (clips == null || clips.Length == 0)
+                clips = _catalog.PowerGridOnlineClips;
+            if (clips == null || clips.Length == 0)
+                clips = _catalog.StationPurchaseClips;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            return clip != null && PlayClip(AudioPriorityTier.StationsVo, clip, position, spatial: false, 0.92f, 1.02f, 0.02f, 0.65f, "PowerUpAnnouncer");
+        }
+
+        public bool PlayTrapActivation(Vector3 position)
+        {
+            if (_catalog == null) return false;
+            AudioClip[] clips = (_catalog.ElectricTrapClips != null && _catalog.ElectricTrapClips.Length > 0)
+                ? _catalog.ElectricTrapClips
+                : _catalog.AmmoModArcClips;
+            if (clips == null || clips.Length == 0)
+                clips = _catalog.PowerGridOnlineClips;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            return clip != null && PlayClip(AudioPriorityTier.CombatFeedback, clip, position, spatial: true, 0.90f, 1.00f, 0.04f, 0.65f, "ElectricTrap");
+        }
+
         public void StepSimulation(float dt)
         {
             EnsureInitialized();

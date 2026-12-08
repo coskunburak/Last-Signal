@@ -379,6 +379,106 @@ namespace LastSignal.CoopZombies.Domain
         public const float DownedPlayerThreatWeight = 0.05f;
         public const float DefaultDownedPlayerThreatWeight = DownedPlayerThreatWeight;
 
+        // S017 Arena Interactables, Power Grid, 6 Field Perks, Overclock, Ammo Mods, Lethal & Armor/Bleed (BL-CZ-INT / PRK / SUR / LDT / MOD)
+        public const float StationInteractRangeMeters = 2.65f;
+        public const float ReviveInteractRangeMeters = 2.50f;
+        public const float InteractViewConeMinDot = 0.75f;
+        public const float BarricadeRepairHoldSeconds = 0.95f;
+        public const float BarricadeRepairQuickHandsMultiplier = 0.60f;
+        public const float BarricadeVaultRepairGraceSeconds = 0.50f;
+        public const float OverclockOverlayMaxDistanceMeters = 3.0f;
+
+        public const float BaseMaxHp = 100f;
+        public const float VanguardRigMaxHp = 175f;
+        public const float WeaponSwapDurationSeconds = 0.38f;
+        public const float QuickHandsMultiplier = 0.60f;
+        public const float BaseReviveDurationSeconds = 4.0f;
+        public const float FieldMedicReviveDurationSeconds = 2.0f;
+        public const float HpRegenDelayBaseSeconds = 4.5f;
+        public const float HpRegenDelayFieldMedicSeconds = 3.0f;
+        public const float HpRegenRatePerSecond = 20.0f;
+        public const float OverdriveMoveSpeedMultiplier = 1.12f;
+        public const float HollowPointArmorPenetration = 0.35f;
+        public const float PerkDrinkDurationSeconds = 1.60f;
+
+        public const float MaxArmorPoints = 100f;
+        public const float ArmorMeleeMitigationRatio = 0.50f;
+        public const float ArmorPlatePickupAmount = 25f;
+        public const int ArmorRefillSalvageCost = 50;
+        public const float BandageDurationSeconds = 1.50f;
+        public const float BandageMoveSpeedMultiplier = 0.50f;
+        public const float PostReviveInvulnerabilitySeconds = 1.50f;
+        public const int ReviveRewardSp = 150;
+        public const int SoloSelfReviveStartCharges = 1;
+        public const int SoloSelfReviveMaxChargesPerMatch = 3;
+        public const int SoloSelfReviveSalvageCost = 150;
+        public const float SoloSelfReviveDisperseRadiusMeters = 6.0f;
+        public const float SoloSelfReviveDisperseDurationSeconds = 5.0f;
+
+        public const int LethalSalvageCost = 50;
+        public const int LethalMaxCharges = 2;
+        public const int FragBaseDamage = 260;
+        public const float FragBlastRadiusMeters = 5.5f;
+        public const float FragFuseSeconds = 3.0f;
+        public const int FragWaveScaleStep = 5;
+        public const float FragWaveScaleBonus = 0.10f;
+        public const float MolotovDps = 45f;
+        public const float MolotovDurationSeconds = 7.0f;
+        public const float MolotovRadiusMeters = 4.0f;
+
+        public const float IncendiaryProcChance = 0.20f;
+        public const float IncendiaryIcdSeconds = 10.0f;
+        public const float IncendiaryBurnDurationSeconds = 4.0f;
+        public const float IncendiaryBurnDpsRatio = 0.35f;
+        public const int IncendiarySpreadTargets = 2;
+        public const float IncendiarySpreadRadiusMeters = 3.5f;
+
+        public const float CryoSlowProcChance = 0.25f;
+        public const float CryoSlowIcdSeconds = 6.0f;
+        public const float CryoSlowDurationSeconds = 4.0f;
+        public const float CryoShatterDamageBonus = 0.15f;
+
+        public const float ArcChainProcChance = 0.15f;
+        public const float ArcChainIcdSeconds = 12.0f;
+        public const int ArcChainMaxTargets = 3;
+        public const float ArcChainRadiusMeters = 6.5f;
+        public const float ArcChainStunSeconds = 1.0f;
+        public const float ArcChainBonusDamage = 85f;
+
+        public const float ArmorShredProcChance = 0.30f;
+        public const float ArmorShredIcdSeconds = 4.0f;
+        public const float ArmorShredBossBonusMultiplier = 1.40f;
+
+        // S018 Mystery Supply Box, 5 Power-Up Orbs & Shuffle-Bag Pity Pool, Powered Arena Trap (BL-CZ-WPN / PWR / TRP)
+        public const float SupplyBoxWonderWeaponWeight = 0.12f;
+        public const float SupplyBoxCycleDurationSeconds = 3.50f;
+        public const float SupplyBoxClaimWindowSeconds = 8.00f;
+        public const int SupplyBoxRelocateMinUses = 5;
+        public const int SupplyBoxRelocateMaxUses = 8;
+        public const float SupplyBoxRelocateTransitSeconds = 4.00f;
+
+        public const float PowerUpBaseDropChance = 0.035f;
+        public const float PowerUpPityStepPerKill = 0.008f;
+        public const int PowerUpMaxDropsPerWaveBase = 4;
+        public const int PowerUpMaxDropsPerWaveHigh = 6;
+        public const int PowerUpHighCapStartWave = 15;
+        public const float PowerUpOrbLifetimeSeconds = 30.0f;
+        public const float PowerUpOrbBlinkFinalSeconds = 6.0f;
+        public const float PowerUpPickupRadiusMeters = 1.35f;
+        public const float PowerUpInteriorClampRadiusMeters = 2.50f;
+        public const float PowerUpHudBlinkFinalSeconds = 5.0f;
+        public const float DoubleSignalDurationSeconds = 30.0f;
+        public const float InstaDismemberDurationSeconds = 20.0f;
+        public const float InstaDismemberBossDamageMultiplier = 2.50f;
+        public const int CarpenterRewardSp = 200;
+        public const float PowerSurgeDurationSeconds = 20.0f;
+        public const float PowerSurgeStaminaRegenMultiplier = 2.0f;
+
+        public const int ArenaTrapCostSp = 1000;
+        public const float ArenaTrapActiveSeconds = 18.0f;
+        public const float ArenaTrapCooldownSeconds = 45.0f;
+        public const float ArenaTrapBossStunSeconds = 2.0f;
+
         private readonly Dictionary<ZombieArchetype, ZombieArchetypeSpec> _zombies =
             new Dictionary<ZombieArchetype, ZombieArchetypeSpec>();
         private readonly Dictionary<WeaponId, WeaponSpec> _weapons =
@@ -441,6 +541,47 @@ namespace LastSignal.CoopZombies.Domain
                 case OverclockTier.Tier3: return 3.50f;
                 default: return 1.00f;
             }
+        }
+
+        public static float GetOverclockAmmoMultiplier(OverclockTier tier)
+        {
+            switch (tier)
+            {
+                case OverclockTier.Tier1: return 1.25f;
+                case OverclockTier.Tier2: return 1.50f;
+                case OverclockTier.Tier3: return 1.75f;
+                default: return 1.00f;
+            }
+        }
+
+        public static int GetOverclockWallAmmoCostSp(OverclockTier tier, int baseWallBuyCostSp)
+        {
+            switch (tier)
+            {
+                case OverclockTier.Tier1: return 1500;
+                case OverclockTier.Tier2: return 2500;
+                case OverclockTier.Tier3: return 4000;
+                default: return Math.Max(250, baseWallBuyCostSp / 2);
+            }
+        }
+
+        public static float ComputeArmoredTorsoDamageMultiplier(bool isArmorShredded, bool hasHollowPoint)
+        {
+            if (isArmorShredded)
+                return 1.0f;
+
+            if (hasHollowPoint)
+                return Math.Min(1.0f, ArmoredRiotTorsoMitigation + HollowPointArmorPenetration);
+
+            return ArmoredRiotTorsoMitigation;
+        }
+
+        public static int ComputeScaledFragDamage(int currentWave)
+        {
+            int safeWave = Math.Max(1, currentWave);
+            int tier = safeWave / FragWaveScaleStep;
+            float scaled = FragBaseDamage * (1.0f + tier * FragWaveScaleBonus);
+            return Math.Max(FragBaseDamage, (int)Math.Round(scaled, MidpointRounding.AwayFromZero));
         }
 
         public static void GetOverclockCost(OverclockTier targetTier, out int costSp, out int costSalvage)
@@ -618,6 +759,41 @@ namespace LastSignal.CoopZombies.Domain
                 NoiseDecoySalvageCost, NoiseDecoyMaxCharges, NoiseDecoyRadiusMeters, NoiseDecoyDurationSeconds,
                 NoiseDecoyDetonationDamage, NoiseDecoyDetonationRadiusMeters, NoiseDecoyNavMeshClampMeters,
                 NoiseDecoyAccelerateBeepFinalSeconds, DownedPlayerThreatWeight);
+
+            sb.AppendFormat(
+                CultureInfo.InvariantCulture,
+                "I:{0:F4}|{1:F4}|{2:F4}|{3:F4}|{4:F4}|{5:F4}|{6:F4}|{7:F4}|{8:F4}|{9:F4}|{10:F4}|{11:F4}|{12:F4}|{13:F4}|{14:F4}|{15:F4}|{16:F4}|{17:F4}\n",
+                StationInteractRangeMeters, ReviveInteractRangeMeters, InteractViewConeMinDot,
+                BarricadeRepairHoldSeconds, BarricadeRepairQuickHandsMultiplier, BarricadeVaultRepairGraceSeconds,
+                OverclockOverlayMaxDistanceMeters, BaseMaxHp, VanguardRigMaxHp,
+                WeaponSwapDurationSeconds, QuickHandsMultiplier, BaseReviveDurationSeconds,
+                FieldMedicReviveDurationSeconds, HpRegenDelayBaseSeconds, HpRegenDelayFieldMedicSeconds,
+                HpRegenRatePerSecond, OverdriveMoveSpeedMultiplier, HollowPointArmorPenetration);
+
+            sb.AppendFormat(
+                CultureInfo.InvariantCulture,
+                "O:{0:F4}|{1:F4}|{2:F4}|{3}|{4:F4}|{5:F4}|{6:F4}|{7}|{8}|{9}|{10}|{11:F4}|{12:F4}|{13}|{14:F4}|{15:F4}|{16:F4}|{17}|{18:F4}|{19:F4}|{20:F4}|{21:F4}|{22:F4}|{23:F4}|{24:F4}|{25:F4}|{26}|{27:F4}|{28:F4}|{29:F4}|{30:F4}\n",
+                MaxArmorPoints, ArmorMeleeMitigationRatio, ArmorPlatePickupAmount, ArmorRefillSalvageCost,
+                BandageDurationSeconds, BandageMoveSpeedMultiplier, PostReviveInvulnerabilitySeconds,
+                ReviveRewardSp, SoloSelfReviveStartCharges, SoloSelfReviveMaxChargesPerMatch, SoloSelfReviveSalvageCost,
+                SoloSelfReviveDisperseRadiusMeters, SoloSelfReviveDisperseDurationSeconds,
+                LethalSalvageCost, FragBaseDamage, FragBlastRadiusMeters, FragFuseSeconds, FragWaveScaleStep,
+                FragWaveScaleBonus, MolotovDps, MolotovDurationSeconds, MolotovRadiusMeters,
+                IncendiaryProcChance, IncendiaryIcdSeconds, IncendiaryBurnDurationSeconds, IncendiaryBurnDpsRatio,
+                IncendiarySpreadTargets, CryoSlowProcChance, CryoSlowIcdSeconds, ArcChainProcChance, ArmorShredProcChance);
+
+            sb.AppendFormat(
+                CultureInfo.InvariantCulture,
+                "U:{0:F4}|{1:F4}|{2:F4}|{3}|{4}|{5:F4}|{6:F4}|{7:F4}|{8}|{9}|{10}|{11:F4}|{12:F4}|{13:F4}|{14:F4}|{15:F4}|{16:F4}|{17:F4}|{18:F4}|{19}|{20:F4}|{21:F4}|{22}|{23:F4}|{24:F4}|{25:F4}\n",
+                SupplyBoxWonderWeaponWeight, SupplyBoxCycleDurationSeconds, SupplyBoxClaimWindowSeconds,
+                SupplyBoxRelocateMinUses, SupplyBoxRelocateMaxUses, SupplyBoxRelocateTransitSeconds,
+                PowerUpBaseDropChance, PowerUpPityStepPerKill,
+                PowerUpMaxDropsPerWaveBase, PowerUpMaxDropsPerWaveHigh, PowerUpHighCapStartWave,
+                PowerUpOrbLifetimeSeconds, PowerUpOrbBlinkFinalSeconds, PowerUpPickupRadiusMeters,
+                PowerUpInteriorClampRadiusMeters, PowerUpHudBlinkFinalSeconds,
+                DoubleSignalDurationSeconds, InstaDismemberDurationSeconds, InstaDismemberBossDamageMultiplier,
+                CarpenterRewardSp, PowerSurgeDurationSeconds, PowerSurgeStaminaRegenMultiplier,
+                ArenaTrapCostSp, ArenaTrapActiveSeconds, ArenaTrapCooldownSeconds, ArenaTrapBossStunSeconds);
 
             using (var sha = SHA256.Create())
             {

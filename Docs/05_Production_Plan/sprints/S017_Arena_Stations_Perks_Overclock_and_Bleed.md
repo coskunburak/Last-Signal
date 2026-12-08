@@ -7,7 +7,7 @@ date: 2026-12-02
 language: en
 phase: P01
 days: D033-D034
-status: PLANNED
+status: OWNER_PLAYTEST_PENDING
 paid_assets: "0 (Asset-Free-First — Zero Paid POLYGON Before G3)"
 target_gate: G1
 traceability: [REQ-INT-001, REQ-ECO-001, REQ-PRK-001, REQ-SUR-001]
@@ -16,7 +16,7 @@ traceability: [REQ-INT-001, REQ-ECO-001, REQ-PRK-001, REQ-SUR-001]
 # `S017` — Arena Stations: Barricades, Power Grid, 6 Field Perks, Overclock T1-T3, Ammo Mods & Armor/Bleed
 
 > **Phase:** [P01 — Hybrid Combat, 5-Stage Reload, Zombie AI & Arena Stations](../phases/P01_Combat_AI_and_Stations.md) · **Timeline:** `D033–D034 (2 Focused Engineering Days / ~10–12 Net Hours)` · **Target Gate:** **`G1`**
-> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`PLANNED`**
+> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`OWNER_PLAYTEST_PENDING`** *(Bucket A `137/137` + Unity Assets/Arena `0` err + EditMode `137/137` + S017 PlayMode `8/8` PASS · See [01_S017_Completion_Report.md](../../06_Implementation_Records/S017_Arena_Stations_Perks_Overclock_and_Bleed/01_S017_Completion_Report.md))*
 > **Engine Baseline:** Unity `6000.5.0f1` · `URP 17.5.0` · New Input System (`activeInputHandler: 1`) · Pure C# Domain (`noEngineReferences: true`)
 
 ---
