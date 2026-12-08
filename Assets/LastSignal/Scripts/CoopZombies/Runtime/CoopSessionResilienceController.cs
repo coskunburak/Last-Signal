@@ -561,6 +561,11 @@ namespace LastSignal.CoopZombies.Runtime
         public CoopHostDropModalData LocalHostDropModal { get; private set; }
         public bool IsHostDropModalVisible { get; private set; }
         public CoopHostDropFlushReceipt LastHostDropFlushReceipt { get; private set; }
+        public bool HasCommittedCurrentMatchOutcome { get; private set; }
+        public MatchOutcomeCommitReceipt LastMatchOutcomeReceipt { get; private set; }
+        public CoopMatchSummaryData LastMatchSummaryData { get; private set; }
+        public string ConfiguredProfileDirectory => _profileDirectory;
+        public MetaProfileStore ProfileStore => _profileStore;
 
         public event Action<CoopSessionMatchSyncSnapshot, bool> SessionMatchStateSynced;
         public event Action<int> ShadowCheckpointApplied;
@@ -734,9 +739,12 @@ namespace LastSignal.CoopZombies.Runtime
             _lastHostAutoFlushedWave = 0;
             HasHydratedClientState = false;
             HasFlushedCurrentSessionHostDrop = false;
+            HasCommittedCurrentMatchOutcome = false;
             LocalHostDropModal = default;
             IsHostDropModalVisible = false;
             LastHostDropFlushReceipt = default;
+            LastMatchOutcomeReceipt = default;
+            LastMatchSummaryData = null;
             LatestMatchSyncSnapshot = default;
         }
 
@@ -1463,6 +1471,88 @@ namespace LastSignal.CoopZombies.Runtime
             HandleClientDropped(clientId);
         }
 #endif
+
+        public bool CommitFinalMatchOutcome(
+            bool isVictoryExfil,
+            int waveReached,
+            float exfilDurationSeconds,
+            out MatchOutcomeCommitReceipt receipt,
+            out CoopMatchSummaryData summaryData)
+        {
+            if (HasCommittedCurrentMatchOutcome)
+            {
+                receipt = LastMatchOutcomeReceipt;
+                summaryData = LastMatchSummaryData;
+                return false;
+            }
+
+            receipt = default;
+            summaryData = null;
+
+            try
+            {
+                EnsurePersistenceStoreConfigured();
+                if (IsAuthoritativeHost())
+                {
+                    SyncSlotsFromEscrow();
+                    int localSlot = ResolveLocalSlot();
+                    CoopPlayerShadowProgressSnapshot hostSnap = _shadowLedger.CaptureSlotSnapshot(localSlot);
+                    if (hostSnap.Sequence > 0u)
+                        _shadowLedger.ApplyAuthoritativeCheckpoint(in hostSnap);
+                }
+
+                _shadowLedger.CommitMatchOutcomeToStore(
+                    _profileStore,
+                    _localAccountId,
+                    _mapId,
+                    isVictoryExfil,
+                    waveReached,
+                    exfilDurationSeconds,
+                    out receipt,
+                    out int totalKills,
+                    out int totalHeadshots,
+                    out _,
+                    out IReadOnlyDictionary<string, int> weaponKills,
+                    out IReadOnlyDictionary<string, int> weaponHeadshots);
+
+                var masteryLines = new List<string>(weaponKills.Count);
+                foreach (var kv in weaponKills)
+                {
+                    if (kv.Value <= 0)
+                        continue;
+                    weaponHeadshots.TryGetValue(kv.Key, out int hs);
+                    masteryLines.Add($"{kv.Key}: {kv.Value} kills ({hs} HS)");
+                }
+                masteryLines.Sort(StringComparer.Ordinal);
+
+                summaryData = new CoopMatchSummaryData
+                {
+                    IsVictory = isVictoryExfil,
+                    WaveReached = Math.Max(1, waveReached),
+                    TotalKills = totalKills,
+                    TotalHeadshots = totalHeadshots,
+                    ExfilDurationSeconds = receipt.ExfilDurationSeconds,
+                    BaseXp = receipt.BaseXp,
+                    BonusXp = receipt.BonusXp,
+                    TotalEarnedXp = receipt.FinalXp,
+                    AccountTotalXp = receipt.AccountXpAfter,
+                    AccountLevel = receipt.AccountLevelAfter,
+                    IsNewFastestExfil = receipt.NewFastestExfilRecord,
+                    ExfilBadgeId = receipt.ExfilBadgeId,
+                    WeaponMasteryLines = masteryLines.ToArray()
+                };
+
+                HasCommittedCurrentMatchOutcome = true;
+                LastMatchOutcomeReceipt = receipt;
+                LastMatchSummaryData = summaryData;
+                return true;
+            }
+            catch (IOException ex)
+            {
+                Debug.LogWarning($"[CoopSessionResilience] Failed to commit match outcome to MetaProfileStore: {ex.Message}");
+                return false;
+            }
+        }
 
         private bool TryFlushShadowProgressToStore(out CoopHostDropFlushReceipt receipt)
         {

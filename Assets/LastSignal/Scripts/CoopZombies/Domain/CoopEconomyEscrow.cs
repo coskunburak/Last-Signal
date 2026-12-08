@@ -1217,7 +1217,7 @@ namespace LastSignal.CoopZombies.Domain
                 case CombatRewardType.HeadshotKill: baseSp = BalanceCatalog.HeadshotKillSpReward; break;
                 case CombatRewardType.MeleeKill: baseSp = BalanceCatalog.MeleeKillSpReward; break;
                 case CombatRewardType.ReviveTeammate: baseSp = 150; break;
-                case CombatRewardType.RelayQuestStep: baseSp = 500; break;
+                case CombatRewardType.RelayQuestStep: baseSp = BalanceCatalog.RelayRewardSp; break;
                 case CombatRewardType.HeadPopBonus: baseSp = BalanceCatalog.HeadPopCritBonusSp; break;
                 default: return RejectResult(TransactionStatus.InvalidState);
             }

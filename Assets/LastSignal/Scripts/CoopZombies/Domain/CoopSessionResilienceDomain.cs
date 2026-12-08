@@ -810,6 +810,86 @@ namespace LastSignal.CoopZombies.Domain
             return true;
         }
 
+        public bool CommitMatchOutcomeToStore(
+            MetaProfileStore store,
+            SteamAccountId accountId,
+            string mapId,
+            bool isVictoryExfil,
+            int waveReached,
+            float exfilDurationSeconds,
+            out MatchOutcomeCommitReceipt receipt,
+            out int totalMatchKills,
+            out int totalMatchHeadshots,
+            out long totalMatchBaseXp,
+            out IReadOnlyDictionary<string, int> totalMatchWeaponKills,
+            out IReadOnlyDictionary<string, int> totalMatchWeaponHeadshots)
+        {
+            if (store == null)
+                throw new ArgumentNullException(nameof(store));
+
+            string effectiveMapId = string.IsNullOrWhiteSpace(mapId)
+                ? CoopSessionResilienceConstants.DefaultMapId
+                : mapId.Trim();
+
+            long unflushedXpDelta = Math.Max(0L, ClientShadowXp - _flushedXpWatermark);
+            _flushKillsDeltaScratch.Clear();
+            _flushHeadshotsDeltaScratch.Clear();
+
+            totalMatchKills = 0;
+            totalMatchHeadshots = 0;
+            for (int i = 0; i < CoopSessionResilienceConstants.MaxTrackedWeapons; i++)
+            {
+                totalMatchKills += _clientKillsByWeapon[i];
+                totalMatchHeadshots += _clientHeadshotsByWeapon[i];
+
+                int killsDelta = Math.Max(0, _clientKillsByWeapon[i] - _flushedKillsByWeapon[i]);
+                if (killsDelta > 0)
+                    _flushKillsDeltaScratch[CoopSessionResilienceConstants.ResolveMasteryWeaponId((byte)i)] = killsDelta;
+
+                int headshotsDelta = Math.Max(0, _clientHeadshotsByWeapon[i] - _flushedHeadshotsByWeapon[i]);
+                if (headshotsDelta > 0)
+                    _flushHeadshotsDeltaScratch[CoopSessionResilienceConstants.ResolveMasteryWeaponId((byte)i)] = headshotsDelta;
+            }
+
+            totalMatchBaseXp = Math.Max(0L, ClientShadowXp);
+            long totalFinalXp = CoopRelayQuestDomain.ComputeExfilMatchXp(totalMatchBaseXp, isVictoryExfil);
+            long totalBonusXp = Math.Max(0L, totalFinalXp - totalMatchBaseXp);
+            int effectiveHighestWave = Math.Max(ClientShadowHighestWave, waveReached);
+
+            store.CommitMatchOutcome(
+                accountId,
+                baseXpToAdd: unflushedXpDelta,
+                isVictoryExfil,
+                exfilBonusXpOverride: totalBonusXp,
+                _flushKillsDeltaScratch,
+                _flushHeadshotsDeltaScratch,
+                effectiveMapId,
+                effectiveHighestWave,
+                exfilDurationSeconds,
+                out MatchOutcomeCommitReceipt rawReceipt);
+
+            FlushedWatermarkSequence = ClientAppliedSequence;
+            _flushedXpWatermark = ClientShadowXp;
+            if (effectiveHighestWave > _flushedHighestWave)
+                _flushedHighestWave = effectiveHighestWave;
+
+            for (int i = 0; i < CoopSessionResilienceConstants.MaxTrackedWeapons; i++)
+            {
+                if (_clientKillsByWeapon[i] > _flushedKillsByWeapon[i])
+                    _flushedKillsByWeapon[i] = _clientKillsByWeapon[i];
+                if (_clientHeadshotsByWeapon[i] > _flushedHeadshotsByWeapon[i])
+                    _flushedHeadshotsByWeapon[i] = _clientHeadshotsByWeapon[i];
+            }
+
+            _flushKillsDeltaScratch.Clear();
+            _flushHeadshotsDeltaScratch.Clear();
+
+            receipt = rawReceipt.WithDisplayXpBreakdown(totalMatchBaseXp, totalFinalXp, totalBonusXp);
+            totalMatchWeaponKills = _clientWeaponKillsView;
+            totalMatchWeaponHeadshots = _clientWeaponHeadshotsView;
+            return true;
+        }
+
         private static bool IsValidSlot(int slot) => slot >= 1 && slot <= CoopSnapshotCodec.MaxPlayers;
     }
 }

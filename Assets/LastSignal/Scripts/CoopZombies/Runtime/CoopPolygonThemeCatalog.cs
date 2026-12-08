@@ -72,6 +72,15 @@ namespace LastSignal.CoopZombies.Runtime
         [Header("S024 Remote Player 3P Visual Overrides")]
         public Material TeammateFlashlightConeMaterial;
 
+        [Header("S031 Guided Relay Quest Assets (Optional Swap)")]
+        public GameObject RelayNodePrefab;
+        public Material RelaySkyBeamMaterial;
+        public Material RelayRingMaterial;
+
+        [Header("S032 Wave 15+ Exfil Siege & Pad Assets (Optional Swap)")]
+        public Material ExfilPadRingMaterial;
+        public Material ExfilBeaconMaterial;
+
         [Header("Cold Tactical Low-Poly Palette (D-001 / REQ-ART-002)")]
         public Color GroundColor = new Color(0.145f, 0.169f, 0.184f, 1f);
         public Color ConcreteColor = new Color(0.247f, 0.275f, 0.294f, 1f);

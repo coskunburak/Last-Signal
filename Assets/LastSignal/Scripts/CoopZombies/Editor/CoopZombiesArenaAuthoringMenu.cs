@@ -533,6 +533,8 @@ namespace LastSignal.CoopZombies.Editor
                     bootstrapGo.name = "CoopNetworkBootstrap";
             }
 
+            CoopS031RelayAuthoringMenu.EnsureRelayQuestInCurrentScene(catalog, interactablesRoot.transform, matchCtrl);
+
             EditorSceneManager.SaveScene(scene, ArenaScenePath);
             RegisterArenaSceneInBuildSettings(ArenaScenePath);
             AssetDatabase.SaveAssets();

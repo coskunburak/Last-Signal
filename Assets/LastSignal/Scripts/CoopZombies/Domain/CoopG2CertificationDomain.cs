@@ -29,7 +29,7 @@ namespace LastSignal.CoopZombies.Domain
         public const int RequiredDistinctArchetypes = 6;
         public const int ExpectedBlackoutWavesInW1To20 = 4;
         public const int ExpectedSignalHuskBossesInW1To20 = 4;
-        public const string ExpectedBalanceCatalogChecksumHex = "b661375e482a9fd489bea47a2d94633df4ecb01e664cf3b736f5c69077cf2dcb";
+        public const string ExpectedBalanceCatalogChecksumHex = "219584014da2dc587b17fa50c609156c03da33a2e28ee814218f9d573c94c52a";
     }
 
     public readonly struct CoopBandwidthChannelStats

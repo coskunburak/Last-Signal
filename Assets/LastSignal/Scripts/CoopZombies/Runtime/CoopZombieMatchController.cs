@@ -39,6 +39,9 @@ namespace LastSignal.CoopZombies.Runtime
         public IReadOnlyList<CoopArenaTrapInteractable> ArenaTraps => _arenaTraps;
         public IReadOnlyCollection<ZoneId> UnlockedZones => _unlockedZones;
         public CoopStationNetworkState StationNetworkState => _stationNetworkState;
+        public CoopRelayQuestController RelayQuestController => ResolveRelayQuestController();
+        public CoopExfilSiegeController ExfilSiegeController => ResolveExfilSiegeController();
+        public CoopMatchSummaryUi MatchSummaryUi => ResolveMatchSummaryUi();
         public CoopReviveNetworkController ReviveNetworkController => _reviveNetworkController;
         public CoopSessionResilienceController SessionResilienceController => _sessionResilienceController;
         public CoopSpectatorCamera SpectatorCamera => _spectatorCamera;
@@ -107,6 +110,8 @@ namespace LastSignal.CoopZombies.Runtime
         public event Action<int, HitFeedbackTier> SpAwarded;
         public event Action<CoopTransportPeerEvent> PlayerPeerConnected;
         public event Action<CoopTransportPeerEvent> PlayerPeerDisconnected;
+        public event Action<MatchPhase> MatchEnded;
+        public event Action EndlessFallbackTriggered;
 
         private readonly List<CoopZombieSpawnPoint> _spawnPoints = new List<CoopZombieSpawnPoint>();
         private readonly Dictionary<SocketId, CoopBarricadeWindow> _barricades = new Dictionary<SocketId, CoopBarricadeWindow>();
@@ -158,6 +163,10 @@ namespace LastSignal.CoopZombies.Runtime
         private CoopZombiePoolManager _zombiePoolManager;
         private CoopEconomyNetworkAdapter _economyNetworkAdapter;
         private CoopStationNetworkState _stationNetworkState;
+        private CoopRelayQuestController _relayQuestController;
+        private CoopExfilSiegeController _exfilSiegeController;
+        private CoopMatchSummaryUi _matchSummaryUi;
+        private bool _matchEndSummaryHandled;
         private CoopReviveNetworkController _reviveNetworkController;
         private CoopSessionResilienceController _sessionResilienceController;
         private CoopSpectatorCamera _spectatorCamera;
@@ -308,8 +317,13 @@ namespace LastSignal.CoopZombies.Runtime
             if (Phase == MatchPhase.SquadWipe || Phase == MatchPhase.VictoryExfil)
             {
                 _spectatorCamera?.Deactivate();
-                if (Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame)
-                    RestartArena();
+                EnsureMatchEndedHandled(Phase, ExfilSiegeController != null ? ExfilSiegeController.ExfilElapsedSeconds : 0f);
+                CoopMatchSummaryUi summaryUi = ResolveMatchSummaryUi();
+                if (summaryUi == null || !summaryUi.IsVisible)
+                {
+                    if (Keyboard.current != null && Keyboard.current.enterKey.wasPressedThisFrame)
+                        RetryMatchClean();
+                }
                 return;
             }
 
@@ -329,11 +343,7 @@ namespace LastSignal.CoopZombies.Runtime
                               (IsSoloMatch && localLedger.IsDead);
             if (squadWiped)
             {
-                if (!IsRemoteCoopClient && WaveDirector.Phase != MatchPhase.SquadWipe)
-                    WaveDirector.TriggerSquadWipe();
-                _spectatorCamera?.Deactivate();
-                ClearAllZombies();
-                SetBanner("SQUAD WIPE — PRESS [ENTER] TO RESTART", 999f);
+                HandleSquadWipeTransition();
                 return;
             }
 
@@ -389,7 +399,7 @@ namespace LastSignal.CoopZombies.Runtime
             if (isAuthoritativeHost)
             {
                 // Wave / Exfil state machine
-                if (Phase == MatchPhase.Intermission)
+                if (Phase == MatchPhase.Intermission || Phase == MatchPhase.EndlessMode)
                 {
                     IntermissionRemainingSeconds -= dt;
                     if (Keyboard.current != null && Keyboard.current.gKey.wasPressedThisFrame)
@@ -407,14 +417,15 @@ namespace LastSignal.CoopZombies.Runtime
                 }
                 else if (Phase == MatchPhase.ExfilSiege)
                 {
-                    ExfilRemainingSeconds -= dt;
-                    TickExfilPressure(dt);
-                    if (ExfilRemainingSeconds <= 0f)
+                    if (ResolveExfilSiegeController() == null)
                     {
-                        WaveDirector.CompleteExfil(continueEndless: false);
-                        ClearAllZombies();
-                        SetBanner("EXFIL COMPLETE — SURVIVED TO WAVE " + CurrentWave + " [ENTER TO REPLAY]", 999f);
-                        return;
+                        ExfilRemainingSeconds -= dt;
+                        TickExfilPressure(dt);
+                        if (ExfilRemainingSeconds <= 0f)
+                        {
+                            CompleteExfilVictory(BalanceCatalog.ExfilSiegeDurationSeconds);
+                            return;
+                        }
                     }
                 }
 
@@ -957,8 +968,7 @@ namespace LastSignal.CoopZombies.Runtime
                 _reviveNetworkController.NotifySlotEnteredDowned(LocalPlayerId.Slot);
                 if (_reviveNetworkController.IsSquadWipe || (IsSoloMatch && ledger.SelfReviveCharges <= 0))
                 {
-                    ClearAllZombies();
-                    SetBanner("SQUAD WIPE — NO SELF-REVIVES REMAINING [ENTER TO RESTART]", 999f);
+                    HandleSquadWipeTransition("SQUAD WIPE — NO SELF-REVIVES REMAINING");
                     return;
                 }
             }
@@ -966,9 +976,7 @@ namespace LastSignal.CoopZombies.Runtime
             {
                 Escrow.EnterDownedState(LocalPlayerId);
                 Escrow.TickDownedState(LocalPlayerId, BalanceCatalog.DownedBleedoutSeconds + 1f);
-                WaveDirector.TriggerSquadWipe();
-                ClearAllZombies();
-                SetBanner("SQUAD WIPE — NO SELF-REVIVES REMAINING [ENTER TO RESTART]", 999f);
+                HandleSquadWipeTransition("SQUAD WIPE — NO SELF-REVIVES REMAINING");
                 return;
             }
             else
@@ -1893,16 +1901,254 @@ namespace LastSignal.CoopZombies.Runtime
 
         public bool TryStartExfil()
         {
-            if (!WaveDirector.CanStartExfil)
+            CoopExfilSiegeController siege = ResolveExfilSiegeController();
+            if (siege != null)
+                return siege.TryStartExfilVote(LocalPlayerId.Slot);
+
+            CoopRelayQuestController relay = ResolveRelayQuestController();
+            if (relay != null && !relay.AreAllNodesAligned)
             {
-                ShowRewardToast($"EXFIL UNLOCKS AT WAVE {WaveDirectorDomain.ExfilUnlockWave}");
+                ShowRewardToast($"EXFIL LOCKED — ALIGN {BalanceCatalog.RelayNodeCount} RELAY NODES ({relay.AlignedNodeCount}/{BalanceCatalog.RelayNodeCount})");
+                ResolvePriorityAudio()?.PlayUiDeniedCue();
                 return false;
             }
 
-            WaveDirector.BeginExfilSiege();
-            ExfilRemainingSeconds = 60f;
-            SetBanner("EXFIL CHOPPER INBOUND — HOLD FOR 60 SECONDS!", 4.0f);
+            if (!WaveDirector.CanStartExfil)
+            {
+                ShowRewardToast($"EXFIL UNLOCKS AT WAVE {BalanceCatalog.ExfilUnlockWave}");
+                return false;
+            }
+
+            WaveDirector.EnterExfilSiege();
+            ExfilRemainingSeconds = BalanceCatalog.ExfilSiegeDurationSeconds;
+            relay?.NotifyExfilStarted();
+            SetBanner($"EXFIL CHOPPER INBOUND — HOLD FOR {BalanceCatalog.ExfilSiegeDurationSeconds:0} SECONDS!", 4.0f);
             return true;
+        }
+
+        public void BindExfilSiegeController(CoopExfilSiegeController controller)
+        {
+            _exfilSiegeController = controller;
+        }
+
+        public void BindMatchSummaryUi(CoopMatchSummaryUi summaryUi)
+        {
+            _matchSummaryUi = summaryUi;
+        }
+
+        public void SyncExfilRemainingSeconds(float seconds)
+        {
+            ExfilRemainingSeconds = Mathf.Max(0f, seconds);
+        }
+
+        public bool SpawnExfilSiegeZombie(ZombieArchetype archetype)
+        {
+            if (IsRemoteCoopClient || WaveDirector == null || Catalog == null)
+                return false;
+
+            int cap = Mathf.Min(WaveDirector.ActiveCap, WaveDirectorDomain.MaxActiveCap);
+            if (_activeAgents.Count >= cap)
+                return false;
+
+            int baseHp = WaveDirectorDomain.CalculateZombieBaseHealth(Math.Max(1, CurrentWave));
+            float mult = Catalog.Zombies.TryGetValue(archetype, out ZombieArchetypeSpec spec)
+                ? spec.HealthMultiplier
+                : 1.0f;
+            float hp = baseHp * mult;
+            int id = 90000 + (++_commandCounter);
+            SpawnZombieEntity(id, new QueuedZombieEntry(archetype, hp, requeuedEntityId: 0, originalMaxHealth: hp, isRequeued: false));
+            return true;
+        }
+
+        public void CompleteExfilVictory(float exfilDurationSeconds)
+        {
+            if (!IsRemoteCoopClient && WaveDirector != null && WaveDirector.Phase == MatchPhase.ExfilSiege)
+                WaveDirector.CompleteExfilVictory();
+
+            _spectatorCamera?.Deactivate();
+            ClearAllZombies();
+            SetBanner("EXFIL SUCCESSFUL — SURVIVED TO WAVE " + Math.Max(1, CurrentWave), 6.0f);
+
+            CoopPriorityAudioDirector audio = ResolvePriorityAudio();
+            if (audio != null && audio.Catalog != null && audio.Catalog.PowerGridOnlineClips != null && audio.Catalog.PowerGridOnlineClips.Length > 0)
+                audio.PlayStationCue(audio.Catalog.PowerGridOnlineClips, GetLocalAudioCueOrigin());
+
+            EnsureMatchEndedHandled(MatchPhase.VictoryExfil, exfilDurationSeconds);
+            MatchEnded?.Invoke(MatchPhase.VictoryExfil);
+        }
+
+        public void HandleExfilTimeoutEndlessFallback()
+        {
+            if (!IsRemoteCoopClient && WaveDirector != null && WaveDirector.Phase == MatchPhase.ExfilSiege)
+                WaveDirector.FallbackToEndlessFromExfil();
+
+            ExfilRemainingSeconds = 0f;
+            ClearAllZombies();
+            IntermissionRemainingSeconds = 7.0f;
+            ApplyPowerGridLighting(PowerGridOnline, blackout: false);
+            ResolvePriorityAudio()?.PlayUiDeniedCue();
+            SetBanner("EXFIL CHOPPER ABORTED — ENDLESS MODE ACTIVE", 5.0f);
+            EndlessFallbackTriggered?.Invoke();
+        }
+
+        public void HandleExfilVoteDeclinedEndless()
+        {
+            if (!IsRemoteCoopClient && WaveDirector != null && WaveDirector.CanStartExfil)
+                WaveDirector.EnterEndlessModeFromVote();
+
+            if (Phase == MatchPhase.EndlessMode)
+                IntermissionRemainingSeconds = Mathf.Max(IntermissionRemainingSeconds, 3.0f);
+
+            SetBanner("EXFIL DECLINED — ENDLESS MODE ACTIVE", 4.0f);
+        }
+
+        private CoopExfilSiegeController ResolveExfilSiegeController()
+        {
+            if (_exfilSiegeController != null)
+                return _exfilSiegeController;
+            _exfilSiegeController = CoopExfilSiegeController.ActiveController ?? GetComponent<CoopExfilSiegeController>() ?? FindAnyObjectByType<CoopExfilSiegeController>();
+            return _exfilSiegeController;
+        }
+
+        private CoopMatchSummaryUi ResolveMatchSummaryUi()
+        {
+            if (_matchSummaryUi != null)
+                return _matchSummaryUi;
+            _matchSummaryUi = CoopMatchSummaryUi.ActiveInstance ?? GetComponent<CoopMatchSummaryUi>() ?? FindAnyObjectByType<CoopMatchSummaryUi>();
+            return _matchSummaryUi;
+        }
+
+        private void HandleSquadWipeTransition(string customBanner = "SQUAD WIPE — MISSION FAILED")
+        {
+            _spectatorCamera?.Deactivate();
+            if (!IsRemoteCoopClient && WaveDirector != null && WaveDirector.Phase != MatchPhase.SquadWipe && WaveDirector.Phase != MatchPhase.VictoryExfil)
+                WaveDirector.TriggerSquadWipe();
+            ClearAllZombies();
+            SetBanner(customBanner, 6.0f);
+            EnsureMatchEndedHandled(MatchPhase.SquadWipe, 0f);
+            MatchEnded?.Invoke(MatchPhase.SquadWipe);
+        }
+
+        private void EnsureMatchEndedHandled(MatchPhase endPhase, float exfilDurationSeconds)
+        {
+            if (_matchEndSummaryHandled)
+                return;
+            _matchEndSummaryHandled = true;
+
+            bool isVictory = endPhase == MatchPhase.VictoryExfil;
+            int waveReached = Math.Max(1, CurrentWave);
+            CoopMatchSummaryData summaryData = null;
+
+            if (_sessionResilienceController != null)
+            {
+                _sessionResilienceController.CommitFinalMatchOutcome(
+                    isVictory,
+                    waveReached,
+                    exfilDurationSeconds,
+                    out _,
+                    out summaryData);
+            }
+
+            if (summaryData == null)
+            {
+                summaryData = new CoopMatchSummaryData
+                {
+                    IsVictory = isVictory,
+                    WaveReached = waveReached,
+                    ExfilDurationSeconds = isVictory ? exfilDurationSeconds : 0f,
+                    AccountLevel = 1
+                };
+            }
+
+            CoopMatchSummaryUi summaryUi = ResolveMatchSummaryUi();
+            if (summaryUi != null)
+                summaryUi.ShowSummary(summaryData);
+            else
+                _localPlayer?.SetCursorLock(false);
+        }
+
+        public void RetryMatchClean()
+        {
+            _matchEndSummaryHandled = false;
+            ResolveMatchSummaryUi()?.Hide(restoreCursorLock: true);
+            ResolveExfilSiegeController()?.ResetForMatchRetry();
+            _sessionResilienceController?.ResetSession();
+            RestartArena();
+        }
+
+        public void ReturnToLobbyOrSafeFallback()
+        {
+            _matchEndSummaryHandled = false;
+            ResolveMatchSummaryUi()?.Hide(restoreCursorLock: false);
+            ResolveExfilSiegeController()?.ResetForMatchRetry();
+            _spectatorCamera?.Deactivate();
+            ClearAllZombies();
+            ResetCombatFeedbackAndVfxPools();
+
+            if (CoopMatchSummaryUi.CanLoadLobbyScene())
+            {
+                SceneManager.LoadScene(CoopMatchSummaryUi.LobbySceneName);
+                return;
+            }
+
+            Debug.Log("[CoopZombies][S032] CZ_MainMenu_Lobby is not in build settings; falling back cleanly to match retry.");
+            RetryMatchClean();
+        }
+
+        public void BindRelayQuestController(CoopRelayQuestController controller)
+        {
+            _relayQuestController = controller;
+        }
+
+        private CoopRelayQuestController ResolveRelayQuestController()
+        {
+            if (_relayQuestController != null)
+                return _relayQuestController;
+            _relayQuestController = CoopRelayQuestController.ActiveController ?? GetComponent<CoopRelayQuestController>() ?? FindAnyObjectByType<CoopRelayQuestController>();
+            return _relayQuestController;
+        }
+
+        public void ShowQuestBanner(string text, float duration)
+        {
+            SetBanner(text, duration);
+        }
+
+        public int AwardRelayNodeCompletionReward(int nodeIndex)
+        {
+            if (Escrow == null || IsRemoteCoopClient)
+                return 0;
+
+            int rewardedCount = 0;
+            int localSpDelta = 0;
+            bool doubleSignal = IsDoubleSignalActive;
+
+            for (int slot = 1; slot <= CoopSnapshotCodec.MaxPlayers; slot++)
+            {
+                var pid = new MatchPlayerId(slot);
+                if (!Escrow.TryGetPlayer(pid, out PlayerMatchLedger ledger) || ledger.IsDead)
+                    continue;
+
+                var spCmd = new CommandId(0, 900_000L + (long)nodeIndex * 16L + slot);
+                var spTx = Escrow.AwardCombatAction(spCmd, pid, CombatRewardType.RelayQuestStep, doubleSignal);
+                var salvageCmd = new CommandId(0, 900_100L + (long)nodeIndex * 16L + slot);
+                var salvageTx = Escrow.GrantSalvage(salvageCmd, pid, BalanceCatalog.RelayRewardSalvage);
+
+                if (spTx.Succeeded || salvageTx.Succeeded)
+                    rewardedCount++;
+
+                if (pid == LocalPlayerId && spTx.Succeeded)
+                    localSpDelta = spTx.SignalPointsDelta;
+            }
+
+            if (rewardedCount > 0)
+            {
+                _economyNetworkAdapter?.PublishAuthoritativeLedgerSnapshot();
+                if (localSpDelta > 0)
+                    SpAwarded?.Invoke(localSpDelta, HitFeedbackTier.CriticalHead);
+                ShowRewardToast($"+{BalanceCatalog.RelayRewardSp} SP  +{BalanceCatalog.RelayRewardSalvage} SALVAGE");
+            }
+
+            return rewardedCount;
         }
 
         public PlayerMatchLedger GetLocalLedger() => Escrow?.GetPlayer(LocalPlayerId);
@@ -2394,11 +2640,7 @@ namespace LastSignal.CoopZombies.Runtime
 
         private void HandleReviveSquadWipeTriggered()
         {
-            _spectatorCamera?.Deactivate();
-            if (!IsRemoteCoopClient && WaveDirector != null && WaveDirector.Phase != MatchPhase.SquadWipe)
-                WaveDirector.TriggerSquadWipe();
-            ClearAllZombies();
-            SetBanner("SQUAD WIPE — PRESS [ENTER] TO RESTART", 999f);
+            HandleSquadWipeTransition();
         }
 
         internal void PublishStationNetworkState(bool force = false)
@@ -3753,6 +3995,18 @@ namespace LastSignal.CoopZombies.Runtime
             else if (!string.IsNullOrEmpty(active.path))
             {
                 SceneManager.LoadScene(active.name);
+            }
+            else
+            {
+                ClearAllZombies();
+                int playerCount = WaveDirector != null ? WaveDirector.PlayerCount : 1;
+                WaveDirector = new WaveDirectorDomain(Catalog, playerCount);
+                WaveDirector.StartMatch(playerCount);
+                ExfilRemainingSeconds = 0f;
+                IntermissionRemainingSeconds = 3.0f;
+                _relayQuestController?.Domain.Reset();
+                _relayQuestController?.PublishNetworkStateNow(force: true);
+                _localPlayer?.SetCursorLock(true);
             }
         }
 

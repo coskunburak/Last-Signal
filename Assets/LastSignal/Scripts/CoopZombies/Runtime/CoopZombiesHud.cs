@@ -139,6 +139,36 @@ namespace LastSignal.CoopZombies.Runtime
         private string _hostDropSummaryLine1 = string.Empty;
         private string _hostDropSummaryLine2 = string.Empty;
 
+        private bool _hasCachedObjective;
+        private bool _cachedObjectivePowerOnline;
+        private RelayQuestStage _cachedObjectiveStage = (RelayQuestStage)255;
+        private int _cachedObjectiveAligned = -1;
+        private int _cachedObjectiveActiveNode = -2;
+        private int _cachedObjectiveProgressPct = -1;
+        private bool _cachedObjectivePaused;
+        private int _cachedObjectiveWave = -1;
+        private bool _cachedObjectiveVoteActive;
+        private bool _cachedObjectiveOvertime;
+        private bool _cachedObjectiveEndless;
+        private string _objectiveLabel = "OBJECTIVE: Restore Facility Power Grid (1500 SP)";
+        private static readonly Color ObjectiveCyanColor = new Color(0.220f, 0.741f, 0.973f, 1f);
+        private static readonly Color ObjectiveAmberColor = new Color(0.95f, 0.72f, 0.22f, 1f);
+        private static readonly Color ObjectiveGreenColor = new Color(0.180f, 0.780f, 0.440f, 1f);
+
+        private int _cachedHudVoteSec = int.MinValue;
+        private int _cachedHudVoteYes = -1;
+        private int _cachedHudVoteNo = -1;
+        private bool _cachedHudLocalVoted;
+        private string _exfilVoteStripLabel = string.Empty;
+
+        private int _cachedHudSiegeSec = int.MinValue;
+        private int _cachedHudOvertimeSec = int.MinValue;
+        private int _cachedHudPadZombies = -1;
+        private bool _cachedHudSiegeOvertime;
+        private string _exfilSiegeStripLabel = string.Empty;
+
+        public string CurrentObjectiveLabel => _objectiveLabel;
+
         public CoopHitmarkerPresenter HitmarkerPresenter => ResolveHitmarkerPresenter();
 
         public void ConfigureReferences(
@@ -321,6 +351,7 @@ namespace LastSignal.CoopZombies.Runtime
                 return;
 
             bool showHostDropModal = CoopSessionResilienceController.IsActiveHostDropModalVisible;
+            bool showMatchSummary = CoopMatchSummaryUi.ActiveInstance != null && CoopMatchSummaryUi.ActiveInstance.IsVisible;
             bool isRepaint = Event.current.type == EventType.Repaint;
             if (!isRepaint && !showHostDropModal)
                 return;
@@ -328,7 +359,7 @@ namespace LastSignal.CoopZombies.Runtime
             float w = Screen.width;
             float h = Screen.height;
 
-            if (isRepaint)
+            if (isRepaint && !showMatchSummary)
             {
                 if (_match == null) _match = CoopZombieMatchController.Instance;
                 if (_match != null && _player != null && _player.Loadout != null)
@@ -378,6 +409,11 @@ namespace LastSignal.CoopZombies.Runtime
             // Center Crosshair, 4-Tier Hitmarker, & Pooled Floating +SP Toasts
             float cx = w * 0.5f;
             float cy = h * 0.5f;
+
+            // Top-Center: S031 1-Line Guided Relay Quest Objective Tracker + S032 Exfil Vote / Siege Strip
+            DrawObjectiveTracker(cx, _match);
+            DrawExfilVoteAndSiegeStrip(cx, _match);
+
             CoopHitmarkerPresenter presenter = ResolveHitmarkerPresenter();
             if (presenter != null)
                 presenter.RenderOverlay(w, h, _centerStyle);
@@ -1119,6 +1155,249 @@ namespace LastSignal.CoopZombies.Runtime
             var btnRect = new Rect(x + (modalW - 280f) * 0.5f, y + modalH - 64f, 280f, 38f);
             if (GUI.Button(btnRect, HostDropReturnButtonLabel))
                 CoopSessionResilienceController.DismissActiveHostDropModal();
+        }
+
+        private void DrawObjectiveTracker(float cx, CoopZombieMatchController match)
+        {
+            string label = RefreshObjectiveLabel(match, out Color textColor);
+            if (string.IsNullOrEmpty(label))
+                return;
+
+            DrawPanel(new Rect(cx - 285f, 18f, 570f, 34f), new Color(0.05f, 0.07f, 0.10f, 0.82f));
+            GUI.color = textColor;
+            GUI.Label(new Rect(cx - 275f, 21f, 550f, 28f), label, _centerStyle);
+            GUI.color = Color.white;
+        }
+
+        private void DrawExfilVoteAndSiegeStrip(float cx, CoopZombieMatchController match)
+        {
+            if (match == null)
+                return;
+
+            CoopExfilSiegeController siege = match.ExfilSiegeController ?? CoopExfilSiegeController.ActiveController;
+            if (siege == null)
+                return;
+
+            if (siege.IsVoteActive)
+            {
+                int voteSec = Mathf.Max(0, Mathf.CeilToInt(siege.VoteRemainingSeconds));
+                int yes = siege.YesVoteCount;
+                int no = siege.NoVoteCount;
+                bool localVoted = siege.LocalPlayerHasVoted;
+
+                if (_cachedHudVoteSec != voteSec || _cachedHudVoteYes != yes || _cachedHudVoteNo != no || _cachedHudLocalVoted != localVoted)
+                {
+                    _cachedHudVoteSec = voteSec;
+                    _cachedHudVoteYes = yes;
+                    _cachedHudVoteNo = no;
+                    _cachedHudLocalVoted = localVoted;
+
+                    _scratchSb.Clear();
+                    _scratchSb.Append("EXFIL VOTE (");
+                    _scratchSb.Append(voteSec);
+                    _scratchSb.Append("s) — YES: ");
+                    _scratchSb.Append(yes);
+                    _scratchSb.Append(" / NO: ");
+                    _scratchSb.Append(no);
+                    if (!localVoted)
+                        _scratchSb.Append("   |   [F1/Y] ACCEPT   [F2/N] DECLINE");
+                    else
+                        _scratchSb.Append("   |   VOTE RECORDED");
+                    _exfilVoteStripLabel = _scratchSb.ToString();
+                }
+
+                DrawPanel(new Rect(cx - 310f, 56f, 620f, 34f), new Color(0.05f, 0.14f, 0.10f, 0.90f));
+                GUI.color = ObjectiveGreenColor;
+                GUI.Label(new Rect(cx - 300f, 59f, 600f, 28f), _exfilVoteStripLabel, _centerStyle);
+                GUI.color = Color.white;
+                return;
+            }
+
+            if (match.Phase == MatchPhase.ExfilSiege)
+            {
+                bool isOvertime = siege.IsOvertimeActive;
+                int padZombies = Mathf.Max(0, siege.RemainingPadZombieCount);
+                int sec = isOvertime
+                    ? Mathf.Max(0, Mathf.CeilToInt(siege.OvertimeRemainingSeconds))
+                    : Mathf.Max(0, Mathf.CeilToInt(siege.ExfilRemainingSeconds));
+
+                if (_cachedHudSiegeOvertime != isOvertime ||
+                    _cachedHudPadZombies != padZombies ||
+                    (isOvertime ? _cachedHudOvertimeSec != sec : _cachedHudSiegeSec != sec))
+                {
+                    _cachedHudSiegeOvertime = isOvertime;
+                    _cachedHudPadZombies = padZombies;
+                    if (isOvertime)
+                        _cachedHudOvertimeSec = sec;
+                    else
+                        _cachedHudSiegeSec = sec;
+
+                    _scratchSb.Clear();
+                    if (isOvertime)
+                    {
+                        _scratchSb.Append("OVERTIME — ");
+                        _scratchSb.Append(sec);
+                        _scratchSb.Append("s   |   CLEAR EXFIL PAD: ");
+                        _scratchSb.Append(padZombies);
+                        _scratchSb.Append(" LEFT");
+                    }
+                    else
+                    {
+                        int mins = sec / 60;
+                        int remSec = sec % 60;
+                        _scratchSb.Append("EXFIL SIEGE — ");
+                        if (mins < 10) _scratchSb.Append('0');
+                        _scratchSb.Append(mins);
+                        _scratchSb.Append(':');
+                        if (remSec < 10) _scratchSb.Append('0');
+                        _scratchSb.Append(remSec);
+                        _scratchSb.Append("   |   PAD ZOMBIES: ");
+                        _scratchSb.Append(padZombies);
+                    }
+                    _exfilSiegeStripLabel = _scratchSb.ToString();
+                }
+
+                Color bg = isOvertime ? new Color(0.28f, 0.10f, 0.06f, 0.90f) : new Color(0.05f, 0.14f, 0.10f, 0.88f);
+                DrawPanel(new Rect(cx - 260f, 56f, 520f, 34f), bg);
+                GUI.color = isOvertime ? ObjectiveAmberColor : ObjectiveGreenColor;
+                GUI.Label(new Rect(cx - 250f, 59f, 500f, 28f), _exfilSiegeStripLabel, _centerStyle);
+                GUI.color = Color.white;
+            }
+        }
+
+        public string RefreshObjectiveLabel(CoopZombieMatchController match, out Color accentColor)
+        {
+            bool powerOnline = match != null && match.PowerGridOnline;
+            int wave = match != null ? match.CurrentWave : 1;
+            CoopRelayQuestController relay = match != null ? match.RelayQuestController : CoopRelayQuestController.ActiveController;
+            CoopExfilSiegeController siege = match != null ? match.ExfilSiegeController : CoopExfilSiegeController.ActiveController;
+
+            RelayQuestStage stage = relay != null
+                ? relay.Stage
+                : (powerOnline ? RelayQuestStage.AlignNodes : RelayQuestStage.AwaitPower);
+            int aligned = relay != null ? relay.AlignedNodeCount : 0;
+            int activeNode = relay != null ? relay.ActiveNodeIndex : -1;
+            int progressPct = relay != null && activeNode >= 0
+                ? Mathf.Clamp(Mathf.RoundToInt(relay.ActiveProgress01 * 100f), 0, 100)
+                : 0;
+            bool paused = relay != null && relay.IsActiveNodePaused;
+            bool voteActive = siege != null && siege.IsVoteActive;
+            bool overtimeActive = siege != null && siege.IsOvertimeActive;
+            bool endlessActive = match != null && match.WaveDirector != null && match.WaveDirector.IsEndlessModeSelected && match.Phase != MatchPhase.ExfilSiege && match.Phase != MatchPhase.VictoryExfil;
+
+            if (stage == RelayQuestStage.ExfilInProgress || (match != null && match.Phase == MatchPhase.ExfilSiege))
+            {
+                accentColor = overtimeActive ? ObjectiveAmberColor : ObjectiveGreenColor;
+                stage = RelayQuestStage.ExfilInProgress;
+            }
+            else if (!powerOnline)
+            {
+                accentColor = ObjectiveAmberColor;
+            }
+            else if (aligned < BalanceCatalog.RelayNodeCount)
+            {
+                accentColor = paused ? ObjectiveAmberColor : ObjectiveCyanColor;
+            }
+            else if (wave >= BalanceCatalog.ExfilMinWave)
+            {
+                accentColor = ObjectiveGreenColor;
+            }
+            else
+            {
+                accentColor = ObjectiveCyanColor;
+            }
+
+            if (_hasCachedObjective &&
+                _cachedObjectivePowerOnline == powerOnline &&
+                _cachedObjectiveStage == stage &&
+                _cachedObjectiveAligned == aligned &&
+                _cachedObjectiveActiveNode == activeNode &&
+                _cachedObjectiveProgressPct == progressPct &&
+                _cachedObjectivePaused == paused &&
+                _cachedObjectiveWave == wave &&
+                _cachedObjectiveVoteActive == voteActive &&
+                _cachedObjectiveOvertime == overtimeActive &&
+                _cachedObjectiveEndless == endlessActive)
+            {
+                return _objectiveLabel;
+            }
+
+            _hasCachedObjective = true;
+            _cachedObjectivePowerOnline = powerOnline;
+            _cachedObjectiveStage = stage;
+            _cachedObjectiveAligned = aligned;
+            _cachedObjectiveActiveNode = activeNode;
+            _cachedObjectiveProgressPct = progressPct;
+            _cachedObjectivePaused = paused;
+            _cachedObjectiveWave = wave;
+            _cachedObjectiveVoteActive = voteActive;
+            _cachedObjectiveOvertime = overtimeActive;
+            _cachedObjectiveEndless = endlessActive;
+
+            _scratchSb.Clear();
+            if (stage == RelayQuestStage.ExfilCompleted)
+            {
+                _scratchSb.Append("OBJECTIVE: Extraction Complete");
+            }
+            else if (stage == RelayQuestStage.ExfilInProgress)
+            {
+                _scratchSb.Append(overtimeActive
+                    ? "OBJECTIVE: OVERTIME — Clear Exfil Pad"
+                    : "OBJECTIVE: Hold Exfil Zone");
+            }
+            else if (voteActive)
+            {
+                _scratchSb.Append("OBJECTIVE: Squad Exfil Vote in Progress");
+            }
+            else if (!powerOnline)
+            {
+                _scratchSb.Append("OBJECTIVE: Restore Facility Power Grid (");
+                _scratchSb.Append(BalanceCatalog.GeneratorActivationCostSp);
+                _scratchSb.Append(" SP)");
+            }
+            else if (aligned < BalanceCatalog.RelayNodeCount)
+            {
+                _scratchSb.Append("OBJECTIVE: Align Relay Nodes (");
+                _scratchSb.Append(aligned);
+                _scratchSb.Append('/');
+                _scratchSb.Append(BalanceCatalog.RelayNodeCount);
+                _scratchSb.Append(')');
+
+                if (activeNode >= 0)
+                {
+                    if (paused)
+                    {
+                        _scratchSb.Append(" — [PAUSED — Return to 8m Ring]");
+                    }
+                    else
+                    {
+                        _scratchSb.Append(" — [Active: ");
+                        _scratchSb.Append(progressPct);
+                        _scratchSb.Append("%]");
+                    }
+                }
+            }
+            else if (wave < BalanceCatalog.ExfilMinWave)
+            {
+                _scratchSb.Append("OBJECTIVE: Survive to Wave ");
+                _scratchSb.Append(BalanceCatalog.ExfilMinWave);
+                _scratchSb.Append(" for Exfil (Current: Wave ");
+                _scratchSb.Append(wave);
+                _scratchSb.Append(')');
+            }
+            else if (endlessActive)
+            {
+                _scratchSb.Append("OBJECTIVE: Endless Mode — Survive or Re-Trigger Exfil Radio (Wave ");
+                _scratchSb.Append(wave);
+                _scratchSb.Append(')');
+            }
+            else
+            {
+                _scratchSb.Append("OBJECTIVE: Exfil Ready — Activate Exfil Radio");
+            }
+
+            _objectiveLabel = _scratchSb.ToString();
+            return _objectiveLabel;
         }
     }
 }

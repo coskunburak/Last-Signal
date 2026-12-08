@@ -479,6 +479,25 @@ namespace LastSignal.CoopZombies.Domain
         public const float ArenaTrapCooldownSeconds = 45.0f;
         public const float ArenaTrapBossStunSeconds = 2.0f;
 
+        // S031 Guided 3-Step Relay Quest & Wave 15+ Exfil Contract (BL-CZ-QST-01..04)
+        public const int RelayNodeCount = 3;
+        public const float RelayDefenseRadiusMeters = 8.0f;
+        public const float RelayDefenseDurationSeconds = 20.0f;
+        public const float RelayExtraTeammateSpeedBonus = 0.15f;
+        public const float RelayPauseGraceSeconds = 8.0f;
+        public const float RelayDecayRatePerSecond = 0.03f;
+        public const int RelayRewardSp = 500;
+        public const int RelayRewardSalvage = 25;
+        public const int ExfilMinWave = 15;
+        public const int ExfilUnlockWave = ExfilMinWave;
+        public const float ExfilVoteDurationSeconds = 15.0f;
+        public const float ExfilSiegeDurationSeconds = 90.0f;
+        public const float ExfilOvertimeGraceSeconds = 15.0f;
+        public const float ExfilSignalHuskSpawnAtRemainingSeconds = 60.0f;
+        public const float ExfilPadRadiusMeters = 15.0f;
+        public const float ExfilXpMultiplier = 1.50f;
+        public const float ExfilVictoryXpMultiplier = ExfilXpMultiplier;
+
         private readonly Dictionary<ZombieArchetype, ZombieArchetypeSpec> _zombies =
             new Dictionary<ZombieArchetype, ZombieArchetypeSpec>();
         private readonly Dictionary<WeaponId, WeaponSpec> _weapons =
@@ -794,6 +813,21 @@ namespace LastSignal.CoopZombies.Domain
                 DoubleSignalDurationSeconds, InstaDismemberDurationSeconds, InstaDismemberBossDamageMultiplier,
                 CarpenterRewardSp, PowerSurgeDurationSeconds, PowerSurgeStaminaRegenMultiplier,
                 ArenaTrapCostSp, ArenaTrapActiveSeconds, ArenaTrapCooldownSeconds, ArenaTrapBossStunSeconds);
+
+            sb.AppendFormat(
+                CultureInfo.InvariantCulture,
+                "Q:{0}|{1:F4}|{2:F4}|{3:F4}|{4:F4}|{5:F4}|{6}|{7}|{8}|{9:F4}|{10:F4}|{11:F4}\n",
+                RelayNodeCount, RelayDefenseRadiusMeters, RelayDefenseDurationSeconds,
+                RelayExtraTeammateSpeedBonus, RelayPauseGraceSeconds, RelayDecayRatePerSecond,
+                RelayRewardSp, RelayRewardSalvage, ExfilMinWave,
+                ExfilSiegeDurationSeconds, ExfilOvertimeGraceSeconds, ExfilXpMultiplier);
+
+            sb.AppendFormat(
+                CultureInfo.InvariantCulture,
+                "E:{0}|{1:F4}|{2:F4}|{3:F4}|{4:F4}|{5:F4}|{6:F4}\n",
+                ExfilUnlockWave, ExfilVoteDurationSeconds, ExfilSiegeDurationSeconds,
+                ExfilOvertimeGraceSeconds, ExfilSignalHuskSpawnAtRemainingSeconds,
+                ExfilPadRadiusMeters, ExfilVictoryXpMultiplier);
 
             using (var sha = SHA256.Create())
             {

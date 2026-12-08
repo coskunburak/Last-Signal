@@ -164,12 +164,12 @@ status: ACTIVE_72_SPRINT_144_DAY_INDEX
 - **Day `D060` Focus:** Execute Negative Checksum Mismatch & Host-Drop XP Preservation Tests → Run Full Static Audits + .NET 9 + EditMode Regression Suite → Sign Gate G2 Receipt & Unlock Phase P03 (Full Loop & Steam P2P)
 - **Primary Artifacts:** Domain: `CoopG2CertificationDomain.cs` | Runtime: `CoopNetworkBandwidthAuditor.cs, CoopProfilerMarkers.cs, NgoTransportAdapter.cs, CoopMppmSessionBootstrapper.cs` | QA: `S030_MPPM_4P_Stress_Test_and_G2_Signoff_VerificationTests.cs (8), CoopG2CertificationEditModeTests.cs (4), CoopMppmNetcodeIntegrationSuite.cs (5), Gate_G2/01_Gate_G2_Signoff_Receipt.md`
 ### `S031` (`D061–D062`) — [Guided 3-Step Relay Quest State Machine (Power -> 3x 20s Node Defenses)](sprints/S031_Guided_Relay_Quest_State_Machine.md)
-- **Phase / Gate / Status:** `P03` · Gate `G3` · **`PLANNED`** · Traceability: `REQ-VIS-002, ADR-006`
+- **Phase / Gate / Status:** `P03` · Gate `G3` · **`COMPLETED`** *(Bucket A `289/289` + Static Audits `PASS` + Authoring `0` err + EditMode `289/289` + S031 PlayMode `3/3` `PASS`)* · Traceability: `REQ-VIS-002, ADR-006`
 - **Day `D061` Focus:** Implement Pure C# CoopRelayQuestDomain & Unit Tests (.NET 9) → Build CoopRelayNodeInteractable with 8m Ring Progress & Solo Pause Grace → Scale Defense Speed (+15% per Extra Teammate) & Award +500 SP / +25 Salvage
 - **Day `D062` Focus:** Add Diegetic Cyan Sky-Beam VFX & HUD 1-Line Objective Tracker → Verify Shared Squad Progress Survives Carrier Bleedout → Test Full Step 1-2 Completion in Both 1P Solo & 4P MPPM
 - **Primary Artifacts:** Domain: `CoopRelayQuestDomain.cs` | Runtime: `CoopRelayQuestController.cs, CoopRelayNodeInteractable.cs` | QA: `CoopRelayQuestDomainTests.cs, CoopRelayAndExfilSoloPlayModeTests.cs`
 ### `S032` (`D063–D064`) — [Wave 15+ 90s Exfil Siege, Squad Vote, Endless Mode & Victory/Wipe Flow](sprints/S032_Wave15_Exfil_Siege_and_Endless.md)
-- **Phase / Gate / Status:** `P03` · Gate `G3` · **`PLANNED`** · Traceability: `REQ-VIS-002, REQ-SAV-001, ADR-006`
+- **Phase / Gate / Status:** `P03` · Gate `G3` · **`COMPLETED`** · Traceability: `REQ-VIS-002, REQ-SAV-001, ADR-006`
 - **Day `D063` Focus:** Wire CoopExfilRadioInteractable Unlock Gate (Wave >= 15 && All 3 Nodes) → Implement Non-Blocking 15s Squad Exfil Vote (Majority Wins, Tie=Endless) → Implement 90s Exfil Siege Accelerated Spawns, Green Flare Pad & SignalHusk
 - **Day `D064` Focus:** Handle Exfil Victory (1.5x XP) vs. Exfil Timeout (Safe Endless Fallback) → Build Post-Match Summary Screen (Stats, XP Gain, Mastery, Retry/Lobby) → Verify Full Wave 15 Exfil & Endless Transitions in 1P & 4P MPPM
 - **Primary Artifacts:** Domain: `CoopRelayQuestDomain.cs, WaveDirectorDomain.cs` | Runtime: `CoopExfilSiegeController.cs, CoopMatchSummaryUi.cs` | QA: `CoopRelayAndExfilSoloPlayModeTests.cs`
