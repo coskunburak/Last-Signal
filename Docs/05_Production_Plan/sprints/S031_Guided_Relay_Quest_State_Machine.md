@@ -7,7 +7,7 @@ date: 2026-12-02
 language: en
 phase: P03
 days: D061-D062
-status: PLANNED
+status: COMPLETED
 paid_assets: "0 (Asset-Free-First — Zero Paid POLYGON Before G3)"
 target_gate: G3
 traceability: [REQ-VIS-002, ADR-006]
@@ -16,7 +16,7 @@ traceability: [REQ-VIS-002, ADR-006]
 # `S031` — Guided 3-Step Relay Quest State Machine (Power -> 3x 20s Node Defenses)
 
 > **Phase:** [P03 — Guided Relay Quest, Exfil, Steam P2P, UI & Asset-Free Master](../phases/P03_Full_Loop_Steam_and_Graybox.md) · **Timeline:** `D061–D062 (2 Focused Engineering Days / ~10–12 Net Hours)` · **Target Gate:** **`G3`**
-> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`PLANNED`**
+> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`COMPLETED`**
 > **Engine Baseline:** Unity `6000.5.0f1` · `URP 17.5.0` · New Input System (`activeInputHandler: 1`) · Pure C# Domain (`noEngineReferences: true`)
 
 ---

@@ -84,6 +84,15 @@ Verifies `REQ-VIS-003` (Wall Buys + Overclock cleanly carry Wave 15 Exfil and Wa
 | **Ammo Mod** | `Incendiary` / `CryoSlow` / `ArcChain` / `ArmorShred` | `1500` | `60` | Powered required |
 | **Tactical** | Armor (`100 AP`) / Lethal / `Noise Decoy` / Solo Self-Revive | `0` | `50 / 50 / 75 / 150` | Overclock Bench |
 
+### 4.1 Guided Relay Quest & Exfil Parameters (`BL-CZ-QST-01..04`)
+
+| Balance ID | Parameter | Value | Notes |
+|---|---|---:|---|
+| `BL-CZ-QST-01` | `RelayNodeCount / DefenseDuration / Radius` | `3 nodes / 20.0 s / 8.0 m` | `+15%` fill rate per extra living teammate inside ring; `8.0 s` pause grace, `-3%/s` decay thereafter |
+| `BL-CZ-QST-02` | `RelayRewardSp / RelayRewardSalvage` | `+500 SP / +25 Salvage` | Squad-wide per aligned node |
+| `BL-CZ-QST-03` | `ExfilUnlockWave / Vote / Siege / Overtime / PadRadius / SignalHuskAt` | `Wave 15 / 15.0 s / 90.0 s / 15.0 s / 15.0 m / 60.0 s` | Requires `3/3` Relay Nodes aligned + `CurrentWave >= 15`; SignalHusk spawns at `60.0 s` remaining |
+| `BL-CZ-QST-04` | `ExfilVictoryXpMultiplier` | `1.50x` | Applied on `VictoryExfil` in `MetaProfileStore` |
+
 ---
 
 ## Technical Data Contract & C# Architecture Blueprint

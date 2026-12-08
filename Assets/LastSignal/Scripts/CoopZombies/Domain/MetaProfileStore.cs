@@ -17,7 +17,65 @@ namespace LastSignal.CoopZombies.Domain
         public Dictionary<string, int> WeaponKills { get; } = new Dictionary<string, int>(StringComparer.Ordinal);
         public Dictionary<string, int> WeaponHeadshots { get; } = new Dictionary<string, int>(StringComparer.Ordinal);
         public Dictionary<string, int> MapHighestWave { get; } = new Dictionary<string, int>(StringComparer.Ordinal);
+        public Dictionary<string, float> MapFastestExfilSeconds { get; } = new Dictionary<string, float>(StringComparer.Ordinal);
         public HashSet<string> MapExfilBadges { get; } = new HashSet<string>(StringComparer.Ordinal);
+    }
+
+    public readonly struct MatchOutcomeCommitReceipt
+    {
+        public bool IsVictoryExfil { get; }
+        public long BaseXp { get; }
+        public long FinalXp { get; }
+        public long BonusXp { get; }
+        public long AccountXpAfter { get; }
+        public int AccountLevelAfter { get; }
+        public int HighestWaveReached { get; }
+        public float ExfilDurationSeconds { get; }
+        public bool NewFastestExfilRecord { get; }
+        public string ExfilBadgeId { get; }
+        public long ProfileGeneration { get; }
+
+        public MatchOutcomeCommitReceipt(
+            bool isVictoryExfil,
+            long baseXp,
+            long finalXp,
+            long bonusXp,
+            long accountXpAfter,
+            int accountLevelAfter,
+            int highestWaveReached,
+            float exfilDurationSeconds,
+            bool newFastestExfilRecord,
+            string exfilBadgeId,
+            long profileGeneration)
+        {
+            IsVictoryExfil = isVictoryExfil;
+            BaseXp = baseXp;
+            FinalXp = finalXp;
+            BonusXp = bonusXp;
+            AccountXpAfter = accountXpAfter;
+            AccountLevelAfter = accountLevelAfter;
+            HighestWaveReached = highestWaveReached;
+            ExfilDurationSeconds = exfilDurationSeconds;
+            NewFastestExfilRecord = newFastestExfilRecord;
+            ExfilBadgeId = exfilBadgeId ?? string.Empty;
+            ProfileGeneration = profileGeneration;
+        }
+
+        public MatchOutcomeCommitReceipt WithDisplayXpBreakdown(long totalBaseXp, long totalFinalXp, long totalBonusXp)
+        {
+            return new MatchOutcomeCommitReceipt(
+                IsVictoryExfil,
+                totalBaseXp,
+                totalFinalXp,
+                totalBonusXp,
+                AccountXpAfter,
+                AccountLevelAfter,
+                HighestWaveReached,
+                ExfilDurationSeconds,
+                NewFastestExfilRecord,
+                ExfilBadgeId,
+                ProfileGeneration);
+        }
     }
 
     public enum ProfileLoadStatus
@@ -193,6 +251,132 @@ namespace LastSignal.CoopZombies.Domain
             return profile;
         }
 
+        public static string ResolveExfilBadgeId(string mapId)
+        {
+            string trimmed = string.IsNullOrWhiteSpace(mapId) ? "ash_creek" : mapId.Trim();
+            if (trimmed.StartsWith("map_", StringComparison.OrdinalIgnoreCase))
+                trimmed = trimmed.Substring(4);
+            if (string.IsNullOrWhiteSpace(trimmed))
+                trimmed = "ash_creek";
+            return trimmed + "_exfil";
+        }
+
+        public MetaProfileData CommitMatchOutcome(
+            SteamAccountId accountId,
+            long baseEarnedXp,
+            bool isVictoryExfil,
+            IReadOnlyDictionary<string, int> weaponKillsDelta,
+            IReadOnlyDictionary<string, int> weaponHeadshotsDelta,
+            string mapId,
+            int highestWaveReached,
+            float exfilDurationSeconds,
+            out MatchOutcomeCommitReceipt receipt)
+        {
+            long finalXp = CoopRelayQuestDomain.ComputeExfilMatchXp(baseEarnedXp, isVictoryExfil);
+            long bonusXp = Math.Max(0L, finalXp - Math.Max(0L, baseEarnedXp));
+            return CommitMatchOutcome(
+                accountId,
+                baseXpToAdd: Math.Max(0L, baseEarnedXp),
+                isVictoryExfil,
+                exfilBonusXpOverride: bonusXp,
+                weaponKillsDelta,
+                weaponHeadshotsDelta,
+                mapId,
+                highestWaveReached,
+                exfilDurationSeconds,
+                out receipt);
+        }
+
+        public MetaProfileData CommitMatchOutcome(
+            SteamAccountId accountId,
+            long baseXpToAdd,
+            bool isVictoryExfil,
+            long exfilBonusXpOverride,
+            IReadOnlyDictionary<string, int> weaponKillsDelta,
+            IReadOnlyDictionary<string, int> weaponHeadshotsDelta,
+            string mapId,
+            int highestWaveReached,
+            float exfilDurationSeconds,
+            out MatchOutcomeCommitReceipt receipt)
+        {
+            ProfileLoadResult load = LoadOrRecover(accountId);
+            MetaProfileData profile = load.Profile;
+
+            long safeBase = Math.Max(0L, baseXpToAdd);
+            long safeBonus = isVictoryExfil ? Math.Max(0L, exfilBonusXpOverride) : 0L;
+            long totalAdded = safeBase + safeBonus;
+            if (totalAdded > 0L)
+                profile.AccountXp += totalAdded;
+
+            if (weaponKillsDelta != null)
+            {
+                foreach (var kv in weaponKillsDelta)
+                {
+                    if (kv.Value <= 0 || string.IsNullOrWhiteSpace(kv.Key)) continue;
+                    profile.WeaponKills.TryGetValue(kv.Key, out int existing);
+                    profile.WeaponKills[kv.Key] = existing + kv.Value;
+                }
+            }
+
+            if (weaponHeadshotsDelta != null)
+            {
+                foreach (var kv in weaponHeadshotsDelta)
+                {
+                    if (kv.Value <= 0 || string.IsNullOrWhiteSpace(kv.Key)) continue;
+                    profile.WeaponHeadshots.TryGetValue(kv.Key, out int existing);
+                    profile.WeaponHeadshots[kv.Key] = existing + kv.Value;
+                }
+            }
+
+            string trimmedMapId = string.IsNullOrWhiteSpace(mapId)
+                ? CoopSessionResilienceConstants.DefaultMapId
+                : mapId.Trim();
+
+            if (highestWaveReached > 0)
+            {
+                profile.MapHighestWave.TryGetValue(trimmedMapId, out int existingWave);
+                profile.MapHighestWave[trimmedMapId] = Math.Max(existingWave, highestWaveReached);
+            }
+
+            bool newFastestRecord = false;
+            string badgeId = string.Empty;
+            float validExfilDuration = !float.IsNaN(exfilDurationSeconds) && !float.IsInfinity(exfilDurationSeconds) && exfilDurationSeconds > 0f
+                ? exfilDurationSeconds
+                : 0f;
+
+            if (isVictoryExfil)
+            {
+                badgeId = ResolveExfilBadgeId(trimmedMapId);
+                profile.MapExfilBadges.Add(badgeId);
+
+                if (validExfilDuration > 0f)
+                {
+                    if (!profile.MapFastestExfilSeconds.TryGetValue(trimmedMapId, out float existingFastest) ||
+                        validExfilDuration < existingFastest)
+                    {
+                        profile.MapFastestExfilSeconds[trimmedMapId] = validExfilDuration;
+                        newFastestRecord = true;
+                    }
+                }
+            }
+
+            SaveAtomic(profile);
+
+            receipt = new MatchOutcomeCommitReceipt(
+                isVictoryExfil,
+                safeBase,
+                totalAdded,
+                safeBonus,
+                profile.AccountXp,
+                profile.AccountLevel,
+                highestWaveReached,
+                validExfilDuration,
+                newFastestRecord,
+                badgeId,
+                profile.Generation);
+            return profile;
+        }
+
         private static string SerializeCanonical(MetaProfileData p)
         {
             var sb = new StringBuilder(512);
@@ -215,6 +399,11 @@ namespace LastSignal.CoopZombies.Domain
             mKeys.Sort(StringComparer.Ordinal);
             foreach (string mk in mKeys)
                 sb.AppendFormat(CultureInfo.InvariantCulture, "MW:{0}={1}\n", mk, p.MapHighestWave[mk]);
+
+            var meKeys = new List<string>(p.MapFastestExfilSeconds.Keys);
+            meKeys.Sort(StringComparer.Ordinal);
+            foreach (string mek in meKeys)
+                sb.AppendFormat(CultureInfo.InvariantCulture, "ME:{0}={1:F3}\n", mek, p.MapFastestExfilSeconds[mek]);
 
             var badges = new List<string>(p.MapExfilBadges);
             badges.Sort(StringComparer.Ordinal);
@@ -288,6 +477,19 @@ namespace LastSignal.CoopZombies.Domain
                     if (eq <= 3 || !int.TryParse(line.Substring(eq + 1), NumberStyles.Integer, CultureInfo.InvariantCulture, out int highestWave))
                         return false;
                     parsed.MapHighestWave[line.Substring(3, eq - 3)] = highestWave;
+                }
+                else if (line.StartsWith("ME:", StringComparison.Ordinal))
+                {
+                    int eq = line.IndexOf('=');
+                    if (eq <= 3 ||
+                        !float.TryParse(line.Substring(eq + 1), NumberStyles.Float, CultureInfo.InvariantCulture, out float fastestExfil) ||
+                        float.IsNaN(fastestExfil) ||
+                        float.IsInfinity(fastestExfil) ||
+                        fastestExfil <= 0f)
+                    {
+                        return false;
+                    }
+                    parsed.MapFastestExfilSeconds[line.Substring(3, eq - 3)] = fastestExfil;
                 }
                 else if (line.StartsWith("MB=", StringComparison.Ordinal))
                 {

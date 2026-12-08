@@ -45,5 +45,9 @@ namespace LastSignal.CoopZombies.Runtime.Diagnostics
         public static readonly ProfilerMarker ResilienceHostDropFlush   = new("LastSignal.Net.ResilienceHostDropFlush");
         public static readonly ProfilerMarker NetworkBandwidthAudit     = new("LastSignal.Net.BandwidthAudit80KBps");
         public static readonly ProfilerMarker G2StressSoakTick          = new("LastSignal.Net.G2StressSoakTick");
+        public static readonly ProfilerMarker RelayQuestTick            = new("LastSignal.Quest.RelayTick30Hz");
+        public static readonly ProfilerMarker RelayQuestVisualSync      = new("LastSignal.Quest.RelayVisualSync");
+        public static readonly ProfilerMarker ExfilSiegeTick            = new("LastSignal.Exfil.SiegeTick30Hz");
+        public static readonly ProfilerMarker ExfilPadScan              = new("LastSignal.Exfil.PadZombieScan");
     }
 }

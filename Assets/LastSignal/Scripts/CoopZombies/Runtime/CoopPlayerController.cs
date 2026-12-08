@@ -820,6 +820,9 @@ namespace LastSignal.CoopZombies.Runtime
 
         private void HandleCursorLockToggle()
         {
+            if (CoopMatchSummaryUi.ActiveInstance != null && CoopMatchSummaryUi.ActiveInstance.IsVisible)
+                return;
+
             if (_overclockOverlay != null && (_overclockOverlay.IsOpen || _overclockOverlay.LastClosedFrame == Time.frameCount))
                 return;
 

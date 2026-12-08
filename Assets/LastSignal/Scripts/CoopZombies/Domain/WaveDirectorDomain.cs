@@ -97,6 +97,7 @@ namespace LastSignal.CoopZombies.Domain
         public int PlayerCount { get; private set; }
         public int LastDisconnectTrimmedCount { get; private set; }
         public int DisconnectScaleCount { get; private set; }
+        public bool IsEndlessModeSelected { get; private set; }
         public bool IsLateJoinWindowOpen =>
             CurrentWave <= CoopConnectionApprovalCodec.MaxLateJoinWave &&
             Phase != MatchPhase.SquadWipe &&
@@ -108,7 +109,11 @@ namespace LastSignal.CoopZombies.Domain
         public int RemainingTotal => PendingInQueue + ActiveCount;
         public bool IsBlackoutWave => CurrentWave > 0 && CurrentWave % 5 == 0;
         public bool CanStartExfil => CurrentWave >= ExfilUnlockWave &&
-            (Phase == MatchPhase.Intermission || Phase == MatchPhase.Active || Phase == MatchPhase.Spawning || Phase == MatchPhase.BlackoutWave);
+            (Phase == MatchPhase.Intermission ||
+             Phase == MatchPhase.Active ||
+             Phase == MatchPhase.Spawning ||
+             Phase == MatchPhase.BlackoutWave ||
+             Phase == MatchPhase.EndlessMode);
         public bool IsLastThreeSprintActive =>
             _spawnQueue.Count == 0 &&
             RemainingTotal > 0 &&
@@ -168,6 +173,7 @@ namespace LastSignal.CoopZombies.Domain
             _activeZombies.Clear();
             LastDisconnectTrimmedCount = 0;
             DisconnectScaleCount = 0;
+            IsEndlessModeSelected = false;
             Phase = MatchPhase.Intermission;
         }
 
@@ -406,19 +412,54 @@ namespace LastSignal.CoopZombies.Domain
         public void BeginExfilSiege()
         {
             if (!CanStartExfil)
-                throw new InvalidOperationException($"Exfil requires wave >= {ExfilUnlockWave} and active/intermission state.");
+                throw new InvalidOperationException($"Exfil requires wave >= {ExfilUnlockWave} and active/intermission/endless state.");
             Phase = MatchPhase.ExfilSiege;
+        }
+
+        public void EnterExfilSiege() => BeginExfilSiege();
+
+        public void CompleteExfilVictory()
+        {
+            if (Phase != MatchPhase.ExfilSiege)
+                throw new InvalidOperationException("Exfil victory can only complete from ExfilSiege.");
+            Phase = MatchPhase.VictoryExfil;
+            _requeueQueue.Clear();
+            _spawnQueue.Clear();
+            _activeZombies.Clear();
+        }
+
+        public void FallbackToEndlessFromExfil()
+        {
+            if (Phase != MatchPhase.ExfilSiege)
+                throw new InvalidOperationException("Exfil endless fallback can only trigger from ExfilSiege.");
+            IsEndlessModeSelected = true;
+            _requeueQueue.Clear();
+            _spawnQueue.Clear();
+            _activeZombies.Clear();
+            Phase = MatchPhase.EndlessMode;
+        }
+
+        public void EnterEndlessModeFromVote()
+        {
+            if (!CanStartExfil)
+                throw new InvalidOperationException("Endless vote transition requires exfil-eligible phase at wave >= 15.");
+            IsEndlessModeSelected = true;
+            if (Phase == MatchPhase.Intermission)
+                Phase = MatchPhase.EndlessMode;
         }
 
         public void CompleteExfil(bool continueEndless)
         {
-            if (Phase != MatchPhase.ExfilSiege)
-                throw new InvalidOperationException("Exfil can only complete from ExfilSiege.");
-            Phase = continueEndless ? MatchPhase.EndlessMode : MatchPhase.VictoryExfil;
+            if (continueEndless)
+                FallbackToEndlessFromExfil();
+            else
+                CompleteExfilVictory();
         }
 
         public void TriggerSquadWipe()
         {
+            if (Phase == MatchPhase.VictoryExfil)
+                return;
             Phase = MatchPhase.SquadWipe;
             _requeueQueue.Clear();
             _spawnQueue.Clear();
