@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="1" result="Failed(Child)" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-07 16:21:14Z" end-time="2026-12-07 16:21:14Z" duration="0.144617">
+  <test-suite type="TestSuite" id="1167" name="Last Signal" fullname="Last Signal" runstate="Runnable" testcasecount="134" result="Failed" site="Child" start-time="2026-12-07 16:21:14Z" end-time="2026-12-07 16:21:14Z" duration="0.144617" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="PlayMode" />
+    </properties>
+    <failure>
+      <message><![CDATA[One or more child tests had errors]]></message>
+    </failure>
+    <test-suite type="Assembly" id="1160" name="LastSignal.CoopZombies.PlayModeTests.dll" fullname="/Users/burakcoskun/Last Signal/Library/ScriptAssemblies/LastSignal.CoopZombies.PlayModeTests.dll" runstate="Runnable" testcasecount="134" result="Failed" site="Child" start-time="2026-12-07 16:21:14Z" end-time="2026-12-07 16:21:14Z" duration="0.139268" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="87035" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="PlayMode" />
+        <property name="EditorOnly" value="False" />
+      </properties>
+      <failure>
+        <message><![CDATA[One or more child tests had errors]]></message>
+      </failure>
+      <test-suite type="TestSuite" id="1161" name="LastSignal" fullname="LastSignal" runstate="Runnable" testcasecount="134" result="Failed" site="Child" start-time="2026-12-07 16:21:14Z" end-time="2026-12-07 16:21:14Z" duration="0.136267" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <failure>
+          <message><![CDATA[One or more child tests had errors]]></message>
+        </failure>
+        <test-suite type="TestSuite" id="1162" name="CoopZombies" fullname="LastSignal.CoopZombies" runstate="Runnable" testcasecount="134" result="Failed" site="Child" start-time="2026-12-07 16:21:14Z" end-time="2026-12-07 16:21:14Z" duration="0.134746" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <failure>
+            <message><![CDATA[One or more child tests had errors]]></message>
+          </failure>
+          <test-suite type="TestSuite" id="1163" name="PlayModeTests" fullname="LastSignal.CoopZombies.PlayModeTests" runstate="Runnable" testcasecount="134" result="Failed" site="Child" start-time="2026-12-07 16:21:14Z" end-time="2026-12-07 16:21:14Z" duration="0.134049" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <failure>
+              <message><![CDATA[One or more child tests had errors]]></message>
+            </failure>
+            <test-suite type="TestFixture" id="1043" name="CoopMeleePlayModeTests" fullname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests" classname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests" runstate="Runnable" testcasecount="7" result="Failed" site="Child" start-time="2026-12-07 16:21:14Z" end-time="2026-12-07 16:21:14Z" duration="0.131148" total="1" passed="0" failed="1" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <failure>
+                <message><![CDATA[One or more child tests had errors]]></message>
+              </failure>
+              <test-case id="1045" name="QuickMelee_SurvivingZombieAndAdjacentConeZombie_ReceiveEmergencyShoveStagger_WhileBossResists" fullname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests.QuickMelee_SurvivingZombieAndAdjacentConeZombie_ReceiveEmergencyShoveStagger_WhileBossResists" methodname="QuickMelee_SurvivingZombieAndAdjacentConeZombie_ReceiveEmergencyShoveStagger_WhileBossResists" classname="LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests" runstate="Runnable" seed="2067862460" result="Failed" start-time="2026-12-07 16:21:14Z" end-time="2026-12-07 16:21:14Z" duration="0.125216" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <failure>
+                  <message><![CDATA[  Expected: 250.0f +/- 0.00999999978f
+  But was:  400.0f
+]]></message>
+                  <stack-trace><![CDATA[at LastSignal.CoopZombies.PlayModeTests.CoopMeleePlayModeTests+<QuickMelee_SurvivingZombieAndAdjacentConeZombie_ReceiveEmergencyShoveStagger_WhileBossResists>d__5.MoveNext () [0x0018c] in /Users/burakcoskun/Last Signal/Assets/LastSignal/Scripts/Tests/CoopZombiesPlayMode/CoopMeleePlayModeTests.cs:132
+at UnityEngine.TestTools.TestEnumerator+<Execute>d__7.MoveNext () [0x0003a] in ./Library/PackageCache/com.unity.test-framework@f3e6c9a02477/UnityEngine.TestRunner/NUnitExtensions/Attributes/TestEnumerator.cs:44
+]]></stack-trace>
+                </failure>
+                <output><![CDATA[<b><color=#2EA3FF>MCP-FOR-UNITY</color></b>: [TestRunnerNoThrottle] Restored Interaction Mode after test run.
+Saving results to: /Users/burakcoskun/Library/Application Support/DefaultCompany/Last Signal/TestResults.xml
+]]></output>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

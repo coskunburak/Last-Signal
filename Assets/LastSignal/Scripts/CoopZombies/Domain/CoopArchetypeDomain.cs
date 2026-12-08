@@ -364,7 +364,8 @@ namespace LastSignal.CoopZombies.Domain
     public sealed class ArmoredRiotArmorState
     {
         public float ArmorShredRemainingSeconds { get; private set; }
-        public bool IsArmorShredded => ArmorShredRemainingSeconds > 0f;
+        public bool IsPermanentlyShattered { get; private set; }
+        public bool IsArmorShredded => IsPermanentlyShattered || ArmorShredRemainingSeconds > 0f;
 
         public void Tick(float dt)
         {
@@ -384,9 +385,15 @@ namespace LastSignal.CoopZombies.Domain
                 ArmorShredRemainingSeconds = durationSeconds;
         }
 
+        public void ApplyPermanentArmorShatter()
+        {
+            IsPermanentlyShattered = true;
+        }
+
         public void Reset()
         {
             ArmorShredRemainingSeconds = 0f;
+            IsPermanentlyShattered = false;
         }
 
         public bool IsTorsoHitMitigated(HitZoneKind zone, AmmoModType ammoMod)

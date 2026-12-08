@@ -179,4 +179,9 @@ namespace LastSignal.CoopZombies.Runtime
         void RegisterShotFeedbackSink(ICoopShotFeedbackSink sink);
         void UnregisterShotFeedbackSink(ICoopShotFeedbackSink sink);
     }
+
+    public interface ICoopMaxAmmoResettable
+    {
+        void NotifyMaxAmmoGranted();
+    }
 }

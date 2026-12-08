@@ -6,7 +6,12 @@ namespace LastSignal.CoopZombies.Runtime
     public sealed class CoopExfilRadio : CoopInteractable
     {
         private static readonly string LockedPrompt = $"Exfil Radio (Unlocks at Wave {WaveDirectorDomain.ExfilUnlockWave})";
-        private const string ReadyPrompt = "[F] Call Emergency Exfil Chopper (60s Siege)";
+        private const string ReadyPrompt = "[E] Call Emergency Exfil Chopper (60s Siege)";
+
+        public override bool CanExecute(CoopZombieMatchController match, CoopPlayerController player)
+        {
+            return match != null && match.Phase != MatchPhase.ExfilSiege && match.CurrentWave >= WaveDirectorDomain.ExfilUnlockWave;
+        }
 
         private int _cachedExfilSeconds = int.MinValue;
         private string _cachedSiegePrompt = string.Empty;

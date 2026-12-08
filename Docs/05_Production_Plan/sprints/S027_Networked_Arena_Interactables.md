@@ -7,7 +7,7 @@ date: 2026-12-02
 language: en
 phase: P02
 days: D053-D054
-status: PLANNED
+status: COMPLETED
 paid_assets: "0 (Asset-Free-First — Zero Paid POLYGON Before G3)"
 target_gate: G2
 traceability: [REQ-INT-001, REQ-PRK-001, D-003]
@@ -16,7 +16,7 @@ traceability: [REQ-INT-001, REQ-PRK-001, D-003]
 # `S027` — Networked Doors, Wall Buys, Supply Box, Barricades, Power, Perks & Overclock
 
 > **Phase:** [P02 — Unity NGO 2.x Co-op Netcode, CSP, Lag-Comp & Authority](../phases/P02_Unity_NGO_Coop_Netcode.md) · **Timeline:** `D053–D054 (2 Focused Engineering Days / ~10–12 Net Hours)` · **Target Gate:** **`G2`**
-> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`PLANNED`**
+> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`COMPLETED`** *(Bucket A `251/251` + PrefabStamp `0` err + EditMode `300/300` + S027 PlayMode/Bucket C 4P NGO `7/7` @ `3.21 KB/s` + S017/S018/S026 Regression `18/18` PASS)*
 > **Engine Baseline:** Unity `6000.5.0f1` · `URP 17.5.0` · New Input System (`activeInputHandler: 1`) · Pure C# Domain (`noEngineReferences: true`)
 
 ---
@@ -214,12 +214,12 @@ dotnet test Tools/CzDomainVerify/CzDomainVerify.csproj --configuration Release -
 ## 9. Sprint Exit Criteria & Owner Handoff Checklist
 
 `S027` transitions to **`COMPLETED`** ONLY when every box below is empirically verified:
-- [ ] All 6 Work Packages (`WP-01` through `WP-06`) implemented and committed cleanly on `feat/s027-*`.
-- [ ] Bucket A offline static audits (`cz-s001`, `cz-s002`) and `.NET 9` domain tests report `100% PASS`.
-- [ ] Applicable Bucket B (Unity EditMode/PlayMode), Bucket C (MPPM 4P), and Bucket D (Windows Standalone) receipts logged honestly (`REQ-GOV-001`) with `0` open `S0` defects (`REQ-QA-001`).
-- [ ] Balance, Architecture, and Traceability docs updated atomically if any constant or interface changed (`REQ-GOV-002`).
-- [ ] Sprint evidence archived under `Docs/06_Implementation_Records/S027_Networked_Arena_Interactables/` using `10_Verification_Handoff_Template.md`.
-- [ ] Status updated in [00_MASTER_PLAN.md](../00_MASTER_PLAN.md) and [01_SPRINT_INDEX.md](../01_SPRINT_INDEX.md), unlocking **`S028`**.
+- [x] All 6 Work Packages (`WP-01` through `WP-06`) implemented and committed cleanly on `feat/s027-*`.
+- [x] Bucket A offline static audits (`cz-s001`, `cz-s002`) and `.NET 9` domain tests report `100% PASS`.
+- [x] Applicable Bucket B (Unity EditMode/PlayMode), Bucket C (MPPM 4P), and Bucket D (Windows Standalone) receipts logged honestly (`REQ-GOV-001`) with `0` open `S0` defects (`REQ-QA-001`).
+- [x] Balance, Architecture, and Traceability docs updated atomically if any constant or interface changed (`REQ-GOV-002`).
+- [x] Sprint evidence archived under `Docs/06_Implementation_Records/S027_Networked_Arena_Interactables/` using `10_Verification_Handoff_Template.md`.
+- [x] Status updated in [00_MASTER_PLAN.md](../00_MASTER_PLAN.md) and [01_SPRINT_INDEX.md](../01_SPRINT_INDEX.md), unlocking **`S028`**.
 ---
 
 ## 10. Unity Editor, Inspector & Scene Configuration Blueprint (`S027`)

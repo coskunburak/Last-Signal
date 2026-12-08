@@ -7,7 +7,7 @@ date: 2026-12-02
 language: en
 phase: P02
 days: D041-D042
-status: PLANNED
+status: OWNER_PLAYTEST_PENDING
 paid_assets: "0 (Asset-Free-First — Zero Paid POLYGON Before G3)"
 target_gate: G2
 traceability: [REQ-NET-001, REQ-PERF-003]
@@ -16,7 +16,7 @@ traceability: [REQ-NET-001, REQ-PERF-003]
 # `S021` — CoopSnapshotCodec (531B Binary Framing) & 30 Hz Simulation Tick Loop
 
 > **Phase:** [P02 — Unity NGO 2.x Co-op Netcode, CSP, Lag-Comp & Authority](../phases/P02_Unity_NGO_Coop_Netcode.md) · **Timeline:** `D041–D042 (2 Focused Engineering Days / ~10–12 Net Hours)` · **Target Gate:** **`G2`**
-> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`PLANNED`**
+> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`OWNER_PLAYTEST_PENDING`** *(Bucket A `185/185` + EditMode `199/199` + S021 PlayMode `4/4` + Full PlayMode `108/108` PASS; Owner MPPM 4P GUI playtest pending)*
 > **Engine Baseline:** Unity `6000.5.0f1` · `URP 17.5.0` · New Input System (`activeInputHandler: 1`) · Pure C# Domain (`noEngineReferences: true`)
 
 ---

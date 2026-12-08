@@ -16,6 +16,7 @@ namespace LastSignal.CoopZombies.Runtime
         public const float MeleeAttackCooldownSeconds = 1.15f;
         private const float AgentStoppingDistanceMeters = 0.15f;
         private static readonly int BaseColorShaderId = Shader.PropertyToID("_BaseColor");
+        private static readonly int EmissionColorShaderId = Shader.PropertyToID("_EmissionColor");
 
         public int EntityId { get; private set; }
         public ZombieArchetype Archetype { get; private set; }
@@ -63,6 +64,88 @@ namespace LastSignal.CoopZombies.Runtime
         public Vector3 BodyWorldCenter => transform.position + Vector3.up * (IsCrawler ? 0.32f : 0.90f);
         public Vector3 HeadWorldCenter => transform.position + Vector3.up * (IsCrawler ? 0.42f : 1.62f);
 
+        public ZombieHitboxFrame CaptureLagCompHitboxFrame()
+        {
+            Vector3 pos = transform.position;
+            ZombieHitboxFrame baseFrame = ZombieHitboxFrame.CreateFromTransform(
+                EntityId,
+                Archetype,
+                new Vec3(pos.x, pos.y, pos.z),
+                transform.eulerAngles.y,
+                IsCrawler,
+                DismemberMask);
+
+            if (!_hitboxesCached || _cachedHitboxes == null)
+                return baseFrame;
+
+            Vec3 bodyCenter = baseFrame.BodyCenter;
+            Vec3 headCenter = baseFrame.HeadCenter;
+            Vec3 leftArmCenter = baseFrame.LeftArmCenter;
+            Vec3 rightArmCenter = baseFrame.RightArmCenter;
+            Vec3 leftLegCenter = baseFrame.LeftLegCenter;
+            Vec3 rightLegCenter = baseFrame.RightLegCenter;
+            Vec3 noduleCenter = baseFrame.BossNoduleCenter;
+            bool hasNodule = baseFrame.HasBossNodule;
+
+            for (int i = 0; i < _cachedHitboxes.Length; i++)
+            {
+                CoopZombieHitbox hb = _cachedHitboxes[i];
+                if (hb == null)
+                    continue;
+                if (_cachedHitboxColliders != null && i < _cachedHitboxColliders.Length &&
+                    _cachedHitboxColliders[i] != null && !_cachedHitboxColliders[i].enabled)
+                    continue;
+
+                Vector3 wp = hb.transform.position;
+                var v = new Vec3(wp.x, wp.y, wp.z);
+                switch (hb.Zone)
+                {
+                    case HitZoneKind.Head:
+                        headCenter = v;
+                        break;
+                    case HitZoneKind.Torso:
+                    case HitZoneKind.ArmorVest:
+                        bodyCenter = v;
+                        break;
+                    case HitZoneKind.LeftArm:
+                        leftArmCenter = v;
+                        break;
+                    case HitZoneKind.RightArm:
+                        rightArmCenter = v;
+                        break;
+                    case HitZoneKind.LeftLeg:
+                        leftLegCenter = v;
+                        break;
+                    case HitZoneKind.RightLeg:
+                        rightLegCenter = v;
+                        break;
+                    case HitZoneKind.BossNodule:
+                        noduleCenter = v;
+                        hasNodule = true;
+                        break;
+                }
+            }
+
+            return new ZombieHitboxFrame(
+                EntityId,
+                Archetype,
+                IsCrawler,
+                DismemberMask,
+                bodyCenter,
+                baseFrame.BodyRadius,
+                headCenter,
+                baseFrame.HeadRadius,
+                leftArmCenter,
+                rightArmCenter,
+                baseFrame.ArmRadius,
+                leftLegCenter,
+                rightLegCenter,
+                baseFrame.LegRadius,
+                hasNodule,
+                noduleCenter,
+                hasNodule ? Mathf.Max(0.24f, baseFrame.BossNoduleRadius) : 0f);
+        }
+
         private readonly RaycastHit[] _steeringHitBuffer = new RaycastHit[4];
         private readonly CoopDismembermentState _dismemberState = new CoopDismembermentState();
 
@@ -95,7 +178,19 @@ namespace LastSignal.CoopZombies.Runtime
         private float _attackCooldown;
         private float _hitFlashTimer;
         private float _slowTimer;
+        private float _cryoShatterBonus;
+        private float _burnTimer;
+        private float _burnDps;
+        private float _burnDamageAccumulator;
+        private CoopPlayerController _burnAttacker;
+        private bool _deadEyeWeakpointHighlighted;
         private float _staggerTimer;
+
+        public bool IsBurning => _burnTimer > 0f;
+        public bool IsCryoSlowed => _slowTimer > 0f;
+        public bool IsArmorPermanentlyShattered => _archetypeBehaviors != null && _archetypeBehaviors.ArmorState.IsPermanentlyShattered;
+        public bool HasEnteredArena => _hasEnteredInterior;
+        public CoopBarricadeWindow AssignedBarricade => _barricade;
         private float _shoveDecayTimer;
         private Vector3 _shoveVelocity;
         private float _strandedStuckSeconds;
@@ -113,6 +208,8 @@ namespace LastSignal.CoopZombies.Runtime
         private float _lastHeardDecoyTime = float.NegativeInfinity;
         private bool _hasLastThreeOverride;
         private bool _lastThreeOverride;
+        private readonly Material[] _ownedRuntimeMaterials = new Material[4];
+        private int _ownedRuntimeMaterialCount;
 
         private void Awake()
         {
@@ -132,6 +229,34 @@ namespace LastSignal.CoopZombies.Runtime
         {
             if (_match != null && _match.SpawnDirector != null)
                 _match.SpawnDirector.UnregisterAgent(this);
+
+            for (int i = 0; i < _ownedRuntimeMaterialCount; i++)
+            {
+                Material mat = _ownedRuntimeMaterials[i];
+                if (mat != null)
+                {
+                    if (Application.isPlaying)
+                        Destroy(mat);
+                    else
+                        DestroyImmediate(mat);
+                }
+                _ownedRuntimeMaterials[i] = null;
+            }
+            _ownedRuntimeMaterialCount = 0;
+        }
+
+        private void TrackOwnedRuntimeMaterial(Material mat)
+        {
+            if (mat == null || _ownedRuntimeMaterialCount >= _ownedRuntimeMaterials.Length)
+                return;
+
+            for (int i = 0; i < _ownedRuntimeMaterialCount; i++)
+            {
+                if (ReferenceEquals(_ownedRuntimeMaterials[i], mat))
+                    return;
+            }
+
+            _ownedRuntimeMaterials[_ownedRuntimeMaterialCount++] = mat;
         }
 
         public void SetTargetPlayerSlot(int playerSlot)
@@ -203,6 +328,12 @@ namespace LastSignal.CoopZombies.Runtime
             _attackCooldown = 0f;
             _hitFlashTimer = 0f;
             _slowTimer = 0f;
+            _cryoShatterBonus = 0f;
+            _burnTimer = 0f;
+            _burnDps = 0f;
+            _burnDamageAccumulator = 0f;
+            _burnAttacker = null;
+            _deadEyeWeakpointHighlighted = false;
             _staggerTimer = 0f;
             _shoveDecayTimer = 0f;
             _shoveVelocity = Vector3.zero;
@@ -305,6 +436,12 @@ namespace LastSignal.CoopZombies.Runtime
             _vaultTimer = 0f;
             _attackCooldown = 0f;
             _slowTimer = 0f;
+            _cryoShatterBonus = 0f;
+            _burnTimer = 0f;
+            _burnDps = 0f;
+            _burnDamageAccumulator = 0f;
+            _burnAttacker = null;
+            _deadEyeWeakpointHighlighted = false;
             _staggerTimer = 0f;
             _shoveDecayTimer = 0f;
             _shoveVelocity = Vector3.zero;
@@ -353,9 +490,18 @@ namespace LastSignal.CoopZombies.Runtime
             {
                 if (_navAgent != null)
                     _navAgent.enabled = false;
+                if (_archetypeBehaviors != null)
+                    _archetypeBehaviors.enabled = false;
+                if (_bossController != null)
+                    _bossController.enabled = false;
                 _externalBinder?.ConfigureAuthority(false);
                 return;
             }
+
+            if (_archetypeBehaviors != null && !_archetypeBehaviors.enabled)
+                _archetypeBehaviors.enabled = true;
+            if (_bossController != null && Archetype == ZombieArchetype.SignalHusk && !_bossController.enabled)
+                _bossController.enabled = true;
 
             if (_navAgent != null && !IsDead && LocomotionPhase != CoopZombieLocomotionPhase.VaultWindow)
             {
@@ -425,9 +571,6 @@ namespace LastSignal.CoopZombies.Runtime
         {
             if (!IsHostAuthority || IsDead || sliceDt <= 0f)
                 return;
-
-            if (_slowTimer > 0f)
-                _slowTimer = Mathf.Max(0f, _slowTimer - sliceDt);
 
             if (_attackCooldown > 0f)
                 _attackCooldown = Mathf.Max(0f, _attackCooldown - sliceDt);
@@ -655,6 +798,40 @@ namespace LastSignal.CoopZombies.Runtime
 
             float dt = Time.deltaTime;
 
+            if (_slowTimer > 0f)
+            {
+                _slowTimer = Mathf.Max(0f, _slowTimer - dt);
+                if (_slowTimer <= 0f)
+                    _cryoShatterBonus = 0f;
+            }
+
+            if (_burnTimer > 0f)
+            {
+                float step = Mathf.Min(dt, _burnTimer);
+                _burnTimer = Mathf.Max(0f, _burnTimer - dt);
+                _burnDamageAccumulator += _burnDps * step;
+                if (_burnDamageAccumulator >= 1f)
+                {
+                    int wholeBurn = Mathf.FloorToInt(_burnDamageAccumulator);
+                    _burnDamageAccumulator -= wholeBurn;
+                    CommitDamageInternal(
+                        wholeBurn,
+                        HitZoneKind.Torso,
+                        isHeadshot: false,
+                        isMelee: false,
+                        AmmoModType.None,
+                        _burnAttacker,
+                        notifyExternalBinder: false,
+                        hitPoint: BodyWorldCenter,
+                        hitDirection: Vector3.up,
+                        hasExplicitHitVectors: true,
+                        out bool killedByBurn,
+                        out _);
+                    if (killedByBurn)
+                        return;
+                }
+            }
+
             if (_hitFlashTimer > 0f)
             {
                 _hitFlashTimer -= dt;
@@ -798,6 +975,7 @@ namespace LastSignal.CoopZombies.Runtime
         private void BeginVaultWindow()
         {
             ClearActiveTearStrain();
+            _barricade?.NotifyZombieVaultStarted(BalanceCatalog.BarricadeVaultDurationSeconds);
             LocomotionPhase = CoopZombieLocomotionPhase.VaultWindow;
             CurrentAnimState = IsCrawler ? ZombieAnimState.Crawl : ZombieAnimState.Walk;
             _vaultTimer = 0f;
@@ -1044,6 +1222,9 @@ namespace LastSignal.CoopZombies.Runtime
 
         public bool IsArmoredTorsoHit(HitZoneKind zone, AmmoModType ammoMod)
         {
+            if (_match != null && _match.IsInstaDismemberActive)
+                return false;
+
             if (Archetype != ZombieArchetype.ArmoredRiot)
                 return false;
 
@@ -1160,6 +1341,31 @@ namespace LastSignal.CoopZombies.Runtime
             Vector3 hitDirection,
             out DismemberHitOutcome outcome)
         {
+            return ApplyDamage(
+                amount,
+                hitZone,
+                isHeadshot,
+                ammoMod,
+                attacker,
+                hitPoint,
+                hitDirection,
+                out outcome,
+                attackerSlot: -1,
+                out _);
+        }
+
+        public bool ApplyDamage(
+            int amount,
+            HitZoneKind hitZone,
+            bool isHeadshot,
+            AmmoModType ammoMod,
+            CoopPlayerController attacker,
+            Vector3 hitPoint,
+            Vector3 hitDirection,
+            out DismemberHitOutcome outcome,
+            int attackerSlot,
+            out int awardedSpDelta)
+        {
             CommitDamageInternal(
                 amount,
                 hitZone,
@@ -1171,8 +1377,10 @@ namespace LastSignal.CoopZombies.Runtime
                 hitPoint: hitPoint,
                 hitDirection: hitDirection,
                 hasExplicitHitVectors: true,
+                attackerSlot: attackerSlot,
                 out bool killed,
-                out outcome);
+                out outcome,
+                out awardedSpDelta);
             return killed;
         }
 
@@ -1193,7 +1401,9 @@ namespace LastSignal.CoopZombies.Runtime
                 hitPoint: default,
                 hitDirection: shoveDirection,
                 hasExplicitHitVectors: false,
+                attackerSlot: -1,
                 out bool killed,
+                out _,
                 out _);
 
             if (!killed && staggerSeconds > 0f)
@@ -1217,7 +1427,9 @@ namespace LastSignal.CoopZombies.Runtime
                 hitPoint: default,
                 hitDirection: default,
                 hasExplicitHitVectors: false,
+                attackerSlot: -1,
                 out killed,
+                out _,
                 out _);
             severedToCrawler = IsCrawler;
         }
@@ -1242,7 +1454,9 @@ namespace LastSignal.CoopZombies.Runtime
                 hitPoint: default,
                 hitDirection: default,
                 hasExplicitHitVectors: false,
+                attackerSlot: -1,
                 out killed,
+                out _,
                 out _);
         }
 
@@ -1320,12 +1534,62 @@ namespace LastSignal.CoopZombies.Runtime
             out bool killed,
             out DismemberHitOutcome outcome)
         {
+            return CommitDamageInternal(
+                amount,
+                hitZone,
+                isHeadshot,
+                isMelee,
+                ammoMod,
+                attacker,
+                notifyExternalBinder,
+                hitPoint,
+                hitDirection,
+                hasExplicitHitVectors,
+                attackerSlot: -1,
+                out killed,
+                out outcome,
+                out _);
+        }
+
+        private bool CommitDamageInternal(
+            float amount,
+            HitZoneKind hitZone,
+            bool isHeadshot,
+            bool isMelee,
+            AmmoModType ammoMod,
+            CoopPlayerController attacker,
+            bool notifyExternalBinder,
+            Vector3 hitPoint,
+            Vector3 hitDirection,
+            bool hasExplicitHitVectors,
+            int attackerSlot,
+            out bool killed,
+            out DismemberHitOutcome outcome,
+            out int awardedSpDelta)
+        {
             killed = false;
             outcome = default;
+            awardedSpDelta = 0;
             if (IsDead || amount <= 0f)
                 return false;
 
             bool armorMitigated = IsArmoredTorsoHit(hitZone, ammoMod);
+            HitZoneKind effectiveDismemberZone = hitZone;
+            if (_match != null && _match.IsInstaDismemberActive)
+            {
+                if (Archetype == ZombieArchetype.SignalHusk)
+                {
+                    amount *= BalanceCatalog.InstaDismemberBossDamageMultiplier;
+                }
+                else
+                {
+                    armorMitigated = false;
+                    amount = Mathf.Max(amount, CurrentHealth + 100f);
+                    if (effectiveDismemberZone == HitZoneKind.Torso || effectiveDismemberZone == HitZoneKind.ArmorVest)
+                        effectiveDismemberZone = HitZoneKind.Head;
+                }
+            }
+
             bool wasHowlerTelegraphing = CurrentAnimState == ZombieAnimState.SpecialTelegraph
                 || (_archetypeBehaviors != null && _archetypeBehaviors.IsTelegraphingHowler);
 
@@ -1340,16 +1604,19 @@ namespace LastSignal.CoopZombies.Runtime
             ApplyHitFlash(true);
 
             if (ammoMod == AmmoModType.CryoSlow)
-                _slowTimer = 2.5f;
+                _slowTimer = Mathf.Max(_slowTimer, BalanceCatalog.CryoSlowDurationSeconds);
+
+            if (_slowTimer > 0f && _cryoShatterBonus > 0f)
+                amount *= (1.0f + _cryoShatterBonus);
 
             bool externalKilled = false;
             if (notifyExternalBinder && _externalBinder != null)
             {
-                _externalBinder.NotifyDamageCommitted(amount, hitZone, isHeadshot, isMelee, ammoMod, attacker, out externalKilled);
+                _externalBinder.NotifyDamageCommitted(amount, effectiveDismemberZone, isHeadshot, isMelee, ammoMod, attacker, out externalKilled);
             }
 
             float dismemberDamage = externalKilled ? Mathf.Max(amount, _dismemberState.CurrentHealth) : amount;
-            outcome = _dismemberState.ApplyHit(hitZone, dismemberDamage, armorMitigated, wasHowlerTelegraphing);
+            outcome = _dismemberState.ApplyHit(effectiveDismemberZone, dismemberDamage, armorMitigated, wasHowlerTelegraphing);
 
             CurrentHealth = externalKilled ? 0f : _dismemberState.CurrentHealth;
             DismemberMask = _dismemberState.DismemberMask;
@@ -1432,6 +1699,9 @@ namespace LastSignal.CoopZombies.Runtime
             if (outcome.HeadPopped || outcome.ConvertedToCrawler)
                 _match?.NotifyDismembermentFeedback(effectiveHitPoint, outcome.HeadPopped, outcome.ConvertedToCrawler);
 
+            if (IsHostAuthority && outcome.LimbSevered)
+                _match?.NotifyHostZombieLimbSevered(this, in outcome, effectiveHitPoint, effectiveHitDir);
+
             if (outcome.Killed || CurrentHealth <= 0f || externalKilled)
             {
                 ClearActiveTearStrain();
@@ -1448,15 +1718,118 @@ namespace LastSignal.CoopZombies.Runtime
                 if (!_deathNotified)
                 {
                     _deathNotified = true;
-                    _match?.NotifyZombieKilled(this, isHeadshot, isMelee, attacker);
+                    if (_match != null)
+                        awardedSpDelta = _match.NotifyZombieKilledForSlot(this, isHeadshot, isMelee, attacker, attackerSlot);
                 }
 
-                Destroy(gameObject);
+                if (Application.isPlaying)
+                    Destroy(gameObject);
+                else
+                    DestroyImmediate(gameObject);
                 return true;
             }
 
-            _match?.NotifyZombieHit(attacker, outcome.FeedbackTier);
+            if (_match != null)
+                awardedSpDelta = _match.NotifyZombieHitForSlot(attacker, outcome.FeedbackTier, attackerSlot);
             return false;
+        }
+
+        public void ApplyIncendiaryBurn(float dps, float durationSeconds, CoopPlayerController attacker)
+        {
+            if (IsDead || dps <= 0f || durationSeconds <= 0f)
+                return;
+
+            _burnDps = Mathf.Max(_burnDps, dps);
+            _burnTimer = Mathf.Max(_burnTimer, durationSeconds);
+            if (attacker != null)
+                _burnAttacker = attacker;
+        }
+
+        public void ApplyCryoChill(float durationSeconds, float shatterDamageBonus)
+        {
+            if (IsDead || durationSeconds <= 0f)
+                return;
+
+            _slowTimer = Mathf.Max(_slowTimer, durationSeconds);
+            _cryoShatterBonus = Mathf.Max(_cryoShatterBonus, shatterDamageBonus);
+        }
+
+        public void ApplyArcChainStun(float stunSeconds, int bonusDamage, CoopPlayerController attacker)
+        {
+            if (IsDead)
+                return;
+
+            if (Archetype == ZombieArchetype.Howler)
+                _archetypeBehaviors?.OnHeadshotInterrupt();
+
+            if (stunSeconds > 0f && Archetype != ZombieArchetype.SignalHusk)
+                ForceStagger(stunSeconds);
+
+            if (bonusDamage > 0)
+            {
+                CommitDamageInternal(
+                    bonusDamage,
+                    HitZoneKind.Torso,
+                    isHeadshot: false,
+                    isMelee: false,
+                    AmmoModType.None,
+                    attacker,
+                    notifyExternalBinder: true,
+                    hitPoint: BodyWorldCenter,
+                    hitDirection: Vector3.up,
+                    hasExplicitHitVectors: true,
+                    out _,
+                    out _);
+            }
+        }
+
+        public void ApplyPermanentArmorShatter()
+        {
+            if (IsDead || Archetype != ZombieArchetype.ArmoredRiot)
+                return;
+
+            _archetypeBehaviors?.NotifyPermanentArmorShatter();
+        }
+
+        public void ApplyAmmoModBonusDamage(int bonusDamage, CoopPlayerController attacker)
+        {
+            if (IsDead || bonusDamage <= 0)
+                return;
+
+            CommitDamageInternal(
+                bonusDamage,
+                HitZoneKind.Torso,
+                isHeadshot: false,
+                isMelee: false,
+                AmmoModType.None,
+                attacker,
+                notifyExternalBinder: true,
+                hitPoint: BodyWorldCenter,
+                hitDirection: Vector3.up,
+                hasExplicitHitVectors: true,
+                out _,
+                out _);
+        }
+
+        public void SetDeadEyeWeakpointHighlight(bool active)
+        {
+            if (_deadEyeWeakpointHighlighted == active || _cachedHitboxes == null || _propBlock == null)
+                return;
+
+            _deadEyeWeakpointHighlighted = active;
+            Color highlight = active ? new Color(0.82f, 0.36f, 1.0f, 1.0f) * 1.4f : Color.black;
+            for (int i = 0; i < _cachedHitboxes.Length; i++)
+            {
+                CoopZombieHitbox hb = _cachedHitboxes[i];
+                if (hb == null) continue;
+                if (hb.Zone != HitZoneKind.Head && hb.Zone != HitZoneKind.BossNodule)
+                    continue;
+                Renderer r = _cachedHitboxRenderers != null && i < _cachedHitboxRenderers.Length ? _cachedHitboxRenderers[i] : null;
+                if (r == null) continue;
+                r.GetPropertyBlock(_propBlock);
+                _propBlock.SetColor(EmissionColorShaderId, highlight);
+                r.SetPropertyBlock(_propBlock);
+            }
         }
 
         public void ApplyShoveStagger(float durationSeconds, Vector3 shoveDirection, float pushDistanceMeters = 0.65f)
@@ -1547,6 +1920,8 @@ namespace LastSignal.CoopZombies.Runtime
                 Color bodyColor = catalog != null ? catalog.GetZombieColor(Archetype) : new Color(0.32f, 0.44f, 0.34f);
                 Material bodyMat = catalog != null ? catalog.CreateRuntimeLitMaterial(bodyColor, 0.2f) : null;
                 Material eyeMat = catalog != null ? catalog.CreateRuntimeLitMaterial(Color.red, 0.1f, new Color(1.4f, 0.15f, 0.1f)) : null;
+                TrackOwnedRuntimeMaterial(bodyMat);
+                TrackOwnedRuntimeMaterial(eyeMat);
 
                 GameObject torso = GameObject.CreatePrimitive(PrimitiveType.Cube);
                 torso.name = "ZombieBody";
@@ -1606,6 +1981,7 @@ namespace LastSignal.CoopZombies.Runtime
                     Material noduleMat = catalog != null
                         ? catalog.CreateRuntimeLitMaterial(new Color(0.85f, 0.18f, 0.45f, 1f), 0.3f, new Color(1.5f, 0.25f, 0.65f))
                         : null;
+                    TrackOwnedRuntimeMaterial(noduleMat);
                     if (noduleMat != null) nodule.GetComponent<Renderer>().sharedMaterial = noduleMat;
                     nodule.AddComponent<CoopZombieHitbox>().Bind(this, HitZoneKind.BossNodule);
                 }
@@ -1617,7 +1993,14 @@ namespace LastSignal.CoopZombies.Runtime
                 {
                     GameObject eye = GameObject.CreatePrimitive(PrimitiveType.Cube);
                     eye.name = "EyeGlow";
-                    Destroy(eye.GetComponent<Collider>());
+                    Collider eyeCol = eye.GetComponent<Collider>();
+                    if (eyeCol != null)
+                    {
+                        if (Application.isPlaying)
+                            Destroy(eyeCol);
+                        else
+                            DestroyImmediate(eyeCol);
+                    }
                     eye.transform.SetParent(head.transform, false);
                     eye.transform.localPosition = new Vector3(side * 0.24f, 0.12f, 0.48f);
                     eye.transform.localScale = new Vector3(0.18f, 0.14f, 0.12f);

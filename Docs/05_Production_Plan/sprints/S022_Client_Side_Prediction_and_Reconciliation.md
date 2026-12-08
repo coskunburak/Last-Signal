@@ -7,7 +7,7 @@ date: 2026-12-02
 language: en
 phase: P02
 days: D043-D044
-status: PLANNED
+status: OWNER_PLAYTEST_PENDING
 paid_assets: "0 (Asset-Free-First — Zero Paid POLYGON Before G3)"
 target_gate: G2
 traceability: [REQ-INP-001, REQ-NET-001]
@@ -16,7 +16,7 @@ traceability: [REQ-INP-001, REQ-NET-001]
 # `S022` — Client-Side Prediction (CSP), Input Buffering & Smooth Reconciliation
 
 > **Phase:** [P02 — Unity NGO 2.x Co-op Netcode, CSP, Lag-Comp & Authority](../phases/P02_Unity_NGO_Coop_Netcode.md) · **Timeline:** `D043–D044 (2 Focused Engineering Days / ~10–12 Net Hours)` · **Target Gate:** **`G2`**
-> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`PLANNED`**
+> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`OWNER_PLAYTEST_PENDING`**
 > **Engine Baseline:** Unity `6000.5.0f1` · `URP 17.5.0` · New Input System (`activeInputHandler: 1`) · Pure C# Domain (`noEngineReferences: true`)
 
 ---
@@ -214,12 +214,12 @@ dotnet test Tools/CzDomainVerify/CzDomainVerify.csproj --configuration Release -
 ## 9. Sprint Exit Criteria & Owner Handoff Checklist
 
 `S022` transitions to **`COMPLETED`** ONLY when every box below is empirically verified:
-- [ ] All 6 Work Packages (`WP-01` through `WP-06`) implemented and committed cleanly on `feat/s022-*`.
-- [ ] Bucket A offline static audits (`cz-s001`, `cz-s002`) and `.NET 9` domain tests report `100% PASS`.
-- [ ] Applicable Bucket B (Unity EditMode/PlayMode), Bucket C (MPPM 4P), and Bucket D (Windows Standalone) receipts logged honestly (`REQ-GOV-001`) with `0` open `S0` defects (`REQ-QA-001`).
+- [x] All 6 Work Packages (`WP-01` through `WP-06`) implemented across Pure C# Domain, Runtime, Editor, and Tests.
+- [x] Bucket A offline static audits (`cz-s001`, `cz-s002`) and `.NET 9` domain tests report `100% PASS`.
+- [x] Applicable Bucket B (Unity EditMode `214/214` / S022 PlayMode `3/3` / Full PlayMode `111/111`) receipts logged (`0` compile errors, `0` warnings); Bucket C MPPM 4P GUI playtest pending (`OWNER_PLAYTEST_PENDING`), Bucket D deferred to `S054`/`S064` (`ADR-012`).
 - [ ] Balance, Architecture, and Traceability docs updated atomically if any constant or interface changed (`REQ-GOV-002`).
-- [ ] Sprint evidence archived under `Docs/06_Implementation_Records/S022_Client_Side_Prediction_and_Reconciliation/` using `10_Verification_Handoff_Template.md`.
-- [ ] Status updated in [00_MASTER_PLAN.md](../00_MASTER_PLAN.md) and [01_SPRINT_INDEX.md](../01_SPRINT_INDEX.md), unlocking **`S023`**.
+- [x] Sprint evidence archived under `Docs/06_Implementation_Records/S022_Client_Side_Prediction_and_Reconciliation/` using `10_Verification_Handoff_Template.md`.
+- [x] Status updated in [00_MASTER_PLAN.md](../00_MASTER_PLAN.md) and [01_SPRINT_INDEX.md](../01_SPRINT_INDEX.md), unlocking **`S023`**.
 ---
 
 ## 10. Unity Editor, Inspector & Scene Configuration Blueprint (`S022`)

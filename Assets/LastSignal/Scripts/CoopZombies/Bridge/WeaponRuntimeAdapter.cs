@@ -9,7 +9,7 @@ namespace LastSignal.CoopZombies.Bridge
     /// Concrete S005-S007 adapter implementing ICoopWeaponDriver inside LastSignal.CoopZombies.Bridge,
     /// keeping LastSignal.CoopZombies.Runtime free of direct LastSignal.Runtime assembly references.
     /// </summary>
-    public sealed class WeaponRuntimeAdapter : MonoBehaviour, ICoopWeaponDriver, ICoopWeaponDriverBinder, ICoopQuickMeleeDriver, ICoopShotFeedbackRegistrar
+    public sealed class WeaponRuntimeAdapter : MonoBehaviour, ICoopWeaponDriver, ICoopWeaponDriverBinder, ICoopQuickMeleeDriver, ICoopShotFeedbackRegistrar, ICoopMaxAmmoResettable
     {
         [SerializeField] private WeaponController _optionalLegacyWeaponController;
         [SerializeField] private WeaponRecoilController _optionalRecoilController;
@@ -183,6 +183,7 @@ namespace LastSignal.CoopZombies.Bridge
 
             WeaponBallisticsSpec ballistics = _catalog.GetBallistics(slot.Spec.Id);
             bool hasDeadEye = _ledger != null && _ledger.HasPerk(PerkType.DeadEye);
+            bool hasHollowPoint = _ledger != null && _ledger.HasPerk(PerkType.HollowPoint);
             int bodyDamage = _loadout.GetEffectiveDamage(isHeadshot: false, _ledger);
             int headshotDamage = _loadout.GetEffectiveDamage(isHeadshot: true, _ledger);
 
@@ -200,7 +201,8 @@ namespace LastSignal.CoopZombies.Bridge
                 slot.AmmoMod,
                 _owner,
                 gameObject,
-                out int hitCount);
+                out int hitCount,
+                hasHollowPoint);
 
             ApplyShotRecoil(shotId, ballistics);
 
@@ -335,6 +337,19 @@ namespace LastSignal.CoopZombies.Bridge
             _lastReloadStage = MechanicalReloadStage.Ready;
         }
 
+        public void NotifyMaxAmmoGranted()
+        {
+            EnsureInitialized();
+            bool wasReloading = _lastReloadActive;
+            _fireCooldownRemaining = 0f;
+            _lastReloadActive = false;
+            _lastReloadStage = MechanicalReloadStage.Ready;
+            _lastReloadWasEmpty = false;
+            WeaponSlotState slot = _loadout.ActiveSlot;
+            if (wasReloading && slot != null && slot.Spec != null)
+                DispatchReloadStageEntered(slot.Spec.Id, MechanicalReloadStage.Ready, false);
+        }
+
         public bool TryQuickMelee(Vector3 eyeOrigin, Vector3 eyeDirection, out int hitZombieEntityId)
         {
             bool hit = TryQuickMeleeStrike(
@@ -440,7 +455,7 @@ namespace LastSignal.CoopZombies.Bridge
                         DispatchReloadStageEntered(slot.Spec.Id, slot.ActiveReloadStage, _lastReloadWasEmpty);
                     }
                 }
-                else if (completed || wasReloading)
+                else if (completed || wasReloading || _lastReloadActive)
                 {
                     _lastReloadActive = false;
                     _lastReloadStage = MechanicalReloadStage.Ready;

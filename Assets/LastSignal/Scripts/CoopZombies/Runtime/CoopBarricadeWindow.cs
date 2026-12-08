@@ -46,10 +46,17 @@ namespace LastSignal.CoopZombies.Runtime
         private CoopVfxPoolManager _vfxPool;
         private bool _slotsInitialized;
         private int _cachedPlanks = int.MinValue;
+        private bool _cachedVaultBlocked;
+        private bool _cachedCapReached;
         private string _cachedPrompt = string.Empty;
+        private float _vaultGraceUntilTime = float.NegativeInfinity;
 
+        public override InteractPriority Priority => InteractPriority.Barricade;
         public SocketId SocketId => new SocketId(_socketId);
         public ZoneId ZoneId => new ZoneId(_zoneId);
+        public int CurrentVisualPlankCount { get; private set; } = BalanceCatalog.MaxBarricadePlanks;
+        public int SynchronizedRepairAudioCount { get; private set; }
+        public bool IsZombieVaultingOrGrace => Time.time < _vaultGraceUntilTime;
         public Vector3 ExteriorPosition => _exteriorPoint != null ? _exteriorPoint.position : transform.position + transform.forward * 1.4f;
         public Vector3 InteriorPosition => _interiorPoint != null ? _interiorPoint.position : transform.position - transform.forward * 1.6f;
 
@@ -99,6 +106,8 @@ namespace LastSignal.CoopZombies.Runtime
         public void SyncPlanks(int plankCount)
         {
             EnsurePlankSlotsInitialized();
+            int clamped = Mathf.Clamp(plankCount, 0, BalanceCatalog.MaxBarricadePlanks);
+            CurrentVisualPlankCount = clamped;
 
             for (int i = 0; i < _plankVisuals.Length; i++)
             {
@@ -109,7 +118,43 @@ namespace LastSignal.CoopZombies.Runtime
                 if (i < _plankSlots.Length)
                     ResetSlotToRest(ref _plankSlots[i]);
 
-                go.SetActive(i < plankCount);
+                go.SetActive(i < clamped);
+            }
+        }
+
+        public void ApplyAuthoritativePlankCount(
+            int plankCount,
+            bool isInitialSync,
+            CoopPriorityAudioDirector audio = null,
+            bool playRepairAudio = true)
+        {
+            int clamped = Mathf.Clamp(plankCount, 0, BalanceCatalog.MaxBarricadePlanks);
+            if (isInitialSync)
+            {
+                SyncPlanks(clamped);
+                _cachedPlanks = int.MinValue;
+                return;
+            }
+
+            if (clamped > CurrentVisualPlankCount)
+            {
+                TriggerPlankRepaired(clamped);
+                _cachedPlanks = int.MinValue;
+                if (playRepairAudio)
+                {
+                    SynchronizedRepairAudioCount++;
+                    if (audio != null && audio.Catalog != null)
+                        audio.PlayStationCue(audio.Catalog.BarricadeRepairClips, transform.position);
+                }
+            }
+            else if (clamped < CurrentVisualPlankCount)
+            {
+                TriggerPlankTorn(clamped, ExteriorPosition);
+                _cachedPlanks = int.MinValue;
+            }
+            else
+            {
+                CurrentVisualPlankCount = clamped;
             }
         }
 
@@ -186,6 +231,7 @@ namespace LastSignal.CoopZombies.Runtime
         public void TriggerPlankTorn(int remainingPlanks, Vector3 pullerWorldPos)
         {
             EnsurePlankSlotsInitialized();
+            CurrentVisualPlankCount = Mathf.Clamp(remainingPlanks, 0, BalanceCatalog.MaxBarricadePlanks);
             if (_plankVisuals == null || _plankVisuals.Length == 0)
                 return;
 
@@ -249,6 +295,7 @@ namespace LastSignal.CoopZombies.Runtime
         public void TriggerPlankRepaired(int newPlankCount)
         {
             EnsurePlankSlotsInitialized();
+            CurrentVisualPlankCount = Mathf.Clamp(newPlankCount, 0, BalanceCatalog.MaxBarricadePlanks);
             if (_plankVisuals == null || _plankVisuals.Length == 0)
                 return;
 
@@ -293,23 +340,53 @@ namespace LastSignal.CoopZombies.Runtime
             }
         }
 
+        public void NotifyZombieVaultStarted(float vaultDurationSeconds)
+        {
+            _vaultGraceUntilTime = Mathf.Max(
+                _vaultGraceUntilTime,
+                Time.time + Mathf.Max(0f, vaultDurationSeconds) + BalanceCatalog.BarricadeVaultRepairGraceSeconds);
+        }
+
+        public bool CanRepairNow(CoopZombieMatchController match)
+        {
+            if (match == null || IsZombieVaultingOrGrace)
+                return false;
+            return match.GetBarricadePlanks(SocketId) < BalanceCatalog.MaxBarricadePlanks;
+        }
+
+        public override bool CanExecute(CoopZombieMatchController match, CoopPlayerController player)
+        {
+            return CanRepairNow(match);
+        }
+
         public override string GetPrompt(CoopZombieMatchController match, CoopPlayerController player)
         {
             if (match == null) return string.Empty;
             int planks = match.GetBarricadePlanks(SocketId);
-            if (_cachedPlanks != planks)
+            bool vaultBlocked = IsZombieVaultingOrGrace;
+            bool capReached = match.GetLocalLedger().BarricadeSpEarnedThisWave >= BalanceCatalog.BarricadeWaveSpCap;
+
+            if (_cachedPlanks != planks || _cachedVaultBlocked != vaultBlocked || _cachedCapReached != capReached)
             {
                 _cachedPlanks = planks;
-                _cachedPrompt = planks >= BalanceCatalog.MaxBarricadePlanks
-                    ? $"Barricade Repaired ({planks}/{BalanceCatalog.MaxBarricadePlanks})"
-                    : $"[F] Repair Barricade ({planks}/{BalanceCatalog.MaxBarricadePlanks})  +{BalanceCatalog.BarricadeRepairSpReward} SP";
+                _cachedVaultBlocked = vaultBlocked;
+                _cachedCapReached = capReached;
+
+                if (planks >= BalanceCatalog.MaxBarricadePlanks)
+                    _cachedPrompt = $"Barricade Repaired ({planks}/{BalanceCatalog.MaxBarricadePlanks})";
+                else if (vaultBlocked)
+                    _cachedPrompt = "Barricade Blocked (Zombie Vaulting)";
+                else if (capReached)
+                    _cachedPrompt = $"[HOLD F] Repair Barricade ({planks}/{BalanceCatalog.MaxBarricadePlanks})  [WAVE SP CAP]";
+                else
+                    _cachedPrompt = $"[HOLD F] Repair Barricade ({planks}/{BalanceCatalog.MaxBarricadePlanks})  +{BalanceCatalog.BarricadeRepairSpReward} SP";
             }
             return _cachedPrompt;
         }
 
         public override bool TryInteract(CoopZombieMatchController match, CoopPlayerController player)
         {
-            if (match == null) return false;
+            if (match == null || IsZombieVaultingOrGrace) return false;
             bool repaired = match.TryRepairBarricade(SocketId);
             if (repaired) TriggerPlankRepaired(match.GetBarricadePlanks(SocketId));
             return repaired;

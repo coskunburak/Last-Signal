@@ -87,6 +87,12 @@ namespace LastSignal.CoopZombies.PlayModeTests
             _spawned.Add(matchGo);
             var match = matchGo.AddComponent<CoopZombieMatchController>();
 
+            var floorGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            floorGo.name = "TestHitmarkerFloor";
+            _spawned.Add(floorGo);
+            floorGo.transform.position = new Vector3(0f, -1.5f, 0f);
+            floorGo.transform.localScale = new Vector3(20f, 1f, 20f);
+
             var playerGo = new GameObject("TestHitmarkerPlayer");
             _spawned.Add(playerGo);
             playerGo.transform.position = Vector3.zero;
@@ -388,10 +394,28 @@ namespace LastSignal.CoopZombies.PlayModeTests
             player.ConfigureHitmarkerPresenter(presenter);
             yield return null;
 
+            var prevBgBehavior = InputSystem.settings.backgroundBehavior;
+#if UNITY_EDITOR
+            var prevEditorBehavior = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+#endif
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+            var preExistingMice = new List<Mouse>();
+            for (int d = 0; d < InputSystem.devices.Count; d++)
+            {
+                if (InputSystem.devices[d] is Mouse existingMouse && existingMouse.enabled)
+                    preExistingMice.Add(existingMouse);
+            }
+            for (int d = 0; d < preExistingMice.Count; d++)
+                InputSystem.DisableDevice(preExistingMice[d]);
+
             Keyboard kb = InputSystem.AddDevice<Keyboard>();
             Mouse mouse = InputSystem.AddDevice<Mouse>();
+            kb.MakeCurrent();
+            mouse.MakeCurrent();
             try
             {
+                player.SetCursorLock(true);
                 InputSystem.QueueStateEvent(kb, new KeyboardState());
                 InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Left, false));
                 yield return null;
@@ -401,6 +425,8 @@ namespace LastSignal.CoopZombies.PlayModeTests
                     "BodyKillTarget", new Vector3(0f, 0.70f, 5f), 601, ZombieArchetype.Shambler, 20f, match, player.transform);
                 Physics.SyncTransforms();
 
+                mouse.MakeCurrent();
+                player.SetCursorLock(true);
                 InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Left, true));
                 yield return null;
 
@@ -413,17 +439,23 @@ namespace LastSignal.CoopZombies.PlayModeTests
                 Assert.That(presenter.ActiveTier, Is.EqualTo(HitFeedbackTier.KillOrDismember));
                 Assert.That(presenter.HitmarkerRemainingSeconds, Is.GreaterThan(0f));
 
-                // Headshot hit (Head local y=1.62 aligned at Camera y=1.60)
-                CoopZombieAgent headTarget = SpawnZoneZombie(
-                    "HeadTarget", new Vector3(0f, -0.02f, 5f), 602, ZombieArchetype.Shambler, 300f, match, player.transform);
-                Physics.SyncTransforms();
-
+                // Headshot hit (align Head local y=1.62 dead-center with camera world Y & ADS to eliminate hipfire spread)
                 yield return new WaitForSeconds(0.25f);
 
-                InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Left, true));
+                float headSpawnY = cam.transform.position.y - 1.62f;
+                CoopZombieAgent headTarget = SpawnZoneZombie(
+                    "HeadTarget", new Vector3(0f, headSpawnY, 5f), 602, ZombieArchetype.Shambler, 300f, match, player.transform);
+                Physics.SyncTransforms();
+
+                mouse.MakeCurrent();
+                player.SetCursorLock(true);
+                InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Right, true));
                 yield return null;
 
-                InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Left, false));
+                InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Right, true).WithButton(MouseButton.Left, true));
+                yield return null;
+
+                InputSystem.QueueStateEvent(mouse, new MouseState().WithButton(MouseButton.Right, false).WithButton(MouseButton.Left, false));
                 yield return null;
 
                 Assert.That(player.LastHitTier, Is.EqualTo(HitFeedbackTier.CriticalHead));
@@ -443,6 +475,12 @@ namespace LastSignal.CoopZombies.PlayModeTests
             {
                 InputSystem.RemoveDevice(mouse);
                 InputSystem.RemoveDevice(kb);
+                for (int d = 0; d < preExistingMice.Count; d++)
+                    InputSystem.EnableDevice(preExistingMice[d]);
+                InputSystem.settings.backgroundBehavior = prevBgBehavior;
+#if UNITY_EDITOR
+                InputSystem.settings.editorInputBehaviorInPlayMode = prevEditorBehavior;
+#endif
             }
         }
 

@@ -8,6 +8,7 @@
     "LastSignal.Runtime",
     "Unity.AI.Navigation",
     "Unity.InputSystem",
+    "Unity.Netcode.Runtime",
     "Unity.RenderPipelines.Core.Runtime",
     "Unity.RenderPipelines.Universal.Runtime",
     "UnityEngine.TestRunner",
@@ -24,6 +25,12 @@
   "defineConstraints": [
     "UNITY_INCLUDE_TESTS"
   ],
-  "versionDefines": [],
+  "versionDefines": [
+    {
+      "name": "com.unity.netcode.gameobjects",
+      "expression": "2.0.0",
+      "define": "LS_HAS_NGO"
+    }
+  ],
   "noEngineReferences": false
 }

@@ -42,9 +42,35 @@ namespace LastSignal.CoopZombies.Runtime
         [Header("S016 Tactical Equipment Prefabs (Optional Swap)")]
         public GameObject NoiseDecoyPrefab;
 
+        [Header("S017 Lethal & Survival Prefabs (Optional Swap)")]
+        public GameObject FragGrenadePrefab;
+        public GameObject MolotovPrefab;
+        public GameObject ArmorPlatePickupPrefab;
+
+        [Header("S018 Power-Up Orb Prefabs (Optional Swap)")]
+        public GameObject PowerUpMaxAmmoPrefab;
+        public GameObject PowerUpDoubleSignalPrefab;
+        public GameObject PowerUpInstaDismemberPrefab;
+        public GameObject PowerUpCarpenterPrefab;
+        public GameObject PowerUpPowerSurgePrefab;
+
+        [Header("S019 Network Bootstrap & Entity Prefabs")]
+        public GameObject NetworkBootstrapPrefab;
+        public GameObject NetworkPlayerPrefab;
+        public GameObject ArcBoltPrefab;
+
         [Header("Optional Custom / Mixamo Barricade Clip Overrides")]
         public AnimationClip TearBarricadeClipOverride;
         public AnimationClip VaultWindowClipOverride;
+
+        [Header("Human Soldier Primary Player Animation Suite (Priority #1)")]
+        public RuntimeAnimatorController PlayerSoldierAnimatorController;
+        public RuntimeAnimatorController PlayerSoldierFemaleOverrideController;
+        public GameObject PlayerSoldierBodyMalePrefab;
+        public GameObject PlayerSoldierBodyFemalePrefab;
+
+        [Header("S024 Remote Player 3P Visual Overrides")]
+        public Material TeammateFlashlightConeMaterial;
 
         [Header("Cold Tactical Low-Poly Palette (D-001 / REQ-ART-002)")]
         public Color GroundColor = new Color(0.145f, 0.169f, 0.184f, 1f);
@@ -93,6 +119,20 @@ namespace LastSignal.CoopZombies.Runtime
             return null;
         }
 
+        public GameObject GetPlayerSoldierBodyPrefab(bool useFemaleVariant = false)
+        {
+            if (useFemaleVariant && PlayerSoldierBodyFemalePrefab != null)
+                return PlayerSoldierBodyFemalePrefab;
+            return PlayerSoldierBodyMalePrefab;
+        }
+
+        public RuntimeAnimatorController GetPlayerSoldierAnimatorController(bool useFemaleVariant = false)
+        {
+            if (useFemaleVariant && PlayerSoldierFemaleOverrideController != null)
+                return PlayerSoldierFemaleOverrideController;
+            return PlayerSoldierAnimatorController;
+        }
+
         public Color GetZombieColor(ZombieArchetype archetype)
         {
             switch (archetype)
@@ -120,6 +160,32 @@ namespace LastSignal.CoopZombies.Runtime
             }
         }
 
+        public GameObject GetPowerUpPrefab(PowerUpType type)
+        {
+            switch (type)
+            {
+                case PowerUpType.MaxAmmo: return PowerUpMaxAmmoPrefab;
+                case PowerUpType.DoubleSignal: return PowerUpDoubleSignalPrefab;
+                case PowerUpType.InstaDismember: return PowerUpInstaDismemberPrefab;
+                case PowerUpType.Carpenter: return PowerUpCarpenterPrefab;
+                case PowerUpType.PowerSurge: return PowerUpPowerSurgePrefab;
+                default: return null;
+            }
+        }
+
+        public static Color GetPowerUpColor(PowerUpType type)
+        {
+            switch (type)
+            {
+                case PowerUpType.MaxAmmo: return new Color(0.20f, 0.68f, 1.00f, 1f);
+                case PowerUpType.DoubleSignal: return new Color(0.98f, 0.76f, 0.16f, 1f);
+                case PowerUpType.InstaDismember: return new Color(0.94f, 0.18f, 0.22f, 1f);
+                case PowerUpType.Carpenter: return new Color(0.18f, 0.84f, 0.44f, 1f);
+                case PowerUpType.PowerSurge: return new Color(0.58f, 0.36f, 0.98f, 1f);
+                default: return Color.white;
+            }
+        }
+
         public Material CreateRuntimeLitMaterial(Color baseColor, float smoothness = 0.18f, Color? emission = null)
         {
             if (_cachedUrpShader == null)
@@ -128,7 +194,9 @@ namespace LastSignal.CoopZombies.Runtime
                 if (_cachedUrpShader == null && GraphicsSettings.currentRenderPipeline != null)
                     _cachedUrpShader = GraphicsSettings.currentRenderPipeline.defaultShader;
                 if (_cachedUrpShader == null)
-                    _cachedUrpShader = Shader.Find("Standard");
+                    _cachedUrpShader = Shader.Find("Universal Render Pipeline/Unlit");
+                if (_cachedUrpShader == null)
+                    _cachedUrpShader = Shader.Find("Hidden/InternalErrorShader");
             }
 
             var mat = new Material(_cachedUrpShader);

@@ -80,6 +80,8 @@ namespace LastSignal.CoopZombies.PlayModeTests
             camGo.transform.SetParent(playerGo.transform, false);
             camGo.transform.localPosition = new Vector3(0f, 1.6f, 0f);
             var cam = camGo.AddComponent<Camera>();
+            if (UnityEngine.Object.FindAnyObjectByType<AudioListener>() == null)
+                camGo.AddComponent<AudioListener>();
 
             var flashGo = new GameObject("PlayerFlashlight");
             flashGo.transform.SetParent(camGo.transform, false);

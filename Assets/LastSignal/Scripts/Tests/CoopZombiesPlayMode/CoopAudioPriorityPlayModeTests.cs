@@ -83,6 +83,8 @@ namespace LastSignal.CoopZombies.PlayModeTests
         {
             var listenerGo = new GameObject("TestAudioListener");
             _spawned.Add(listenerGo);
+            if (UnityEngine.Object.FindAnyObjectByType<AudioListener>() == null)
+                listenerGo.AddComponent<AudioListener>();
 
             var host = new GameObject("TestAudioDirector");
             _spawned.Add(host);
@@ -422,10 +424,10 @@ namespace LastSignal.CoopZombies.PlayModeTests
             zombieGo.transform.position = new Vector3(0f, 0f, 4.0f);
             zombieGo.AddComponent<CoopZombieHitbox>().Bind(null, isHead: false);
 
-            // Solid wall collider between listener and voice 2
+            // Solid wall collider between listener (0,0,0) and voice 2 (10,0,8) — ray crosses z=4 at x=5
             var wallGo = GameObject.CreatePrimitive(PrimitiveType.Cube);
             _spawned.Add(wallGo);
-            wallGo.transform.position = new Vector3(10f, 0f, 4.0f);
+            wallGo.transform.position = new Vector3(5f, 0f, 4.0f);
             wallGo.transform.localScale = new Vector3(4f, 4f, 0.5f);
 
             Physics.SyncTransforms();
@@ -439,7 +441,7 @@ namespace LastSignal.CoopZombies.PlayModeTests
             Assert.That(director.PlayClipAtPoint(AudioPriorityTier.ThreatCritical, cueClip, new Vector3(10f, 0f, 8.0f), 0.9f, 1f, 0f, 1.5f, "BehindWall"), Is.True);
             int occludedSlot = director.LastPlayedSlotIndex;
 
-            director.StepSimulation(0.05f);
+            director.StepSimulation(CoopPriorityAudioDirector.OcclusionIntervalSeconds + 0.02f);
 
             AudioLowPassFilter unoccludedLpf = director.GetSlotLowPassFilter(unoccludedSlot);
             AudioLowPassFilter occludedLpf = director.GetSlotLowPassFilter(occludedSlot);
@@ -474,13 +476,19 @@ namespace LastSignal.CoopZombies.PlayModeTests
             floorGo.AddComponent<CoopAudioSurfaceTag>().Surface = CoopSurfaceAudioTag.Wood;
             Physics.SyncTransforms();
 
-            host.transform.position = Vector3.zero;
+            var cc = host.GetComponent<CharacterController>();
+            host.transform.position = new Vector3(0f, 1.0f, 0f);
+            Physics.SyncTransforms();
+            cc.Move(new Vector3(0f, -0.2f, 0f));
             yield return null;
             footsteps.ResetStride();
 
             // Simulate pushing against a wall (several frames without horizontal displacement)
             for (int i = 0; i < 10; i++)
+            {
+                cc.Move(new Vector3(0f, -0.05f, 0f));
                 yield return null;
+            }
 
             Assert.That(footsteps.FootstepCount, Is.EqualTo(0),
                 "Stationary or wall-blocked player must emit zero footsteps.");
@@ -488,7 +496,7 @@ namespace LastSignal.CoopZombies.PlayModeTests
             // Move horizontally past WalkStrideMeters (1.55m) over 4 frames (<= 4m per-frame clamp)
             for (int i = 0; i < 4; i++)
             {
-                host.transform.position += new Vector3(0f, 0f, 0.50f);
+                cc.Move(new Vector3(0f, -0.05f, 0.50f));
                 yield return null;
             }
 

@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?>
+<test-run id="2" testcasecount="4" result="Failed(Child)" total="4" passed="3" failed="1" inconclusive="0" skipped="0" asserts="0" engine-version="3.5.0.0" clr-version="4.0.30319.42000" start-time="2026-12-07 10:06:21Z" end-time="2026-12-07 10:06:26Z" duration="5.2349903">
+  <test-suite type="TestSuite" id="1143" name="Last Signal" fullname="Last Signal" runstate="Runnable" testcasecount="115" result="Failed" site="Child" start-time="2026-12-07 10:06:21Z" end-time="2026-12-07 10:06:26Z" duration="5.234990" total="4" passed="3" failed="1" inconclusive="0" skipped="0" asserts="0">
+    <properties>
+      <property name="platform" value="PlayMode" />
+    </properties>
+    <failure>
+      <message><![CDATA[One or more child tests had errors]]></message>
+    </failure>
+    <test-suite type="Assembly" id="1136" name="LastSignal.CoopZombies.PlayModeTests.dll" fullname="/Users/burakcoskun/Last Signal/Library/ScriptAssemblies/LastSignal.CoopZombies.PlayModeTests.dll" runstate="Runnable" testcasecount="115" result="Failed" site="Child" start-time="2026-12-07 10:06:21Z" end-time="2026-12-07 10:06:26Z" duration="5.229976" total="4" passed="3" failed="1" inconclusive="0" skipped="0" asserts="0">
+      <properties>
+        <property name="_PID" value="56460" />
+        <property name="_APPDOMAIN" value="Unity Child Domain" />
+        <property name="platform" value="PlayMode" />
+        <property name="EditorOnly" value="False" />
+      </properties>
+      <failure>
+        <message><![CDATA[One or more child tests had errors]]></message>
+      </failure>
+      <test-suite type="TestSuite" id="1137" name="LastSignal" fullname="LastSignal" runstate="Runnable" testcasecount="115" result="Failed" site="Child" start-time="2026-12-07 10:06:21Z" end-time="2026-12-07 10:06:26Z" duration="5.229398" total="4" passed="3" failed="1" inconclusive="0" skipped="0" asserts="0">
+        <properties />
+        <failure>
+          <message><![CDATA[One or more child tests had errors]]></message>
+        </failure>
+        <test-suite type="TestSuite" id="1138" name="CoopZombies" fullname="LastSignal.CoopZombies" runstate="Runnable" testcasecount="115" result="Failed" site="Child" start-time="2026-12-07 10:06:21Z" end-time="2026-12-07 10:06:26Z" duration="5.227014" total="4" passed="3" failed="1" inconclusive="0" skipped="0" asserts="0">
+          <properties />
+          <failure>
+            <message><![CDATA[One or more child tests had errors]]></message>
+          </failure>
+          <test-suite type="TestSuite" id="1139" name="PlayModeTests" fullname="LastSignal.CoopZombies.PlayModeTests" runstate="Runnable" testcasecount="115" result="Failed" site="Child" start-time="2026-12-07 10:06:21Z" end-time="2026-12-07 10:06:26Z" duration="5.225889" total="4" passed="3" failed="1" inconclusive="0" skipped="0" asserts="0">
+            <properties />
+            <failure>
+              <message><![CDATA[One or more child tests had errors]]></message>
+            </failure>
+            <test-suite type="TestFixture" id="1032" name="CoopLagCompMppmTests" fullname="LastSignal.CoopZombies.PlayModeTests.CoopLagCompMppmTests" classname="LastSignal.CoopZombies.PlayModeTests.CoopLagCompMppmTests" runstate="Runnable" testcasecount="4" result="Failed" site="Child" start-time="2026-12-07 10:06:21Z" end-time="2026-12-07 10:06:26Z" duration="5.223865" total="4" passed="3" failed="1" inconclusive="0" skipped="0" asserts="0">
+              <properties />
+              <failure>
+                <message><![CDATA[One or more child tests had errors]]></message>
+              </failure>
+              <test-case id="1035" name="LiveNgo_150msRtt_LegSeverConvertsToCrawler_AndBroadcastsLimbSeverPacket" fullname="LastSignal.CoopZombies.PlayModeTests.CoopLagCompMppmTests.LiveNgo_150msRtt_LegSeverConvertsToCrawler_AndBroadcastsLimbSeverPacket" methodname="LiveNgo_150msRtt_LegSeverConvertsToCrawler_AndBroadcastsLimbSeverPacket" classname="LastSignal.CoopZombies.PlayModeTests.CoopLagCompMppmTests" runstate="Runnable" seed="426500011" result="Failed" start-time="2026-12-07 10:06:21Z" end-time="2026-12-07 10:06:26Z" duration="5.179707" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <failure>
+                  <message><![CDATA[  Host must broadcast LimbSeverPacket to clients on leg sever.
+  Expected: True
+  But was:  False
+]]></message>
+                  <stack-trace><![CDATA[at LastSignal.CoopZombies.PlayModeTests.CoopLagCompMppmTests+<LiveNgo_150msRtt_LegSeverConvertsToCrawler_AndBroadcastsLimbSeverPacket>d__11.MoveNext () [0x0045f] in /Users/burakcoskun/Last Signal/Assets/LastSignal/Scripts/Tests/CoopZombiesPlayMode/CoopLagCompMppmTests.cs:499
+at UnityEngine.TestTools.TestEnumerator+<Execute>d__7.MoveNext () [0x0003a] in ./Library/PackageCache/com.unity.test-framework@f3e6c9a02477/UnityEngine.TestRunner/NUnitExtensions/Attributes/TestEnumerator.cs:44
+]]></stack-trace>
+                </failure>
+              </test-case>
+              <test-case id="1033" name="LiveNgo_150msRtt_MovingRunnerHeadshot_ConfirmedWithHitConfirmPacketAndSpDelta" fullname="LastSignal.CoopZombies.PlayModeTests.CoopLagCompMppmTests.LiveNgo_150msRtt_MovingRunnerHeadshot_ConfirmedWithHitConfirmPacketAndSpDelta" methodname="LiveNgo_150msRtt_MovingRunnerHeadshot_ConfirmedWithHitConfirmPacketAndSpDelta" classname="LastSignal.CoopZombies.PlayModeTests.CoopLagCompMppmTests" runstate="Runnable" seed="1389707879" result="Passed" start-time="2026-12-07 10:06:26Z" end-time="2026-12-07 10:06:26Z" duration="0.013500" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1034" name="LiveNgo_350msRtt_ClampedStrictlyAt200msCap" fullname="LastSignal.CoopZombies.PlayModeTests.CoopLagCompMppmTests.LiveNgo_350msRtt_ClampedStrictlyAt200msCap" methodname="LiveNgo_350msRtt_ClampedStrictlyAt200msCap" classname="LastSignal.CoopZombies.PlayModeTests.CoopLagCompMppmTests" runstate="Runnable" seed="1509570276" result="Passed" start-time="2026-12-07 10:06:26Z" end-time="2026-12-07 10:06:26Z" duration="0.012086" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+              </test-case>
+              <test-case id="1036" name="LiveNgo_DuplicateFireCommandAndAmmoMod_DeduplicatedAndAuthoritative" fullname="LastSignal.CoopZombies.PlayModeTests.CoopLagCompMppmTests.LiveNgo_DuplicateFireCommandAndAmmoMod_DeduplicatedAndAuthoritative" methodname="LiveNgo_DuplicateFireCommandAndAmmoMod_DeduplicatedAndAuthoritative" classname="LastSignal.CoopZombies.PlayModeTests.CoopLagCompMppmTests" runstate="Runnable" seed="2132315307" result="Passed" start-time="2026-12-07 10:06:26Z" end-time="2026-12-07 10:06:26Z" duration="0.012230" asserts="0">
+                <properties>
+                  <property name="_JOINTYPE" value="UnityCombinatorial" />
+                  <property name="retryIteration" value="0" />
+                  <property name="repeatIteration" value="0" />
+                </properties>
+                <output><![CDATA[<b><color=#2EA3FF>MCP-FOR-UNITY</color></b>: [TestRunnerNoThrottle] Restored Interaction Mode after test run.
+Saving results to: /Users/burakcoskun/Library/Application Support/DefaultCompany/Last Signal/TestResults.xml
+]]></output>
+              </test-case>
+            </test-suite>
+          </test-suite>
+        </test-suite>
+      </test-suite>
+    </test-suite>
+  </test-suite>
+</test-run>

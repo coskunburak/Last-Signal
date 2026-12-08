@@ -116,9 +116,9 @@ namespace LastSignal.CoopZombies.PlayModeTests
             var (match, player, _, _) = CreateTestHarness();
             yield return null;
 
-            CoopZombieAgent primaryTank = SpawnZombie("PrimaryTank", new Vector3(0f, 0f, 1.10f), 201, ZombieArchetype.Shambler, 400f, match, player.transform);
+            CoopZombieAgent primaryTank = SpawnZombie("PrimaryTank", new Vector3(0f, 0f, 1.00f), 201, ZombieArchetype.Shambler, 400f, match, player.transform);
             CoopZombieAgent adjacent = SpawnZombie("AdjacentZombie", new Vector3(0.45f, 0f, 1.35f), 202, ZombieArchetype.Shambler, 400f, match, player.transform);
-            CoopZombieAgent boss = SpawnZombie("BossHusk", new Vector3(-0.45f, 0f, 1.35f), 203, ZombieArchetype.SignalHusk, 2000f, match, player.transform);
+            CoopZombieAgent boss = SpawnZombie("BossHusk", new Vector3(-0.45f, 0f, 1.55f), 203, ZombieArchetype.SignalHusk, 2000f, match, player.transform);
             Physics.SyncTransforms();
 
             bool swung = player.RequestQuickMelee();

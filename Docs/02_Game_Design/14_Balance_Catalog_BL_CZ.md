@@ -128,7 +128,7 @@ All numeric constants below are authoritative in `BalanceCatalog.CreateDefaultV2
 
 | Balance ID | Parameter | Value | Notes |
 |---|---|---:|---|
-| `BL-CZ-CAT-01` | `ChecksumAlgorithm` | `SHA-256 (InvariantCulture)` | Locale-independent across TR/EN OS (incl. `H:` S016 Fair Horde block) |
+| `BL-CZ-CAT-01` | `ChecksumAlgorithm` | `SHA-256 (InvariantCulture)` | Locale-independent across TR/EN OS (incl. `H:` S016, `I:`/`O:` S017 & `U:` S018 blocks) |
 | `BL-CZ-CAT-02` | `PlaytestTuningGates` | `S041 (G3)` & `S063 (G5)` | Empirical adjustments logged in `06_Implementation_Records` |
 
 ### Fair Horde Arbitration & Noise Decoy Ledger (`S016` — `H:` Checksum Block)
@@ -143,6 +143,40 @@ All numeric constants below are authoritative in `BalanceCatalog.CreateDefaultV2
 | `NoiseDecoySalvageCost` / `NoiseDecoyMaxCharges` | `75 Salvage` / `2` | Crafted at powered `CoopOverclockBench` (`[T]`) |
 | `NoiseDecoyRadiusMeters` / `NoiseDecoyDurationSeconds` | `18.0 m` / `6.0 s` | `GameplayNoiseSystem` lure (`!SignalHusk`); accelerates beep in final `1.5 s` (`NoiseDecoyAccelerateBeepFinalSeconds`) |
 | `NoiseDecoyDetonationDamage` / `NoiseDecoyDetonationRadiusMeters` / `NoiseDecoyNavMeshClampMeters` | `120` / `5.5 m` / `3.0 m` | Solid-wall occluded AoE detonation; `3.0 m` NavMesh clamp (unreachable decoys detonate without luring) |
+
+### Arena Stations, Field Perks, Overclock, Ammo Mods & Armor/Bleed Ledger (`S017` — `I:` & `O:` Checksum Blocks)
+| Constant (`BalanceCatalog.cs`) | Value | Governing Rule |
+|---|---:|---|
+| `StationInteractRangeMeters` / `ReviveInteractRangeMeters` / `InteractViewConeMinDot` | `2.65 m` / `2.50 m` / `0.75` | Priority stack `Revive (E) > PowerUp > Barricade (F) > Station (E)` (`REQ-INT-001`) |
+| `BarricadeRepairHoldSeconds` / `BarricadeRepairQuickHandsMultiplier` / `BarricadeVaultRepairGraceSeconds` | `0.95 s` / `0.60x` (`0.57 s`) / `0.50 s` | `6` planks, `+15 SP/plank` capped at `150 SP/wave` (`REQ-ECO-001`), vault grace cancels hold cleanly |
+| `OverclockOverlayMaxDistanceMeters` | `3.0 m` | Auto-closes `CoopOverclockUiOverlay` when collider `ClosestPoint` exceeds `3.0 m` |
+| `BaseMaxHp` / `VanguardRigMaxHp` | `100` / `175` | `VanguardRig` adds `+75 HP` & clamps smoothly on LIFO perk decay (`REQ-PRK-001`) |
+| `WeaponSwapDurationSeconds` / `QuickHandsMultiplier` | `0.38 s` / `0.60x` (`0.228 s`) | Scales reload, swap, and barricade repair speeds (`0.60x`) |
+| `BaseReviveDurationSeconds` / `FieldMedicReviveDurationSeconds` / `ReviveRewardSp` | `4.0 s` / `2.0 s` / `+150 SP` | `FieldMedic` halves revive/self-revive hold duration and cuts regen delay `4.5 s -> 3.0 s` (`20 HP/s`) |
+| `OverdriveMoveSpeedMultiplier` / `HollowPointArmorPenetration` / `PerkDrinkDurationSeconds` | `1.12x` / `+0.35` / `1.60 s` | `Overdrive` adds `+12%` move speed & stamina boost; `HollowPoint` `+0.25x` crit + `0.75x` ArmoredRiot torso |
+| `MaxArmorPoints` / `ArmorMeleeMitigationRatio` / `ArmorPlatePickupAmount` / `ArmorRefillSalvageCost` | `100 AP` / `50%` / `25 AP` / `50 Salvage` | Armor absorbs `50%` zombie melee & suppresses Bleed while `AP > 0` (`WP-05`) |
+| `BandageDurationSeconds` / `BandageMoveSpeedMultiplier` / `PostReviveInvulnerabilitySeconds` | `1.50 s` / `0.50x` / `1.50 s` | `[H]` hold Bandage cures `-2 HP/s` bleed; sprint cancels, non-lethal hits preserve progress |
+| `SoloSelfReviveStartCharges` / `MaxPerMatch` / `SalvageCost` / `DisperseRadius` | `1` / `3` / `150 Salvage` / `6.0 m` (`5.0 s`) | `1P Solo` only; disperses zombies within `6.0 m` on entry, `0` charges -> immediate `SquadWipe` (`REQ-SUR-001`) |
+| `FragBaseDamage` / `Radius` / `Fuse` / `WaveScale` | `260` (`+10% / 5w`) / `5.5 m` / `3.0 s` | Crafted `2x` per `50 Salvage`; leg bias triggers OpenFracture Crawlers; occluded by walls |
+| `MolotovDps` / `Duration` / `Radius` / `SalvageCost` | `45 DPS` / `7.0 s` / `4.0 m` / `50 Salvage` | Exact accumulator DPS + `35%` exit burn (`1.5 s`), zero friendly fire |
+| `Incendiary` (`Proc` / `ICD` / `Burn` / `Spread`) | `20%` / `10.0 s` / `4.0 s` (`35% DPS`) / `2` in `3.5 m` | Ignite & spread to `2` nearest alive targets via `IAmmoModProcessor` |
+| `CryoSlow` (`Proc` / `ICD` / `Duration` / `Shatter`) | `25%` / `6.0 s` / `4.0 s` (`0.50x` speed) / `+15%` | Chills & applies `+15%` shatter multiplier strictly through ICD gate |
+| `ArcChain` (`Proc` / `ICD` / `Targets` / `Radius` / `Stun` / `Dmg`) | `15%` / `12.0 s` / `3` / `6.5 m` / `1.0 s` / `+85` | Stuns up to `3` zombies, interrupts Howler telegraphs, spawns `ArcChain` beam VFX |
+| `ArmorShred` (`Proc` / `ICD` / `BossBonus`) | `30%` / `4.0 s` / `1.40x` | Permanently shatters `ArmoredRiot` torso mitigation & deals `+40%` vs `SignalHusk` |
+
+### Mystery Supply Box, 5 Power-Up Pity Pool & Arena Trap Ledger (`S018` — `U:` Checksum Block)
+| Constant (`BalanceCatalog.cs`) | Value | Governing Rule |
+|---|---:|---|
+| `SupplyBoxWonderWeaponWeight` / `SupplyBoxCostSp` | `0.12` (`12%`) / `950 SP` | Weighted Wonder Weapon table excluding owned 2 weapon slots |
+| `SupplyBoxCycleDurationSeconds` / `SupplyBoxClaimWindowSeconds` | `3.50 s` / `8.00 s` | Roll animation cycle + roller-exclusive claim window before sink-back |
+| `SupplyBoxRelocateMinUses` .. `SupplyBoxRelocateMaxUses` / `SupplyBoxRelocateTransitSeconds` | `5..8 uses` / `4.00 s` | Relocates to another unlocked anchor after 5–8 uses; refunds `950 SP` |
+| `PowerUpBaseDropChance` / `PowerUpPityStepPerKill` | `3.5%` / `+0.8% / kill` | Pity ramp guarantees drop within `~30–40` interior kills (`REQ-ECO-002`) |
+| `PowerUpMaxDropsPerWaveBase` / `PowerUpMaxDropsPerWaveHigh` (`Wave >= 15`) | `4` / `6` | Wave drop caps (`PowerUpHighCapStartWave = 15`) |
+| `PowerUpOrbLifetimeSeconds` / `PowerUpOrbBlinkFinalSeconds` / `PowerUpHudBlinkFinalSeconds` | `30.0 s` / `6.0 s` / `5.0 s` | World orb lifetime (final 6s blink) + HUD timer final 5s blink |
+| `PowerUpPickupRadiusMeters` / `PowerUpInteriorClampRadiusMeters` | `1.35 m` / `2.50 m` | Proximity collect radius + interior NavMesh clamp ceiling (OOB suppressed) |
+| `DoubleSignalDurationSeconds` / `InstaDismemberDurationSeconds` / `InstaDismemberBossDamageMultiplier` | `30.0 s` / `20.0 s` / `2.50x` | Timed buffs refresh without stacking; `SignalHusk` receives `2.5x` instead of insta-kill |
+| `CarpenterRewardSp` / `PowerSurgeDurationSeconds` / `PowerSurgeStaminaRegenMultiplier` | `+200 SP` / `20.0 s` / `2.0x` | `Carpenter` repairs all barricades to `6/6`; `PowerSurge` grants `0 SP`/`0s` traps & `+100%` stamina regen |
+| `ArenaTrapCostSp` / `ArenaTrapActiveSeconds` / `ArenaTrapCooldownSeconds` / `ArenaTrapBossStunSeconds` | `1000 SP` / `18.0 s` / `45.0 s` / `2.0 s` | Powered Electric Fence kills non-bosses, stuns `SignalHusk`, `0` friendly fire (`D-005`) |
 
 ---
 

@@ -7,7 +7,7 @@ date: 2026-12-02
 language: en
 phase: P02
 days: D047-D048
-status: PLANNED
+status: COMPLETED
 paid_assets: "0 (Asset-Free-First — Zero Paid POLYGON Before G3)"
 target_gate: G2
 traceability: [ADR-004, REQ-ENV-001]
@@ -16,7 +16,7 @@ traceability: [ADR-004, REQ-ENV-001]
 # `S024` — Remote Player 3P Rig Interpolation, Aim Pitch/Yaw & Flashlight Sync
 
 > **Phase:** [P02 — Unity NGO 2.x Co-op Netcode, CSP, Lag-Comp & Authority](../phases/P02_Unity_NGO_Coop_Netcode.md) · **Timeline:** `D047–D048 (2 Focused Engineering Days / ~10–12 Net Hours)` · **Target Gate:** **`G2`**
-> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`PLANNED`**
+> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`COMPLETED`** *(Bucket A `219/219` + ArenaRegen `0` err + EditMode `248/248` + S024 PlayMode `4/4` + Full PlayMode `119/119` + Bucket C 4P NGO 150ms/2% `3/3` @ `15.56 KB/s` PASS)*
 > **Engine Baseline:** Unity `6000.5.0f1` · `URP 17.5.0` · New Input System (`activeInputHandler: 1`) · Pure C# Domain (`noEngineReferences: true`)
 
 ---
