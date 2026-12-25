@@ -434,9 +434,10 @@ namespace LastSignal.CoopZombies.Runtime
 
                 if (allAligned)
                 {
+                    match.SpawnQuestArcDisruptorDrop(cuePos);
                     string banner = match.CurrentWave >= BalanceCatalog.ExfilMinWave
-                        ? "ALL 3 RELAY NODES ONLINE — ACTIVATE EXFIL RADIO!"
-                        : "ALL 3 RELAY NODES ONLINE — SURVIVE TO WAVE 15 FOR EXFIL";
+                        ? "ALL 3 RELAY NODES ONLINE — ARC-RELAY DISRUPTOR DEPLOYED & EXFIL READY!"
+                        : "ALL 3 RELAY NODES ONLINE — ARC-RELAY DISRUPTOR DEPLOYED!";
                     match.ShowQuestBanner(banner, 4.5f);
                 }
                 else

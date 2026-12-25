@@ -1,0 +1,71 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b2f4e8a19c3d47f2a61e904d3c58b712, type: 3}
+  m_Name: DFP_DefaultPlayerDamageFeedback
+  m_EditorClassIdentifier: LastSignal.CoopZombies.Runtime::LastSignal.CoopZombies.Runtime.DamageFeedbackProfile
+  ReferenceHeavyHitDamage: 35
+  MinSeverityScale: 0.55
+  MaxSeverityScale: 1.35
+  ArmorOnlyPunchScale: 0.78
+  ArmorBreakPunchBoost: 1.15
+  CameraPunchSpringFrequencyHz: 12.5
+  CameraPunchSpringDamping: 0.62
+  MaxPitchPunchDeg: 10
+  MaxRollPunchDeg: 11
+  MaxYawPunchDeg: 5
+  MaxPosPunchMeters: 0.045
+  RearPitchVelocity: 1040
+  RearRollVelocity: 360
+  RearYawVelocity: 220
+  RearForwardPosVelocity: 4.8
+  RearDipPosVelocity: -2.2
+  RearLateralPosVelocity: 1.4
+  FlankRollVelocity: 1200
+  FlankYawVelocity: 420
+  FlankPitchVelocity: 320
+  FlankLateralPosVelocity: 3.2
+  FlankDipPosVelocity: -1.2
+  FrontPitchVelocity: -800
+  FrontRollVelocity: 350
+  FrontYawVelocity: 120
+  FrontBackPosVelocity: -3.8
+  FrontDipPosVelocity: -0.9
+  ViewModelFlinchSpringFrequencyHz: 14
+  ViewModelFlinchSpringDamping: 0.65
+  ViewModelFlinchAdsScale: 0.5
+  ViewModelRearPitchVelocity: 480
+  ViewModelRearRollVelocity: 420
+  ViewModelRearPosVelocity: {x: 1.4, y: -2, z: 2.6}
+  ViewModelFlankRollVelocity: 580
+  ViewModelFlankPitchVelocity: 260
+  ViewModelFlankYawVelocity: 340
+  ViewModelFlankPosVelocity: {x: 2.6, y: -1.6, z: -1.4}
+  ViewModelFrontPitchVelocity: -460
+  ViewModelFrontRollVelocity: 320
+  ViewModelFrontPosVelocity: {x: 1.2, y: -1.4, z: -2.8}
+  HitSlowMultiplier: 0.72
+  HitSlowDurationSec: 0.2
+  HitSlowMinFloorMultiplier: 0.68
+  HitSlowRetriggerGraceSec: 0.35
+  LeftFlankLeftMotor: 0.85
+  LeftFlankRightMotor: 0.2
+  RightFlankLeftMotor: 0.2
+  RightFlankRightMotor: 0.85
+  RearLeftMotor: 0.9
+  RearRightMotor: 0.7
+  FrontLeftMotor: 0.6
+  FrontRightMotor: 0.55
+  RearHapticsDurationSec: 0.22
+  FlankHapticsDurationSec: 0.18
+  FrontHapticsDurationSec: 0.15
+  ArmorBreakHighFreqBoost: 0.15
+  ArmorBreakDurationBonusSec: 0.03

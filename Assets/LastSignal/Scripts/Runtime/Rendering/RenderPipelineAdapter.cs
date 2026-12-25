@@ -87,9 +87,66 @@ namespace LastSignal.Rendering
         public static void ConfigureInspectionCamera(Camera inspectionCamera)
         {
             if (!inspectionCamera) return;
-            var data = inspectionCamera.GetComponent<UniversalAdditionalCameraData>();
-            if (!data) data = inspectionCamera.gameObject.AddComponent<UniversalAdditionalCameraData>();
+            var data = EnsureUrpCameraData(inspectionCamera);
             data.renderPostProcessing = true;
+        }
+
+        public static UniversalAdditionalCameraData EnsureUrpCameraData(Camera camera)
+        {
+            if (!camera) return null;
+            var data = camera.GetComponent<UniversalAdditionalCameraData>();
+            if (!data) data = camera.gameObject.AddComponent<UniversalAdditionalCameraData>();
+            return data;
+        }
+
+        public static bool ConfigureCameraVolumeViaScripting(Camera camera, Transform volumeTrigger = null)
+        {
+            if (!camera) return false;
+
+            var data = EnsureUrpCameraData(camera);
+            if (!data) return false;
+
+            data.renderPostProcessing = true;
+            data.volumeTrigger = volumeTrigger != null ? volumeTrigger : camera.transform;
+
+            if (VolumeManager.instance == null || !VolumeManager.instance.isInitialized)
+                return false;
+
+            camera.SetVolumeFrameworkUpdateMode(VolumeFrameworkUpdateMode.ViaScripting);
+            return true;
+        }
+
+        public static bool IsCameraVolumeViaScripting(Camera camera)
+        {
+            if (!camera) return false;
+            return camera.GetVolumeFrameworkUpdateMode() == VolumeFrameworkUpdateMode.ViaScripting;
+        }
+
+        public static bool TriggerVolumeStackUpdate(Camera camera, UniversalAdditionalCameraData cachedCameraData = null)
+        {
+            if (!camera || VolumeManager.instance == null || !VolumeManager.instance.isInitialized)
+                return false;
+
+            var data = cachedCameraData != null ? cachedCameraData : EnsureUrpCameraData(camera);
+            if (!data) return false;
+
+            if (data.volumeTrigger == null)
+                data.volumeTrigger = camera.transform;
+
+            if (camera.GetVolumeFrameworkUpdateMode() != VolumeFrameworkUpdateMode.ViaScripting)
+                camera.SetVolumeFrameworkUpdateMode(VolumeFrameworkUpdateMode.ViaScripting);
+
+            camera.UpdateVolumeStack(data);
+            return true;
+        }
+
+        public static bool TriggerGlobalVolumeUpdate(Transform trigger, LayerMask layerMask)
+        {
+            if (VolumeManager.instance == null || !VolumeManager.instance.isInitialized)
+                return false;
+
+            VolumeManager.instance.Update(trigger, layerMask);
+            return true;
         }
     }
 }

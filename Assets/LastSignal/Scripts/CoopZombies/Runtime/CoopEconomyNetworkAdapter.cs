@@ -1135,6 +1135,25 @@ namespace LastSignal.CoopZombies.Runtime
                         : new TransactionResult(TransactionStatus.InvalidState);
                     break;
 
+                case CoopEconomyActionType.ClaimQuestWonderWeapon:
+                {
+                    CoopSupplyBoxService supplyBox = ResolveSupplyBox();
+                    if (supplyBox != null)
+                    {
+                        var tempLoadout = new CoopWeaponLoadout(BalanceCatalog.CreateDefaultV2());
+                        var arcId = new WeaponId(BalanceCatalog.ArcDisruptorWeaponId);
+                        TransactionStatus status = supplyBox.TryAwardQuestWeapon(cmdId, playerId, arcId, tempLoadout, out _);
+                        tx = new TransactionResult(status);
+                        if (status == TransactionStatus.Committed)
+                            auxResult = CoopWeaponIndexMap.ToByte(arcId);
+                    }
+                    else
+                    {
+                        tx = new TransactionResult(TransactionStatus.InvalidState);
+                    }
+                    break;
+                }
+
                 default:
                     tx = new TransactionResult(TransactionStatus.InvalidState);
                     break;

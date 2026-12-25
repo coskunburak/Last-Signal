@@ -256,17 +256,24 @@ namespace LastSignal.CoopZombies.Domain
         public bool Active;
         public int SpDelta;
         public HitFeedbackTier Tier;
+        public ScoreEventKind EventKind;
+        public bool IsDoubleSignal;
         public float AgeSeconds;
         public float DurationSeconds;
         public float HorizontalJitterPx;
     }
 
     /// <summary>
-    /// Pre-allocated fixed ring buffer for floating +SP popups with strict FIFO eviction and zero steady-state GC (S010).
+    /// Pre-allocated fixed ring buffer for floating +SP popups with priority-aware FIFO eviction and zero steady-state GC (S010/S032F).
     /// </summary>
     public sealed class FloatingSpToastBuffer
     {
         public const int DefaultCapacity = 16;
+
+        private static readonly float[] StaggerOffsetsPx =
+        {
+            -14f, 6f, -6f, 14f, -10f, 18f, -2f, 10f
+        };
 
         private readonly FloatingSpToastEntry[] _entries;
         private readonly ulong[] _sequences;
@@ -289,6 +296,33 @@ namespace LastSignal.CoopZombies.Domain
 
         public void Push(int spDelta, HitFeedbackTier tier, float durationSeconds = 0.95f)
         {
+            ScoreEventKind inferredKind = spDelta < 0
+                ? ScoreEventKind.Spend
+                : (tier == HitFeedbackTier.CriticalHead
+                    ? ScoreEventKind.HeadshotKill
+                    : (tier == HitFeedbackTier.KillOrDismember ? ScoreEventKind.BodyKill : ScoreEventKind.BulletHit));
+
+            PushInternal(spDelta, tier, inferredKind, isDoubleSignal: false, durationSeconds: durationSeconds, prioritizeKillsOnEvict: false);
+        }
+
+        public void Push(
+            int spDelta,
+            HitFeedbackTier tier,
+            ScoreEventKind eventKind,
+            bool isDoubleSignal = false,
+            float durationSeconds = -1f)
+        {
+            PushInternal(spDelta, tier, eventKind, isDoubleSignal, durationSeconds, prioritizeKillsOnEvict: true);
+        }
+
+        private void PushInternal(
+            int spDelta,
+            HitFeedbackTier tier,
+            ScoreEventKind eventKind,
+            bool isDoubleSignal,
+            float durationSeconds,
+            bool prioritizeKillsOnEvict)
+        {
             int cap = _entries.Length;
             TotalPushed++;
             _sequenceCounter++;
@@ -309,17 +343,27 @@ namespace LastSignal.CoopZombies.Domain
 
             if (targetIndex < 0)
             {
-                // Buffer is full: strict FIFO eviction of the oldest active toast.
-                ulong oldestSeq = ulong.MaxValue;
-                targetIndex = 0;
+                // Priority FIFO eviction when semantic event kinds are supplied: evict oldest BulletHit first so kill/objective toasts survive sprays.
+                ulong oldestHitSeq = ulong.MaxValue;
+                int oldestHitIndex = -1;
+                ulong oldestAnySeq = ulong.MaxValue;
+                int oldestAnyIndex = 0;
+
                 for (int i = 0; i < cap; i++)
                 {
-                    if (_sequences[i] < oldestSeq)
+                    if (prioritizeKillsOnEvict && _entries[i].EventKind == ScoreEventKind.BulletHit && _sequences[i] < oldestHitSeq)
                     {
-                        oldestSeq = _sequences[i];
-                        targetIndex = i;
+                        oldestHitSeq = _sequences[i];
+                        oldestHitIndex = i;
+                    }
+                    if (_sequences[i] < oldestAnySeq)
+                    {
+                        oldestAnySeq = _sequences[i];
+                        oldestAnyIndex = i;
                     }
                 }
+
+                targetIndex = (prioritizeKillsOnEvict && oldestHitIndex >= 0) ? oldestHitIndex : oldestAnyIndex;
                 EvictionCount++;
             }
             else
@@ -327,19 +371,22 @@ namespace LastSignal.CoopZombies.Domain
                 ActiveCount++;
             }
 
-            uint hash = DeterministicBallisticsPrng.SplitMix32((uint)_sequenceCounter);
-            float unit = (hash & 0x00FFFFFFu) / 16777215.0f;
-            float jitterPx = (unit * 2f - 1f) * 18f;
+            float jitterPx = StaggerOffsetsPx[(int)((_sequenceCounter - 1UL) % (ulong)StaggerOffsetsPx.Length)];
+            float resolvedDuration = durationSeconds > 0f
+                ? durationSeconds
+                : (eventKind == ScoreEventKind.BulletHit ? 0.55f : 0.85f);
 
-            float safeDuration = float.IsNaN(durationSeconds) || float.IsInfinity(durationSeconds)
-                ? 0.95f
-                : Math.Max(0.05f, durationSeconds);
+            float safeDuration = float.IsNaN(resolvedDuration) || float.IsInfinity(resolvedDuration)
+                ? 0.85f
+                : Math.Max(0.05f, resolvedDuration);
 
             _entries[targetIndex] = new FloatingSpToastEntry
             {
                 Active = true,
                 SpDelta = spDelta,
                 Tier = tier,
+                EventKind = eventKind,
+                IsDoubleSignal = isDoubleSignal,
                 AgeSeconds = 0f,
                 DurationSeconds = safeDuration,
                 HorizontalJitterPx = jitterPx

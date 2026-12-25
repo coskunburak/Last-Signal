@@ -12,6 +12,13 @@ namespace LastSignal.CoopZombies.Runtime
         public GameObject Prefab;
     }
 
+    [Serializable]
+    public struct PolygonViewModelMotionEntry
+    {
+        public string WeaponId;
+        public ViewModelMotionProfile Profile;
+    }
+
     /// <summary>
     /// Low-Poly POLYGON art-direction catalog (D-001 Locked: Path A).
     /// Allows zero-code drag-and-drop swapping from built-in low-poly proxies to Synty POLYGON Apocalypse/War/City prefabs.
@@ -38,6 +45,25 @@ namespace LastSignal.CoopZombies.Runtime
 
         [Header("Weapon ViewModel Prefabs (Optional Low-Poly Swap)")]
         public PolygonWeaponViewEntry[] WeaponViewModels = Array.Empty<PolygonWeaponViewEntry>();
+
+        [Header("S-CHAR-01 First-Person ViewModel Arms (D-001 Indirection)")]
+        public GameObject FirstPersonArmsPrefab;
+
+        [Header("S-CHAR-03 Third-Person Humanoid Character (D-001 Indirection)")]
+        public GameObject ThirdPersonSurvivorPrefab;
+
+        [Header("S-CHAR-06 Third-Person URP Material Override (D-001)")]
+        public Material ThirdPersonBodyMaterialOverride;
+
+        [Header("S-CHAR-02 ViewModel Motion Profiles (D-001 Indirection)")]
+        public ViewModelMotionProfile DefaultFirearmMotionProfile;
+        public PolygonViewModelMotionEntry[] ViewModelMotionProfiles = Array.Empty<PolygonViewModelMotionEntry>();
+
+        [Header("S-CHAR-09 Per-Weapon 1P & 3P Grip Calibration Catalog (D-001)")]
+        public CoopWeaponGripCatalog WeaponGripCatalog;
+
+        [Header("S-FEEL-01 Directional Damage Feedback")]
+        public DamageFeedbackProfile DefaultDamageFeedbackProfile;
 
         [Header("S016 Tactical Equipment Prefabs (Optional Swap)")]
         public GameObject NoiseDecoyPrefab;
@@ -101,6 +127,14 @@ namespace LastSignal.CoopZombies.Runtime
         public Material CasingBrassMaterial;
         public Material ReducedGoreDustMaterial;
 
+        [Header("S032D Flipbook Muzzle Smoke Assets")]
+        public Material MuzzleSmokePuffMaterial;
+        public Material MuzzleSmokeWispMaterial;
+
+        [Header("S041 Wonder Weapon 1 Assets (Optional Swap — D-001)")]
+        public GameObject ArcDisruptorDropPrefab;
+        public Material ArcDisruptorBeamMaterial;
+
         private Shader _cachedUrpShader;
         private Shader _cachedUrpUnlitShader;
 
@@ -126,6 +160,37 @@ namespace LastSignal.CoopZombies.Runtime
                     return WeaponViewModels[i].Prefab;
             }
             return null;
+        }
+
+        public GameObject GetArcDisruptorDropPrefab()
+        {
+            if (ArcDisruptorDropPrefab != null)
+                return ArcDisruptorDropPrefab;
+            return GetWeaponViewModel(new WeaponId(BalanceCatalog.ArcDisruptorWeaponId));
+        }
+
+        public GameObject GetFirstPersonArmsPrefab() => FirstPersonArmsPrefab;
+
+        public GameObject GetThirdPersonSurvivorPrefab() => ThirdPersonSurvivorPrefab;
+
+        public Material GetThirdPersonBodyMaterialOverride() => ThirdPersonBodyMaterialOverride;
+
+        public CoopWeaponGripCatalog GetWeaponGripCatalog() => WeaponGripCatalog;
+
+        public ViewModelMotionProfile GetViewModelMotionProfile(WeaponId weaponId)
+        {
+            if (ViewModelMotionProfiles != null)
+            {
+                for (int i = 0; i < ViewModelMotionProfiles.Length; i++)
+                {
+                    if (string.Equals(ViewModelMotionProfiles[i].WeaponId, weaponId.Value, StringComparison.OrdinalIgnoreCase)
+                        && ViewModelMotionProfiles[i].Profile != null)
+                    {
+                        return ViewModelMotionProfiles[i].Profile;
+                    }
+                }
+            }
+            return DefaultFirearmMotionProfile;
         }
 
         public GameObject GetPlayerSoldierBodyPrefab(bool useFemaleVariant = false)

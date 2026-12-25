@@ -242,6 +242,7 @@ namespace LastSignal.CoopZombies.Editor
                 rig.AdsSightDistance = spec.AdsSightDistance;
                 rig.AdsZoomMultiplier = spec.AdsZoomMultiplier;
                 rig.BaseViewScale = Vector3.one;
+                CoopSChar01ViewModelRigAuthoringMenu.ApplyWeaponSocketsToPrefabRoot(root, spec.WeaponId, rig);
                 rig.ApplyViewModelLayerRecursive();
 
                 string prefabPath = $"{ViewModelsDir}/VM_{spec.WeaponId}.prefab";
@@ -333,6 +334,7 @@ namespace LastSignal.CoopZombies.Editor
                 rig.HipRotationEuler = new Vector3(-18f, -12f, 14f);
                 rig.AdsSightDistance = 0.24f;
                 rig.BaseViewScale = Vector3.one;
+                CoopSChar01ViewModelRigAuthoringMenu.ApplyWeaponSocketsToPrefabRoot(root, "wpn_crowbar_melee", rig);
                 rig.ApplyViewModelLayerRecursive();
 
                 string prefabPath = $"{ViewModelsDir}/VM_Crowbar_Proxy.prefab";

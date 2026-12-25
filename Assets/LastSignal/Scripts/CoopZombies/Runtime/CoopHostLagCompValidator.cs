@@ -26,6 +26,7 @@ namespace LastSignal.CoopZombies.Runtime
         private Func<int, CoopZombieAgent> _agentLookup;
         private Func<uint> _serverTickProvider;
         private CoopAmmoModProcessor _ammoModProcessorOverride;
+        private CoopArcDisruptorWeapon _arcDisruptorWeapon;
         private int _environmentMask = DefaultSafeEnvironmentMask;
         private float _tickDeltaSeconds = CoopSnapshotCodec.FixedTickStepSeconds;
 
@@ -384,6 +385,25 @@ namespace LastSignal.CoopZombies.Runtime
                 if (bestIsHeadshot)
                     TotalHeadshotsConfirmed++;
 
+                if (string.Equals(weaponId.Value, BalanceCatalog.ArcDisruptorWeaponId, StringComparison.Ordinal))
+                {
+                    CoopZombieAgent primaryArcAgent = ResolveAgent(bestEntityId);
+                    CoopArcDisruptorWeapon arcWeapon = ResolveArcDisruptorWeapon();
+                    if (primaryArcAgent != null && arcWeapon != null)
+                    {
+                        arcWeapon.ExecuteChainFromPrimary(
+                            primaryArcAgent,
+                            ToUnity(cmd.Origin),
+                            ToUnity(bestPoint),
+                            cmd.OverclockTier,
+                            ResolveAttackerController(cmd.PlayerSlot),
+                            cmd.PlayerSlot,
+                            unchecked((uint)cmd.ShotId),
+                            applyPrimaryDamage: false,
+                            out _);
+                    }
+                }
+
                 hit = new BallisticHitResult(
                     hit: true,
                     zombieEntityId: bestEntityId,
@@ -527,10 +547,23 @@ namespace LastSignal.CoopZombies.Runtime
             if (_ammoModProcessorOverride != null)
                 return _ammoModProcessorOverride;
 
-            if (_matchController != null && _matchController.LocalPlayer != null)
-                return _matchController.LocalPlayer.AmmoModProcessor;
+            return _matchController != null && _matchController.LocalPlayer != null
+                ? _matchController.LocalPlayer.AmmoModProcessor
+                : null;
+        }
 
-            return null;
+        private CoopArcDisruptorWeapon ResolveArcDisruptorWeapon()
+        {
+            if (_arcDisruptorWeapon != null)
+                return _arcDisruptorWeapon;
+
+            if (_matchController != null)
+            {
+                _arcDisruptorWeapon = _matchController.GetComponent<CoopArcDisruptorWeapon>();
+                if (_arcDisruptorWeapon == null && _matchController.LocalPlayer != null)
+                    _arcDisruptorWeapon = _matchController.LocalPlayer.GetComponent<CoopArcDisruptorWeapon>();
+            }
+            return _arcDisruptorWeapon;
         }
 
         private CoopPlayerController ResolveAttackerController(byte playerSlot)

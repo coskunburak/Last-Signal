@@ -4,7 +4,7 @@ using UnityEngine.Rendering.Universal;
 namespace LastSignal.CoopZombies.Runtime
 {
     /// <summary>
-    /// Configures a URP Layer 29 (FirstPersonViewmodel) Overlay Camera stacked onto the player's
+    /// Configures a URP Layer 29 (ViewModel) Overlay Camera stacked onto the player's
     /// Base Camera to eliminate weapon wall-clipping and decouple viewmodel FOV across 75..105 deg.
     /// </summary>
     public sealed class CoopViewModelCameraRig : MonoBehaviour
@@ -29,7 +29,7 @@ namespace LastSignal.CoopZombies.Runtime
                 if (_baseCamera == null || _viewModelCamera == null)
                     return false;
 
-                int layerMask = 1 << CoopWeaponViewModelRig.ViewModelLayer;
+                int layerMask = 1 << CoopViewModelCameraSetup.ResolveViewModelLayer();
                 if ((_baseCamera.cullingMask & layerMask) != 0)
                     return false;
                 if (_viewModelCamera.cullingMask != layerMask)
@@ -54,7 +54,8 @@ namespace LastSignal.CoopZombies.Runtime
             _baseCamera = baseCamera;
             _baseFovDegrees = Mathf.Clamp(baseFovDegrees, 60f, 115f);
 
-            int vmLayerMask = 1 << CoopWeaponViewModelRig.ViewModelLayer;
+            int vmLayer = CoopViewModelCameraSetup.ResolveViewModelLayer();
+            int vmLayerMask = 1 << vmLayer;
             _baseCamera.cullingMask &= ~vmLayerMask;
 
             if (_viewModelCamera == null)
@@ -83,6 +84,7 @@ namespace LastSignal.CoopZombies.Runtime
             }
 
             _viewModelCamera.cullingMask = vmLayerMask;
+            _viewModelCamera.clearFlags = CameraClearFlags.Depth;
             _viewModelCamera.nearClipPlane = 0.01f;
             _viewModelCamera.farClipPlane = 10f;
             _viewModelCamera.allowHDR = _baseCamera.allowHDR;
@@ -98,7 +100,7 @@ namespace LastSignal.CoopZombies.Runtime
                 overlayData.antialiasing = AntialiasingMode.None;
             }
 
-            ConfigureViewModelFillLight(vmLayerMask);
+            ConfigureViewModelFillLight(vmLayer, vmLayerMask);
 
             UniversalAdditionalCameraData baseData = _baseCamera.GetUniversalAdditionalCameraData();
             if (baseData != null)
@@ -119,7 +121,7 @@ namespace LastSignal.CoopZombies.Runtime
             SyncFov(_baseFovDegrees, 0f, 0.78f);
         }
 
-        private void ConfigureViewModelFillLight(int vmLayerMask)
+        private void ConfigureViewModelFillLight(int vmLayer, int vmLayerMask)
         {
             if (_viewModelCamera == null)
                 return;
@@ -142,13 +144,13 @@ namespace LastSignal.CoopZombies.Runtime
                 _viewModelFillLight.transform.SetParent(_viewModelCamera.transform, false);
             }
 
-            _viewModelFillLight.gameObject.layer = CoopWeaponViewModelRig.ViewModelLayer;
-            _viewModelFillLight.transform.localPosition = new Vector3(-0.18f, 0.22f, 0.12f);
+            _viewModelFillLight.gameObject.layer = vmLayer;
+            _viewModelFillLight.transform.localPosition = new Vector3(-0.22f, 0.24f, 0.16f);
             _viewModelFillLight.transform.localRotation = Quaternion.Euler(28f, 22f, 0f);
             _viewModelFillLight.type = LightType.Point;
-            _viewModelFillLight.range = 2.2f;
-            _viewModelFillLight.intensity = 0.85f;
-            _viewModelFillLight.color = new Color(0.76f, 0.84f, 0.96f);
+            _viewModelFillLight.range = 2.0f;
+            _viewModelFillLight.intensity = 0.42f;
+            _viewModelFillLight.color = new Color(0.86f, 0.88f, 0.92f);
             _viewModelFillLight.shadows = LightShadows.None;
             _viewModelFillLight.cullingMask = vmLayerMask;
         }
@@ -181,6 +183,24 @@ namespace LastSignal.CoopZombies.Runtime
                 _viewModelCamera.fieldOfView = ComputeViewModelFov(_baseFovDegrees, ads, zoom);
         }
 
+        public void SyncViewModelFovOnly(float baseFovDegrees, float adsAmount, float adsZoomMultiplier)
+        {
+            _baseFovDegrees = Mathf.Clamp(baseFovDegrees, 60f, 115f);
+            if (_viewModelCamera != null)
+                _viewModelCamera.fieldOfView = ComputeViewModelFov(_baseFovDegrees, Mathf.Clamp01(adsAmount), Mathf.Clamp(adsZoomMultiplier, 0.55f, 0.95f));
+        }
+
+        /// <summary>
+        /// Toggles the ViewModel overlay camera and its dedicated fill light without allocations.
+        /// </summary>
+        public void SetOverlayActive(bool active)
+        {
+            if (_viewModelCamera != null)
+                _viewModelCamera.enabled = active;
+            if (_viewModelFillLight != null)
+                _viewModelFillLight.enabled = active;
+        }
+
         public static float ComputeViewModelFov(float baseFovDegrees, float adsAmount)
         {
             return ComputeViewModelFov(baseFovDegrees, adsAmount, 0.78f);
@@ -190,7 +210,7 @@ namespace LastSignal.CoopZombies.Runtime
         {
             float clampedBase = Mathf.Clamp(baseFovDegrees, 60f, 115f);
             float zoom = Mathf.Clamp(adsZoomMultiplier, 0.55f, 0.95f);
-            float hipVmFov = Mathf.Clamp(clampedBase * 0.72f, 54f, 76f);
+            float hipVmFov = Mathf.Clamp(clampedBase * 0.69f, 58f, 65f);
             float adsVmScale = Mathf.Lerp(0.74f, 0.90f, Mathf.InverseLerp(0.65f, 0.90f, zoom));
             float adsVmFov = Mathf.Clamp(hipVmFov * adsVmScale, 40f, 66f);
             return Mathf.Lerp(hipVmFov, adsVmFov, Mathf.Clamp01(adsAmount));

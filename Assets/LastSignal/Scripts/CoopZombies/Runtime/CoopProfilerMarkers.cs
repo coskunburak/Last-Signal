@@ -49,5 +49,7 @@ namespace LastSignal.CoopZombies.Runtime.Diagnostics
         public static readonly ProfilerMarker RelayQuestVisualSync      = new("LastSignal.Quest.RelayVisualSync");
         public static readonly ProfilerMarker ExfilSiegeTick            = new("LastSignal.Exfil.SiegeTick30Hz");
         public static readonly ProfilerMarker ExfilPadScan              = new("LastSignal.Exfil.PadZombieScan");
+        public static readonly ProfilerMarker ArcDisruptorChain         = new("LastSignal.Combat.ArcDisruptorChain");
+        public static readonly ProfilerMarker ArcChainVfxUpdate         = new("LastSignal.Vfx.ArcChainUpdate");
     }
 }

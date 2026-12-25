@@ -220,6 +220,18 @@ namespace LastSignal.CoopZombies.Bridge
                 ejectionPort,
                 shotId);
 
+            if (string.Equals(slot.Spec.Id.Value, BalanceCatalog.ArcDisruptorWeaponId, System.StringComparison.Ordinal) &&
+                _ballistics.LastPrimaryHitAgent != null &&
+                _owner != null)
+            {
+                _owner.NotifyArcDisruptorPrimaryHit(
+                    _ballistics.LastPrimaryHitAgent,
+                    muzzleOrigin,
+                    _ballistics.LastShotEndPoint,
+                    slot.OverclockTier,
+                    shotId);
+            }
+
             bool isMultiPellet = ballistics.PelletCount > 1;
             CoopHitFeedbackTier bestTier = CoopHitFeedbackTier.None;
             int bestEntityId = 0;
@@ -553,16 +565,7 @@ namespace LastSignal.CoopZombies.Bridge
 
         public static float GetWeaponCadenceSeconds(WeaponId weaponId)
         {
-            switch (weaponId.Value)
-            {
-                case "wpn_compact_45": return 0.085f;
-                case "wpn_ar556_carbine": return 0.105f;
-                case "wpn_m870_pump": return 0.72f;
-                case "wpn_357_revolver": return 0.34f;
-                case "wpn_mk14_scout": return 0.26f;
-                case "wpn_arc_disruptor": return 0.28f;
-                default: return 0.18f;
-            }
+            return BalanceCatalog.GetWeaponFireIntervalSeconds(weaponId);
         }
 
         public static bool IsAutomaticWeapon(WeaponId weaponId)

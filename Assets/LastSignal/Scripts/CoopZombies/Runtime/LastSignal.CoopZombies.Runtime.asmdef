@@ -2,12 +2,33 @@
   "name": "LastSignal.CoopZombies.Runtime",
   "rootNamespace": "LastSignal.CoopZombies.Runtime",
   "references": [
+    "Coffee.UIEffect",
+    "Coffee.UIParticle",
+    "CrashKonijn.Agent.Core",
+    "CrashKonijn.Agent.Runtime",
+    "CrashKonijn.Goap.Core",
+    "CrashKonijn.Goap.Runtime",
+    "Eflatun.SceneReference",
+    "Fluid.BehaviorTree",
+    "Hairibar.Ragdoll.Animation",
+    "Hairibar.Ragdoll.Core",
     "LastSignal.CoopZombies.Domain",
+    "MackySoft.SerializeReferenceExtensions",
+    "MessagePipe",
+    "PrimeTween.Runtime",
+    "TMPEffects",
+    "Unity.Animation.Rigging",
+    "Unity.Cinemachine",
     "Unity.Collections",
     "Unity.InputSystem",
     "Unity.Netcode.Runtime",
     "Unity.RenderPipelines.Core.Runtime",
-    "Unity.RenderPipelines.Universal.Runtime"
+    "Unity.RenderPipelines.Universal.Runtime",
+    "Unity.TextMeshPro",
+    "UnityHFSM",
+    "VContainer",
+    "ZLinq.Unity",
+    "com.cqf.urpvolumetricfog.runtime"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],
@@ -26,6 +47,16 @@
       "name": "com.firstgeargames.fishnet",
       "expression": "4.0.0",
       "define": "LS_HAS_FISHNET"
+    },
+    {
+      "name": "com.hairibar.ragdoll",
+      "expression": "1.0.0",
+      "define": "LS_HAS_HAIRIBAR_RAGDOLL"
+    },
+    {
+      "name": "com.gator-dragon-games.jigglephysics",
+      "expression": "1.0.0",
+      "define": "LS_HAS_JIGGLE_PHYSICS"
     }
   ],
   "noEngineReferences": false

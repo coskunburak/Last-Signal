@@ -391,6 +391,7 @@ namespace LastSignal.CoopZombies.Runtime
                 _audioDirector.PlayThreatCue(_audioDirector.Catalog.SignalHuskRoarClips, transform.position);
 
             _match?.EmitDirectionalThreatSubtitle(subtitleTag, transform.position);
+            CoopTacticalFlashlightController.NotifyGlobalFault(FlashlightFaultKind.BossRoarSurge);
         }
 
         private void PlayWallSlamCue()

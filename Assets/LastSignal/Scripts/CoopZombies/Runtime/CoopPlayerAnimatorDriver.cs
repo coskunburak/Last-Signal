@@ -30,6 +30,7 @@ namespace LastSignal.CoopZombies.Runtime
         private static readonly int HashIsDead = Animator.StringToHash(CoopPlayerAnimatorParams.IsDead);
         private static readonly int HashIsBleeding = Animator.StringToHash(CoopPlayerAnimatorParams.IsBleeding);
         private static readonly int HashIsCrouching = Animator.StringToHash(CoopPlayerAnimatorParams.IsCrouching);
+        private static readonly int HashIsSliding = Animator.StringToHash(CoopPlayerAnimatorParams.IsSliding);
 
         private static readonly int HashTrigFire = Animator.StringToHash(CoopPlayerAnimatorParams.TrigFire);
         private static readonly int HashTrigReload = Animator.StringToHash(CoopPlayerAnimatorParams.TrigReload);
@@ -115,6 +116,7 @@ namespace LastSignal.CoopZombies.Runtime
             _animator.SetBool(HashIsDead, state.IsDead);
             _animator.SetBool(HashIsBleeding, state.IsBleeding);
             _animator.SetBool(HashIsCrouching, state.IsCrouching);
+            _animator.SetBool(HashIsSliding, state.IsSliding);
 
             // Suppress upper-body & hands overlay layers during full-body Downed Prone or Death animations.
             float upperTargetWeight = (state.IsDowned || state.IsDead) ? 0f : 1f;

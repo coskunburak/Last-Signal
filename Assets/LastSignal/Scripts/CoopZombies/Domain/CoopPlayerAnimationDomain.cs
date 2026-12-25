@@ -61,6 +61,7 @@ namespace LastSignal.CoopZombies.Domain
         public const string IsDead = "IsDead";
         public const string IsBleeding = "IsBleeding";
         public const string IsCrouching = "IsCrouching";
+        public const string IsSliding = "IsSliding";
 
         public const string TrigFire = "TrigFire";
         public const string TrigReload = "TrigReload";
@@ -91,6 +92,7 @@ namespace LastSignal.CoopZombies.Domain
         public bool IsDowned { get; }
         public bool IsDead { get; }
         public bool IsBleeding { get; }
+        public bool IsSliding { get; }
 
         public bool IsCrouching => Posture == CoopSoldierPosture.Crouching;
 
@@ -107,7 +109,8 @@ namespace LastSignal.CoopZombies.Domain
             bool isGrounded,
             bool isDowned,
             bool isDead,
-            bool isBleeding)
+            bool isBleeding,
+            bool isSliding = false)
         {
             MoveX = ClampFinite(moveX, -1.5f, 1.5f);
             MoveY = ClampFinite(moveY, -1.5f, 1.5f);
@@ -122,6 +125,7 @@ namespace LastSignal.CoopZombies.Domain
             IsDowned = isDowned;
             IsDead = isDead;
             IsBleeding = isBleeding && !isDead;
+            IsSliding = isSliding && !isDowned && !isDead;
         }
 
         public bool Equals(CoopPlayerAnimationState other)
@@ -138,7 +142,8 @@ namespace LastSignal.CoopZombies.Domain
                 && IsGrounded == other.IsGrounded
                 && IsDowned == other.IsDowned
                 && IsDead == other.IsDead
-                && IsBleeding == other.IsBleeding;
+                && IsBleeding == other.IsBleeding
+                && IsSliding == other.IsSliding;
         }
 
         public override bool Equals(object obj) => obj is CoopPlayerAnimationState other && Equals(other);
@@ -160,6 +165,7 @@ namespace LastSignal.CoopZombies.Domain
                 hash = (hash * 397) ^ IsDowned.GetHashCode();
                 hash = (hash * 397) ^ IsDead.GetHashCode();
                 hash = (hash * 397) ^ IsBleeding.GetHashCode();
+                hash = (hash * 397) ^ IsSliding.GetHashCode();
                 return hash;
             }
         }
@@ -313,7 +319,8 @@ namespace LastSignal.CoopZombies.Domain
             bool isDead,
             bool isBleeding,
             bool isCrouching = false,
-            float referenceRunSpeedMps = DefaultReferenceRunSpeedMps)
+            float referenceRunSpeedMps = DefaultReferenceRunSpeedMps,
+            bool isSliding = false)
         {
             ComputeLocalLocomotionAxes(
                 in worldHorizontalVelocity,
@@ -340,7 +347,8 @@ namespace LastSignal.CoopZombies.Domain
                 isGrounded,
                 isDowned,
                 isDead,
-                isBleeding);
+                isBleeding,
+                isSliding);
         }
 
         private static float ClampAxis(float v, float min, float max)

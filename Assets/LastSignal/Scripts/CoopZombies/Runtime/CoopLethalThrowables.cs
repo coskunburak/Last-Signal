@@ -197,6 +197,13 @@ namespace LastSignal.CoopZombies.Runtime
             HitFeedbackTier bestTier = HitFeedbackTier.None;
             bool anyKillOrDismember = false;
 
+            Camera localCam = _thrower != null && _thrower.IsLocalShooterOwner && _thrower.ViewCamera != null
+                ? _thrower.ViewCamera
+                : Camera.main;
+            float closestZombieCamDist = float.MaxValue;
+            Vector3 closestBlastZombiePos = center;
+            bool hasClosestZombie = false;
+
             for (int i = 0; i < hitCount; i++)
             {
                 Collider col = _blastHits[i];
@@ -224,6 +231,17 @@ namespace LastSignal.CoopZombies.Runtime
                 if (damagedCount < _damagedIds.Length)
                     _damagedIds[damagedCount++] = key;
 
+                if (localCam != null)
+                {
+                    float zombieCamDist = Vector3.Distance(localCam.transform.position, targetPos);
+                    if (zombieCamDist < closestZombieCamDist)
+                    {
+                        closestZombieCamDist = zombieCamDist;
+                        closestBlastZombiePos = targetPos;
+                        hasClosestZombie = true;
+                    }
+                }
+
                 Vector3 dir = (targetPos - center).sqrMagnitude > 0.0001f ? (targetPos - center).normalized : Vector3.up;
                 // Target leg zone so Frag Grenades reliably trigger OpenFracture Crawlers (LS-DOC-07)
                 bool killed = agent.ApplyDamage(dmg, HitZoneKind.LeftLeg, isHeadshot: false, AmmoModType.None, _thrower, targetPos, dir, out DismemberHitOutcome outcome);
@@ -231,10 +249,38 @@ namespace LastSignal.CoopZombies.Runtime
                 if (killOrSever) anyKillOrDismember = true;
                 HitFeedbackTier tier = HitFeedbackTierResolver.Resolve(true, killOrSever, HitZoneKind.LeftLeg, false);
                 if (tier > bestTier) bestTier = tier;
+
+                if (!CoopGoreSettings.ReducedGoreEnabled)
+                {
+                    _vfxPool?.SpawnDismembermentBloodFountain(targetPos, dir, isHeadPop: killed);
+                    CoopExpandingBloodDecalPool.EnsureInstance().SpawnGroundBloodSplatterCluster(
+                        targetPos,
+                        dir,
+                        killed ? 4 : 2,
+                        spreadRadiusM: 1.65f,
+                        VisceralBloodPersistenceDomain.ExplosiveFloorHoldSec,
+                        VisceralBloodPersistenceDomain.ExplosiveFloorFadeSec);
+                }
             }
 
             if (damagedCount > 0 && bestTier != HitFeedbackTier.None)
                 _thrower?.NotifyExternalHitConfirmed(bestTier, anyKillOrDismember);
+
+            if (anyKillOrDismember && hasClosestZombie && !CoopGoreSettings.ReducedGoreEnabled && CoopLensBloodSplatterHud.ActiveInstance != null)
+            {
+                if (closestZombieCamDist < VisceralBloodPersistenceDomain.LensMaxTriggerDistanceMeters)
+                {
+                    float horizBias = 0f;
+                    Vector3 toBlast = closestBlastZombiePos - localCam.transform.position;
+                    if (toBlast.sqrMagnitude > 0.0001f)
+                        horizBias = Mathf.Clamp(Vector3.Dot(localCam.transform.right, toBlast.normalized), -1f, 1f);
+
+                    CoopLensBloodSplatterHud.ActiveInstance.TriggerVisceralEvent(
+                        BloodSplatterEventKind.ExplosiveOverkill,
+                        closestZombieCamDist,
+                        horizBias);
+                }
+            }
 
             LastBlastHitCount = damagedCount;
             if (gameObject.activeSelf)

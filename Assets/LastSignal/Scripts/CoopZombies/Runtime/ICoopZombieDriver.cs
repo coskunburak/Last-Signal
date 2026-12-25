@@ -15,7 +15,9 @@ namespace LastSignal.CoopZombies.Runtime
         Dead = 7,
         SpecialTelegraph = 8,
         VaultCover = 9,
-        InvestigateDecoy = 10
+        InvestigateDecoy = 10,
+        KickAttack = 11,
+        Turn = 12
     }
 
     public interface ICoopZombieDriver

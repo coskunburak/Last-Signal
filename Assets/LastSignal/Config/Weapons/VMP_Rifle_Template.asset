@@ -1,0 +1,113 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6f20d8e55d51942cfa2364798547fb14, type: 3}
+  m_Name: VMP_Rifle_Template
+  m_EditorClassIdentifier: LastSignal.CoopZombies.Runtime::LastSignal.CoopZombies.Runtime.ViewModelMotionProfile
+  HipPositionOffset: {x: 0.19, y: -0.2, z: 0.42}
+  HipRotationEuler: {x: 1.5, y: -5, z: 1}
+  AdsEyeReliefDistance: 0.24
+  AdsPositionOffset: {x: 0, y: 0, z: 0}
+  AdsRotationEuler: {x: 0, y: 0, z: 0}
+  AdsSpringFrequencyHz: 12.5
+  AdsSpringDamping: 0.94
+  AdsMotionMultiplier: 0.15
+  IdleBreathFrequencyHz: 1.45
+  IdleBreathVerticalAmplitude: 0.0022
+  IdleBreathRollDegrees: 0.3
+  WalkBobFrequencyHz: 9
+  WalkBobHorizontalAmplitude: 0.011
+  WalkBobVerticalAmplitude: 0.012
+  WalkBobRollDegrees: 1
+  WalkReferenceSpeedMps: 5.4
+  SprintPositionOffset: {x: -0.048, y: -0.058, z: -0.032}
+  SprintRotationEuler: {x: -18, y: 28, z: -10}
+  SprintBobFrequencyHz: 13.2
+  SprintSwayAmplitude: 0.017
+  SprintSpringFrequencyHz: 10.5
+  SprintSpringDamping: 0.88
+  JumpLiftVelocity: 0.28
+  LandDipScale: 0.015
+  MaxLandDipMeters: 0.058
+  LandPitchDegrees: 4.8
+  VerticalSpringFrequencyHz: 12
+  VerticalSpringDamping: 0.66
+  SwayPositionScale: 0.0015
+  MaxSwayPosition: 0.02
+  SwayYawScale: 0.14
+  SwayPitchScale: 0.1
+  MaxSwayYawDegrees: 3.2
+  MaxSwayPitchDegrees: 2.4
+  StrafeRollDegrees: 2.4
+  SwaySpringFrequencyHz: 11
+  SwaySpringDamping: 0.82
+  RecoilKickBackVelocity: -2.2
+  RecoilKickUpVelocity: 0.42
+  RecoilPitchVelocity: 85
+  RecoilYawRandomVelocity: 20
+  RecoilRollRandomVelocity: 28
+  RecoilAdsScale: 0.52
+  RecoilPosSpringFrequencyHz: 15
+  RecoilPosSpringDamping: 0.62
+  RecoilRotSpringFrequencyHz: 15
+  RecoilRotSpringDamping: 0.6
+  ReloadSpringFrequencyHz: 12
+  ReloadSpringDamping: 0.85
+  ReloadLockPosOffset: {x: 0.012, y: -0.045, z: -0.015}
+  ReloadLockEuler: {x: 10, y: -8, z: 16}
+  ReloadMagOutPosOffset: {x: -0.022, y: -0.095, z: -0.025}
+  ReloadMagOutEuler: {x: 20, y: -14, z: 28}
+  MagOutHandPullOffset: {x: 0, y: -0.15, z: -0.02}
+  MagOutReleaseJoltVelocity: {x: 0, y: -0.16, z: -0.07}
+  ReloadMagInPosOffset: {x: -0.006, y: -0.064, z: -0.015}
+  ReloadMagInEuler: {x: 12, y: -9, z: 20}
+  MagInSeatImpulseVelocity: {x: 0, y: 0.26, z: 0.04}
+  ReloadChamberPosOffset: {x: 0.008, y: -0.03, z: -0.018}
+  ReloadChamberEuler: {x: 6, y: -5, z: 12}
+  ChamberHandStartLocalOffset: {x: -0.025, y: 0.05, z: 0.02}
+  ChamberHandRackDelta: {x: 0, y: 0, z: -0.075}
+  MeleeDurationSeconds: 0.36
+  MeleeWindupPosOffset: {x: 0.05, y: 0.025, z: -0.06}
+  MeleeWindupEuler: {x: -14, y: 18, z: -16}
+  MeleeStrikePosOffset: {x: -0.085, y: -0.04, z: 0.185}
+  MeleeStrikeEuler: {x: 22, y: -34, z: 28}
+  MeleeImpactKickVelocity: {x: 0, y: -0.12, z: 0.44}
+  MeleeRecoverySpringFrequencyHz: 15.5
+  MeleeRecoverySpringDamping: 0.72
+  StrideLengthWalk: 2.3
+  StrideLengthSprint: 2.8
+  StrideLengthCrouch: 1.75
+  GaitWeaponBobAmpX: 0.015
+  GaitWeaponBobAmpY: 0.017
+  GaitWeaponRollAmpDeg: 2
+  GaitWeaponPitchAmpDeg: 1.5
+  GaitWeaponPhaseLagCycles: 0.14
+  GaitWeaponSpringFrequencyHz: 7.5
+  GaitWeaponSpringDamping: 0.7
+  HeelStrikeImpulsePos: {x: 0, y: -0.011, z: -0.005}
+  HeelStrikeImpulseRot: {x: 1.6, y: 0, z: 0}
+  StrafeBankMaxDeg: 3.2
+  MomentumPitchGain: 0.22
+  GaitAccelInertiaZMax: 0.013
+  GaitBrakeDipYMax: 0.008
+  LookLagMultiplier: 1.1
+  GaitCameraBobAmpY: 0.032
+  GaitCameraBobAmpX: 0.018
+  GaitCameraRollAmpDeg: 0.78
+  GaitCameraPitchAmpDeg: 0.55
+  GaitCameraStrafeRollDeg: 1.2
+  CrosshairDeadzoneRadiusNorm: 0.044
+  CrosshairSmoothHz: 13
+  MuzzleAimWeight: 0.88
+  CrosshairBaseSpreadPixels: 9
+  CrosshairMoveSpreadPixels: 15
+  CrosshairAirSpreadPixels: 24
+  CrosshairMaxSpreadPixels: 64

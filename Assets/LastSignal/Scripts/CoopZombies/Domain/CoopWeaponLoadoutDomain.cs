@@ -29,6 +29,7 @@ namespace LastSignal.CoopZombies.Domain
         public float ReloadProgress01 { get; private set; }
         public bool IsTacticalReload { get; private set; }
         public bool IsShellByShell => Spec != null && Spec.Id.Value == "wpn_m870_pump";
+        public float NextAllowedFireTime { get; private set; }
         public int EffectiveMagazineSize => Spec == null
             ? 0
             : (OverclockTier == OverclockTier.Tier0
@@ -56,6 +57,7 @@ namespace LastSignal.CoopZombies.Domain
             ReserveAmmo = spec.ReserveAmmo;
             OverclockTier = OverclockTier.Tier0;
             AmmoMod = AmmoModType.None;
+            NextAllowedFireTime = 0f;
             ResetReloadState();
         }
 
@@ -209,6 +211,52 @@ namespace LastSignal.CoopZombies.Domain
             return false;
         }
 
+        public float GetEffectiveReloadDurationSeconds(bool hasQuickHands)
+        {
+            float baseSec = Spec != null ? Spec.ReloadSeconds : 1.5f;
+            return ComputeReloadDuration(baseSec, IsTacticalReload, hasQuickHands);
+        }
+
+        public bool ApplyActiveReloadTimeSkip(float skipNormalized, out int roundsLoaded)
+        {
+            roundsLoaded = 0;
+            if (!IsReloading || IsShellByShell ||
+                float.IsNaN(skipNormalized) || float.IsInfinity(skipNormalized) || skipNormalized <= 0f)
+            {
+                return false;
+            }
+
+            ReloadProgress01 = Math.Min(1f, ReloadProgress01 + skipNormalized);
+            if (ReloadProgress01 >= 1f)
+            {
+                roundsLoaded = CompleteReload();
+                ResetReloadState();
+                return true;
+            }
+
+            if (ReloadProgress01 < 0.25f)
+            {
+                ActiveReloadStage = MechanicalReloadStage.ReserveLocked;
+            }
+            else if (ReloadProgress01 < 0.55f)
+            {
+                ActiveReloadStage = MechanicalReloadStage.MagOut;
+                SavedReloadStage = MechanicalReloadStage.MagOut;
+            }
+            else if (IsTacticalReload || ReloadProgress01 < 0.85f)
+            {
+                ActiveReloadStage = MechanicalReloadStage.MagIn;
+                SavedReloadStage = MechanicalReloadStage.MagIn;
+            }
+            else
+            {
+                ActiveReloadStage = MechanicalReloadStage.Chambered;
+                SavedReloadStage = MechanicalReloadStage.MagIn;
+            }
+
+            return false;
+        }
+
         public void InterruptReload()
         {
             if (!IsReloading)
@@ -251,6 +299,68 @@ namespace LastSignal.CoopZombies.Domain
 
             InterruptReload();
             return true;
+        }
+
+        public void RecordShotFired(float simTime, float minTimeBetweenShots)
+        {
+            if (float.IsNaN(simTime))
+                return;
+            float cooldown = !float.IsNaN(minTimeBetweenShots) && minTimeBetweenShots > 0f ? minTimeBetweenShots : 0f;
+            float next = simTime + cooldown;
+            if (next > NextAllowedFireTime)
+                NextAllowedFireTime = next;
+        }
+
+        public void EnforceMinimumNextFireTime(float minAllowedTime)
+        {
+            if (!float.IsNaN(minAllowedTime) && minAllowedTime > NextAllowedFireTime)
+                NextAllowedFireTime = minAllowedTime;
+        }
+
+        public bool CanFireAt(float simTime)
+        {
+            return !float.IsNaN(simTime) && simTime >= NextAllowedFireTime;
+        }
+
+        public bool CancelReload(float reloadCancelThreshold01, out bool committedAmmo)
+        {
+            committedAmmo = false;
+            if (!IsReloading)
+                return false;
+
+            if (IsShellByShell)
+            {
+                InterruptReload();
+                return true;
+            }
+
+            float threshold = float.IsNaN(reloadCancelThreshold01)
+                ? 0.72f
+                : (reloadCancelThreshold01 < 0f ? 0f : (reloadCancelThreshold01 > 1f ? 1f : reloadCancelThreshold01));
+
+            if (ReloadProgress01 >= threshold)
+            {
+                int loaded = CompleteReload();
+                ResetReloadState();
+                committedAmmo = loaded > 0;
+                return true;
+            }
+
+            InterruptReload();
+            committedAmmo = false;
+            return true;
+        }
+
+        public bool CancelReload(
+            float reloadCancelThreshold01,
+            float simTime,
+            float chamberSettleSeconds,
+            out bool committedAmmo)
+        {
+            bool canceled = CancelReload(reloadCancelThreshold01, out committedAmmo);
+            if (canceled && committedAmmo && !float.IsNaN(simTime) && chamberSettleSeconds > 0f)
+                EnforceMinimumNextFireTime(simTime + chamberSettleSeconds);
+            return canceled;
         }
 
         internal void RestoreSavedReloadStage(byte savedStage)
@@ -334,6 +444,19 @@ namespace LastSignal.CoopZombies.Domain
         }
 
         public bool OwnsWeapon(WeaponId weaponId) => FindSlotIndex(weaponId) >= 0;
+        public bool IsArcDisruptorEquipped => OwnsWeapon(new WeaponId(BalanceCatalog.ArcDisruptorWeaponId));
+        public bool OwnsWonderWeapon
+        {
+            get
+            {
+                for (int i = 0; i < MaxWeaponSlots; i++)
+                {
+                    if (_slots[i] != null && _slots[i].Spec != null && _slots[i].Spec.IsWonderWeapon)
+                        return true;
+                }
+                return false;
+            }
+        }
 
         public int FindSlotIndex(WeaponId weaponId)
         {
@@ -452,6 +575,44 @@ namespace LastSignal.CoopZombies.Domain
         public bool TryFireCancelReloadActive()
         {
             return ActiveSlot != null && ActiveSlot.TryFireCancelReload();
+        }
+
+        public float ActiveNextAllowedFireTime => ActiveSlot != null ? ActiveSlot.NextAllowedFireTime : 0f;
+
+        public bool CancelReload(float reloadCancelThreshold01, out bool committedAmmo)
+        {
+            if (ActiveSlot == null)
+            {
+                committedAmmo = false;
+                return false;
+            }
+
+            return ActiveSlot.CancelReload(reloadCancelThreshold01, out committedAmmo);
+        }
+
+        public bool CancelReload(
+            float reloadCancelThreshold01,
+            float simTime,
+            float chamberSettleSeconds,
+            out bool committedAmmo)
+        {
+            if (ActiveSlot == null)
+            {
+                committedAmmo = false;
+                return false;
+            }
+
+            return ActiveSlot.CancelReload(reloadCancelThreshold01, simTime, chamberSettleSeconds, out committedAmmo);
+        }
+
+        public void RecordActiveShotFired(float simTime, float minTimeBetweenShots)
+        {
+            ActiveSlot?.RecordShotFired(simTime, minTimeBetweenShots);
+        }
+
+        public bool CanFireActiveAt(float simTime)
+        {
+            return ActiveSlot != null && ActiveSlot.CanFireAt(simTime);
         }
 
         public void RestoreActiveSavedReloadStage(byte savedStage)
@@ -893,6 +1054,7 @@ namespace LastSignal.CoopZombies.Domain
         private readonly List<WeaponSpec> _standardPool = new List<WeaponSpec>(16);
         private readonly List<WeaponSpec> _wonderPool = new List<WeaponSpec>(4);
         private readonly List<int> _candidateAnchors = new List<int>(8);
+        private readonly HashSet<CommandId> _processedQuestAwardCommands = new HashSet<CommandId>();
         private long _autoRefundSequence = 900_000_000L;
 
         public SupplyBoxState State { get; private set; } = SupplyBoxState.Idle;
@@ -1087,7 +1249,52 @@ namespace LastSignal.CoopZombies.Domain
             State = SupplyBoxState.Idle;
             StateRemainingSeconds = 0f;
             LastTransitionEvent = SupplyBoxTransitionEvent.None;
+            _processedQuestAwardCommands.Clear();
             ClearRollLock();
+        }
+
+        public static bool ValidateWonderWeaponWeightInvariant(BalanceCatalog catalog)
+        {
+            if (catalog == null)
+                return false;
+            if (!catalog.Weapons.TryGetValue(new WeaponId(BalanceCatalog.ArcDisruptorWeaponId), out WeaponSpec wonder))
+                return false;
+            return wonder.IsWonderWeapon && Math.Abs(WonderWeaponWeight - 0.12f) < 1e-5f;
+        }
+
+        public static float ComputeEffectiveWonderWeaponProbability(bool ownsWonderWeapon, int eligibleStandardCount)
+        {
+            if (ownsWonderWeapon)
+                return 0f;
+            if (eligibleStandardCount <= 0)
+                return 1f;
+            return WonderWeaponWeight;
+        }
+
+        /// <summary>
+        /// Host-authoritative idempotent Quest drop / reward weapon award (e.g. Guided Relay Quest completion).
+        /// Refills ammo cleanly if already held, otherwise equips into empty/active slot.
+        /// </summary>
+        public TransactionStatus TryAwardQuestWeapon(
+            CommandId commandId,
+            MatchPlayerId playerId,
+            WeaponId weaponId,
+            CoopWeaponLoadout loadout,
+            out bool wasAmmoRefill)
+        {
+            wasAmmoRefill = false;
+            if (loadout == null || !commandId.IsValid || !playerId.IsValid)
+                return TransactionStatus.InvalidState;
+
+            if (_processedQuestAwardCommands.Contains(commandId))
+                return TransactionStatus.DuplicateCommand;
+
+            if (!_catalog.Weapons.TryGetValue(weaponId, out WeaponSpec spec))
+                return TransactionStatus.InvalidState;
+
+            _processedQuestAwardCommands.Add(commandId);
+            wasAmmoRefill = loadout.EquipOrBuyWeapon(spec, out _);
+            return TransactionStatus.Committed;
         }
 
         public CoopSupplyBoxReplicatedState CaptureReplicatedState(uint revision)

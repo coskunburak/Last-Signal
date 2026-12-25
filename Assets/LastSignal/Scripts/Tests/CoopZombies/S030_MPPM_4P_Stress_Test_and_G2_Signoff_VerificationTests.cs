@@ -12,7 +12,7 @@ namespace LastSignal.CoopZombies.Tests
     [TestFixture]
     public sealed class S030_MPPM_4P_Stress_Test_and_G2_Signoff_VerificationTests
     {
-        private const string ExpectedBalanceChecksum = "219584014da2dc587b17fa50c609156c03da33a2e28ee814218f9d573c94c52a";
+        private const string ExpectedBalanceChecksum = "8a158b5d99b212ca25129b05069b9568fe6c63c88035484b6fbaf9303096adf7";
         private BalanceCatalog _catalog;
 
         [SetUp]

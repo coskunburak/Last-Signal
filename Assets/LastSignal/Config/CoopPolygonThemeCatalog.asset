@@ -18,13 +18,13 @@ MonoBehaviour:
   ArmoredRiotPrefab: {fileID: 3499605304501514446, guid: 5751e7cadccbf45ea9cb7e5cb98d597f, type: 3}
   StalkerPrefab: {fileID: 4097576574850021177, guid: 719b542776d5d46518b2fa970ebc7c19, type: 3}
   SignalHuskPrefab: {fileID: 8984784111598141253, guid: 83e7221a06cf848799cfab593de021af, type: 3}
-  BarricadePlankPrefab: {fileID: 0}
-  SupplyBoxPrefab: {fileID: 0}
-  PowerGeneratorPrefab: {fileID: 0}
-  OverclockBenchPrefab: {fileID: 0}
-  PerkMachinePrefab: {fileID: 0}
-  WallBuyFramePrefab: {fileID: 0}
-  ExfilRadioPrefab: {fileID: 0}
+  BarricadePlankPrefab: {fileID: 5425983713044756919, guid: b3aea3eb8c3e1469488360ee8826f0ba, type: 3}
+  SupplyBoxPrefab: {fileID: 822656751003645480, guid: 337a00081e02a40e688fa9987762bb6e, type: 3}
+  PowerGeneratorPrefab: {fileID: 3771990131337065700, guid: 780cf2dad5fd548188d4be41af9e2cc3, type: 3}
+  OverclockBenchPrefab: {fileID: 3619298279899242129, guid: dd06146591a5147a99610f0e8be7ad90, type: 3}
+  PerkMachinePrefab: {fileID: 3194549421428684845, guid: f40520295fc4a4c0689615a345f841fe, type: 3}
+  WallBuyFramePrefab: {fileID: 1741998536409152464, guid: 91b81caa717324df99703f3d3d44eb59, type: 3}
+  ExfilRadioPrefab: {fileID: 7864445442504062253, guid: cf789ae6b7fb24d25be7b0b6b9d33901, type: 3}
   WeaponViewModels:
   - WeaponId: wpn_m9_9mm
     Prefab: {fileID: 6590018671479081008, guid: cbe8b93729a9e404cb87434dc97475f5, type: 3}
@@ -42,6 +42,18 @@ MonoBehaviour:
     Prefab: {fileID: 1371443609651658772, guid: c42e8357812784df7ade4e0934f05214, type: 3}
   - WeaponId: wpn_crowbar_melee
     Prefab: {fileID: 2346895361657498612, guid: 4a67c3402670a47a5aa9e9f0ad399998, type: 3}
+  FirstPersonArmsPrefab: {fileID: 7475327768352744104, guid: 67b43083e07bb44ef9f16b9506a3f054, type: 3}
+  ThirdPersonSurvivorPrefab: {fileID: 184456966355007192, guid: 350feb148a5ea451dbaa828738ce687d, type: 3}
+  ThirdPersonBodyMaterialOverride: {fileID: 2100000, guid: 9ec82c9d991fc4ff5a5de8a92a7f48b9, type: 2}
+  DefaultFirearmMotionProfile: {fileID: 11400000, guid: e8aec840bfcc5466e9040a195b796885, type: 2}
+  ViewModelMotionProfiles:
+  - WeaponId: wpn_m9_9mm
+    Profile: {fileID: 11400000, guid: 6f3f7c791a5c44404ad23663ba8c48bd, type: 2}
+  - WeaponId: wpn_357_revolver
+    Profile: {fileID: 11400000, guid: 6f3f7c791a5c44404ad23663ba8c48bd, type: 2}
+  - WeaponId: wpn_m870_pump
+    Profile: {fileID: 11400000, guid: 1d4103281e434a04a8ea49280f63c9d9, type: 2}
+  DefaultDamageFeedbackProfile: {fileID: 11400000, guid: f6d8c64b7c154083a145d0be9074fb56, type: 2}
   NoiseDecoyPrefab: {fileID: 1987705855361814716, guid: ff4af644d1af94b678c3cfadd44b7125, type: 3}
   FragGrenadePrefab: {fileID: 3817740193847798357, guid: 62e8bfa57275f4dbfbcc51f4f955b964, type: 3}
   MolotovPrefab: {fileID: 1645431697177356140, guid: 58a8ab45da783414bad03c582a62d5f0, type: 3}
@@ -82,3 +94,8 @@ MonoBehaviour:
   MuzzleFlashMaterial: {fileID: 2100000, guid: f78b3901397a34eeda799c2c4bc99da1, type: 2}
   CasingBrassMaterial: {fileID: 2100000, guid: 387467828b1ec43368f338c4538801f7, type: 2}
   ReducedGoreDustMaterial: {fileID: 2100000, guid: 439a648387c82449e98bf4bd2ff7a67f, type: 2}
+  MuzzleSmokePuffMaterial: {fileID: 0}
+  MuzzleSmokeWispMaterial: {fileID: 0}
+  ArcDisruptorDropPrefab: {fileID: 0}
+  ArcDisruptorBeamMaterial: {fileID: 0}
+  WeaponGripCatalog: {fileID: 11400000, guid: 7b3d9e1f2a4c4b8e9d01f2a3b4c5d609, type: 2}

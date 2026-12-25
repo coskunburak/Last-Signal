@@ -89,7 +89,10 @@ namespace LastSignal.CoopZombies.Runtime
             if (match == null) return false;
             bool activated = match.TryActivatePower();
             if (activated)
+            {
                 ApplyPowerStateVisual(true);
+                CoopLightingController.Instance?.SyncFromMatchState(match.Phase, isPowerOn: true);
+            }
             return activated;
         }
     }

@@ -35,6 +35,19 @@ namespace LastSignal.CoopZombies.PlayModeTests
                     UnityEngine.Object.DestroyImmediate(_spawned[i]);
             }
             _spawned.Clear();
+
+            if (CoopGoreVfxPool.Instance != null)
+                UnityEngine.Object.DestroyImmediate(CoopGoreVfxPool.Instance.gameObject);
+            if (CoopJaggedStumpPool.Instance != null)
+                UnityEngine.Object.DestroyImmediate(CoopJaggedStumpPool.Instance.gameObject);
+            if (CoopArterialSprayPool.Instance != null)
+                UnityEngine.Object.DestroyImmediate(CoopArterialSprayPool.Instance.gameObject);
+            if (CoopBallisticGibPool.Instance != null)
+                UnityEngine.Object.DestroyImmediate(CoopBallisticGibPool.Instance.gameObject);
+            if (CoopExpandingBloodDecalPool.Instance != null)
+                UnityEngine.Object.DestroyImmediate(CoopExpandingBloodDecalPool.Instance.gameObject);
+            if (CoopGoreCrunchAudioController.Instance != null)
+                UnityEngine.Object.DestroyImmediate(CoopGoreCrunchAudioController.Instance.gameObject);
         }
 
         private T Track<T>(T obj) where T : UnityEngine.Object

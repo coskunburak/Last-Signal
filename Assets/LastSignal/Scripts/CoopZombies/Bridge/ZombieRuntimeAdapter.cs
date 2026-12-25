@@ -19,13 +19,22 @@ namespace LastSignal.CoopZombies.Bridge
         private static readonly int RunHash = Animator.StringToHash("Run");
         private static readonly int CrawlHash = Animator.StringToHash("Crawl");
         private static readonly int AttackHash = Animator.StringToHash("Attack");
+        private static readonly int KickAttackHash = Animator.StringToHash("KickAttack");
         private static readonly int AttackAlternateHash = Animator.StringToHash("AttackAlternate");
         private static readonly int TearBarricadeHash = Animator.StringToHash("TearBarricade");
         private static readonly int VaultWindowHash = Animator.StringToHash("VaultWindow");
+        private static readonly int TurnHash = Animator.StringToHash("Turn");
         private static readonly int HitReactHash = Animator.StringToHash("HitReact");
         private static readonly int DeathHash = Animator.StringToHash("Death");
         private static readonly int FlyingBackDeathHash = Animator.StringToHash("FlyingBackDeath");
         private static readonly int EmptyOverlayHash = Animator.StringToHash("Empty");
+        private static readonly int MoveSpeedHash = Animator.StringToHash("MoveSpeed");
+        private static readonly int LocomotionSpeedHash = Animator.StringToHash("LocomotionSpeed");
+        private static readonly int CrawlSpeedHash = Animator.StringToHash("CrawlSpeed");
+        private static readonly int AttackSpeedHash = Animator.StringToHash("AttackSpeed");
+        private static readonly int KickSpeedHash = Animator.StringToHash("KickSpeed");
+        private static readonly int TurnSpeedHash = Animator.StringToHash("TurnSpeed");
+        private static readonly int TurnMirrorHash = Animator.StringToHash("TurnMirror");
         private static readonly int HitReactSpeedHash = Animator.StringToHash("HitReactSpeed");
 
         private const float RunnerThreatIntervalSeconds = 3.5f;
@@ -64,7 +73,10 @@ namespace LastSignal.CoopZombies.Bridge
         private float _moveSpeed = 1.8f;
         private int _lastLayer0StateHash;
         private int _lastObservedTearCycleCount;
+        private int _lastAttackSequenceId = -1;
         private float _plankAimPitch;
+        private float _smoothedMoveSpeed;
+        private float _currentHitReactWeight;
         private CoopZombieLocomotionPhase _lastPhase = CoopZombieLocomotionPhase.Idle;
         private float _hitReactTimer;
         private float _threatCueTimer;
@@ -75,6 +87,14 @@ namespace LastSignal.CoopZombies.Bridge
         private float _remoteTargetYaw;
         private bool _hasRemoteSnapshot;
         private bool _useFlyingDeath;
+        private bool _hasMoveSpeedParam;
+        private bool _hasLocomotionSpeedParam;
+        private bool _hasCrawlSpeedParam;
+        private bool _hasAttackSpeedParam;
+        private bool _hasKickSpeedParam;
+        private bool _hasTurnSpeedParam;
+        private bool _hasTurnMirrorParam;
+        private bool _hasHitReactSpeedParam;
 
         public int EntityId { get; private set; }
         public ZombieArchetype Archetype { get; private set; }
@@ -117,16 +137,40 @@ namespace LastSignal.CoopZombies.Bridge
                     ClearHitReactOverlay();
             }
 
-            if (IsAlive && _animator != null && _animator.isActiveAndEnabled && _animator.runtimeAnimatorController != null &&
-                (_lastPhase == CoopZombieLocomotionPhase.TearBarricade ||
-                 _lastPhase == CoopZombieLocomotionPhase.AttackSwing ||
-                 _lastPhase == CoopZombieLocomotionPhase.SpecialTelegraph) &&
-                _lastLayer0StateHash != 0 &&
-                !_animator.IsInTransition(0))
+            if (_animator != null && _animator.isActiveAndEnabled && _animator.layerCount > 1)
             {
-                AnimatorStateInfo stateInfo = _animator.GetCurrentAnimatorStateInfo(0);
-                if (!stateInfo.loop && stateInfo.shortNameHash == _lastLayer0StateHash && stateInfo.normalizedTime >= 0.95f)
-                    _animator.Play(_lastLayer0StateHash, 0, 0f);
+                float targetWeight = _hitReactTimer > 0f ? 1f : 0f;
+                float rampSpeed = targetWeight > _currentHitReactWeight ? 20f : 8f;
+                if (!Mathf.Approximately(_currentHitReactWeight, targetWeight))
+                {
+                    _currentHitReactWeight = Mathf.MoveTowards(_currentHitReactWeight, targetWeight, dt * rampSpeed);
+                    _animator.SetLayerWeight(1, _currentHitReactWeight);
+                }
+            }
+
+            if (IsAlive && _animator != null && _animator.isActiveAndEnabled && _animator.runtimeAnimatorController != null)
+            {
+                bool isMovingPhase = _lastPhase == CoopZombieLocomotionPhase.ApproachWindow ||
+                                     _lastPhase == CoopZombieLocomotionPhase.ChaseTarget ||
+                                     _lastPhase == CoopZombieLocomotionPhase.InvestigateDecoy;
+                if (isMovingPhase && !IsCrawler &&
+                    _navAgent != null && _navAgent.enabled && _navAgent.isOnNavMesh && !_navAgent.isStopped &&
+                    _navAgent.velocity.sqrMagnitude > 0.04f)
+                {
+                    float vel = Mathf.Sqrt(_navAgent.velocity.x * _navAgent.velocity.x + _navAgent.velocity.z * _navAgent.velocity.z);
+                    _smoothedMoveSpeed = Mathf.MoveTowards(_smoothedMoveSpeed, vel, dt * 10f);
+                    ApplyLocomotionParameters(_smoothedMoveSpeed, isCrawler: false);
+                }
+
+                if ((_lastPhase == CoopZombieLocomotionPhase.TearBarricade ||
+                     _lastPhase == CoopZombieLocomotionPhase.SpecialTelegraph) &&
+                    _lastLayer0StateHash != 0 &&
+                    !_animator.IsInTransition(0))
+                {
+                    AnimatorStateInfo stateInfo = _animator.GetCurrentAnimatorStateInfo(0);
+                    if (!stateInfo.loop && stateInfo.shortNameHash == _lastLayer0StateHash && stateInfo.normalizedTime >= 0.95f)
+                        _animator.Play(_lastLayer0StateHash, 0, 0f);
+                }
             }
 
             if (!IsHostAuthority && _hasRemoteSnapshot && _agent == null && IsAlive)
@@ -231,7 +275,10 @@ namespace LastSignal.CoopZombies.Bridge
             _useFlyingDeath = false;
             _lastLayer0StateHash = 0;
             _lastObservedTearCycleCount = 0;
+            _lastAttackSequenceId = -1;
             _plankAimPitch = 0f;
+            _smoothedMoveSpeed = 0f;
+            _currentHitReactWeight = 0f;
             _lastPhase = CoopZombieLocomotionPhase.Idle;
             _hitReactTimer = 0f;
             _strideAccumulated = 0f;
@@ -256,9 +303,11 @@ namespace LastSignal.CoopZombies.Bridge
                 _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
                 _animator.Rebind();
                 RefreshCachedHumanoidBones();
+                CacheAnimatorParameters();
                 _animator.speed = 1f;
                 if (_animator.layerCount > 1)
                     _animator.SetLayerWeight(1, 0f);
+                ApplyLocomotionParameters(0f, isCrawler: false);
                 PlayLayer0State(IdleHash, immediate: true);
                 _animator.Update(0f);
             }
@@ -305,6 +354,15 @@ namespace LastSignal.CoopZombies.Bridge
 
         public void SetLocomotionState(CoopZombieLocomotionPhase phase, float moveSpeed, bool isCrawler)
         {
+            if (phase == CoopZombieLocomotionPhase.Dead &&
+                _agent != null &&
+                _agent.DeathCollapseDriver != null &&
+                _agent.DeathCollapseDriver.IsCollapsing)
+            {
+                CurrentAnimState = ZombieAnimState.Dead;
+                return;
+            }
+
             IsCrawler = isCrawler;
             bool phaseChanged = phase != _lastPhase;
             _lastPhase = phase;
@@ -323,16 +381,86 @@ namespace LastSignal.CoopZombies.Bridge
 
                 case CoopZombieLocomotionPhase.Staggered:
                     nextAnim = ZombieAnimState.Stagger;
-                    targetHash = _lastLayer0StateHash != 0 ? _lastLayer0StateHash : IdleHash;
+                    targetHash = isCrawler
+                        ? CrawlHash
+                        : (_lastLayer0StateHash != 0 ? _lastLayer0StateHash : IdleHash);
                     if (phaseChanged)
                         TriggerHitReactOverlay();
                     break;
 
                 case CoopZombieLocomotionPhase.AttackSwing:
-                    nextAnim = ZombieAnimState.Attack;
-                    targetHash = AttackHash;
-                    if (phaseChanged)
-                        EmitZombieAudio(_audioCatalog != null ? _audioCatalog.ZombieAttackClips : null);
+                    if (isCrawler)
+                    {
+                        nextAnim = ZombieAnimState.Crawl;
+                        targetHash = CrawlHash;
+                        ApplyCrawlSpeedParameter(1.85f);
+                        if (phaseChanged)
+                            EmitZombieAudio(_audioCatalog != null ? _audioCatalog.ZombieAttackClips : null);
+                    }
+                    else
+                    {
+                        nextAnim = ZombieAnimState.Attack;
+                        bool useAlt = _agent != null && _agent.KineticMechanics.UseAlternateSwipe;
+                        targetHash = useAlt && CanPlayAnimatorState(0, AttackAlternateHash)
+                            ? AttackAlternateHash
+                            : AttackHash;
+                        int seqId = _agent != null ? _agent.KineticMechanics.AttackSequenceId : 0;
+                        ApplyAttackSpeedParameter(Archetype == ZombieArchetype.Runner ? 2.15f : 1.95f);
+                        if (phaseChanged || seqId != _lastAttackSequenceId)
+                        {
+                            _lastAttackSequenceId = seqId;
+                            EmitZombieAudio(_audioCatalog != null ? _audioCatalog.ZombieAttackClips : null);
+                            ForceCrossFadeLayer0State(targetHash, 0.07f);
+                        }
+                    }
+                    break;
+
+                case CoopZombieLocomotionPhase.KickAttack:
+                    if (isCrawler)
+                    {
+                        nextAnim = ZombieAnimState.Crawl;
+                        targetHash = CrawlHash;
+                        ApplyCrawlSpeedParameter(1.85f);
+                        if (phaseChanged)
+                            EmitZombieAudio(_audioCatalog != null ? _audioCatalog.ZombieAttackClips : null);
+                    }
+                    else
+                    {
+                        nextAnim = ZombieAnimState.KickAttack;
+                        targetHash = CanPlayAnimatorState(0, KickAttackHash)
+                            ? KickAttackHash
+                            : (CanPlayAnimatorState(0, AttackAlternateHash) ? AttackAlternateHash : AttackHash);
+                        int seqId = _agent != null ? _agent.KineticMechanics.AttackSequenceId : 0;
+                        ApplyKickSpeedParameter(2.15f);
+                        if (phaseChanged || seqId != _lastAttackSequenceId)
+                        {
+                            _lastAttackSequenceId = seqId;
+                            EmitZombieAudio(_audioCatalog != null ? _audioCatalog.ZombieAttackClips : null);
+                            ForceCrossFadeLayer0State(targetHash, 0.07f);
+                        }
+                    }
+                    break;
+
+                case CoopZombieLocomotionPhase.Turn:
+                    if (isCrawler)
+                    {
+                        nextAnim = ZombieAnimState.Crawl;
+                        targetHash = CrawlHash;
+                        ApplyCrawlSpeedParameter(1.0f);
+                    }
+                    else
+                    {
+                        nextAnim = ZombieAnimState.Turn;
+                        targetHash = CanPlayAnimatorState(0, TurnHash) ? TurnHash : LocomotionHash;
+                        if (phaseChanged && targetHash == TurnHash && _animator != null && _animator.isActiveAndEnabled)
+                        {
+                            if (_hasTurnMirrorParam)
+                                _animator.SetBool(TurnMirrorHash, _agent != null && _agent.KineticMechanics.TurnMirror);
+                            if (_hasTurnSpeedParam)
+                                _animator.SetFloat(TurnSpeedHash, 2.35f);
+                            ForceCrossFadeLayer0State(TurnHash, 0.08f);
+                        }
+                    }
                     break;
 
                 case CoopZombieLocomotionPhase.TearBarricade:
@@ -345,13 +473,7 @@ namespace LastSignal.CoopZombies.Bridge
                     if (phaseChanged || cycleCount != _lastObservedTearCycleCount)
                     {
                         _lastObservedTearCycleCount = cycleCount;
-                        if (_animator != null && _animator.isActiveAndEnabled && CanPlayAnimatorState(0, targetHash))
-                        {
-                            _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-                            _animator.speed = 1.0f;
-                            _lastLayer0StateHash = targetHash;
-                            _animator.CrossFadeInFixedTime(targetHash, 0.10f, 0, 0f);
-                        }
+                        ForceCrossFadeLayer0State(targetHash, 0.10f);
                     }
                     break;
                 }
@@ -361,13 +483,8 @@ namespace LastSignal.CoopZombies.Bridge
                     {
                         nextAnim = ZombieAnimState.Walk;
                         targetHash = VaultWindowHash;
-                        if (phaseChanged && _animator != null && _animator.isActiveAndEnabled)
-                        {
-                            _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-                            _animator.speed = 1.0f;
-                            _lastLayer0StateHash = targetHash;
-                            _animator.CrossFadeInFixedTime(targetHash, 0.08f, 0, 0f);
-                        }
+                        if (phaseChanged)
+                            ForceCrossFadeLayer0State(targetHash, 0.08f);
                     }
                     else
                     {
@@ -379,6 +496,10 @@ namespace LastSignal.CoopZombies.Bridge
                 case CoopZombieLocomotionPhase.VaultCover:
                     nextAnim = isCrawler ? ZombieAnimState.Crawl : ZombieAnimState.Run;
                     targetHash = isCrawler ? CrawlHash : RunHash;
+                    if (isCrawler)
+                        ApplyCrawlSpeedParameter(1.1f);
+                    else
+                        ApplyLocomotionParameters(Mathf.Max(3.6f, moveSpeed), isCrawler: false);
                     break;
 
                 case CoopZombieLocomotionPhase.SpecialTelegraph:
@@ -393,22 +514,40 @@ namespace LastSignal.CoopZombies.Bridge
                     {
                         nextAnim = ZombieAnimState.Crawl;
                         targetHash = CrawlHash;
-                    }
-                    else if (moveSpeed >= 3.45f)
-                    {
-                        nextAnim = ZombieAnimState.Run;
-                        targetHash = RunHash;
+                        ApplyCrawlSpeedParameter(Mathf.Clamp(moveSpeed / 0.85f, 0.70f, 1.40f));
                     }
                     else
                     {
-                        nextAnim = ZombieAnimState.Walk;
-                        targetHash = LocomotionHash;
+                        float resolvedSpeed = ResolveDrivenMoveSpeed(moveSpeed);
+                        _smoothedMoveSpeed = resolvedSpeed;
+                        ApplyLocomotionParameters(resolvedSpeed, isCrawler: false);
+                        if (resolvedSpeed >= 3.45f)
+                        {
+                            nextAnim = ZombieAnimState.Run;
+                            targetHash = RunHash;
+                        }
+                        else
+                        {
+                            nextAnim = ZombieAnimState.Walk;
+                            targetHash = LocomotionHash;
+                        }
                     }
                     break;
 
                 default:
-                    nextAnim = ZombieAnimState.Idle;
-                    targetHash = IdleHash;
+                    if (isCrawler)
+                    {
+                        nextAnim = ZombieAnimState.Crawl;
+                        targetHash = CrawlHash;
+                        ApplyCrawlSpeedParameter(0.12f);
+                    }
+                    else
+                    {
+                        nextAnim = ZombieAnimState.Idle;
+                        targetHash = IdleHash;
+                        _smoothedMoveSpeed = 0f;
+                        ApplyLocomotionParameters(0f, isCrawler: false);
+                    }
                     break;
             }
 
@@ -416,14 +555,21 @@ namespace LastSignal.CoopZombies.Bridge
             if (_animator != null && _animator.isActiveAndEnabled)
             {
                 _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
-                if (targetHash == CrawlHash)
-                    _animator.speed = Mathf.Clamp(moveSpeed / 0.85f, 0.85f, 1.35f);
-                else if (targetHash == RunHash)
-                    _animator.speed = Mathf.Clamp(moveSpeed / 4.0f, 0.90f, 1.45f);
-                else if (targetHash == LocomotionHash)
-                    _animator.speed = Mathf.Clamp(moveSpeed / 1.6f, 0.85f, 1.65f);
+                if (UsesLegacyClipSpeedFallback())
+                {
+                    if (targetHash == CrawlHash)
+                        _animator.speed = Mathf.Clamp(moveSpeed / 0.85f, 0.85f, 1.35f);
+                    else if (targetHash == RunHash)
+                        _animator.speed = Mathf.Clamp(moveSpeed / 4.0f, 0.90f, 1.45f);
+                    else if (targetHash == LocomotionHash)
+                        _animator.speed = Mathf.Clamp(moveSpeed / 1.6f, 0.85f, 1.65f);
+                    else
+                        _animator.speed = 1.0f;
+                }
                 else
+                {
                     _animator.speed = 1.0f;
+                }
             }
 
             PlayLayer0State(targetHash, immediate: phase == CoopZombieLocomotionPhase.Dead);
@@ -560,16 +706,31 @@ namespace LastSignal.CoopZombies.Bridge
             switch (remoteState)
             {
                 case ZombieAnimState.Walk:
-                    targetHash = LocomotionHash;
+                    targetHash = IsCrawler ? CrawlHash : LocomotionHash;
+                    ApplyLocomotionParameters(IsCrawler ? 0f : 1.8f, IsCrawler);
                     break;
                 case ZombieAnimState.Run:
-                    targetHash = RunHash;
+                    targetHash = IsCrawler ? CrawlHash : RunHash;
+                    ApplyLocomotionParameters(IsCrawler ? 0f : 4.2f, IsCrawler);
                     break;
                 case ZombieAnimState.Crawl:
                     targetHash = CrawlHash;
+                    ApplyCrawlSpeedParameter(1.0f);
                     break;
                 case ZombieAnimState.Attack:
-                    targetHash = AttackHash;
+                    targetHash = IsCrawler ? CrawlHash : AttackHash;
+                    break;
+                case ZombieAnimState.KickAttack:
+                    targetHash = IsCrawler
+                        ? CrawlHash
+                        : (CanPlayAnimatorState(0, KickAttackHash)
+                            ? KickAttackHash
+                            : (CanPlayAnimatorState(0, AttackAlternateHash) ? AttackAlternateHash : AttackHash));
+                    break;
+                case ZombieAnimState.Turn:
+                    targetHash = IsCrawler
+                        ? CrawlHash
+                        : (CanPlayAnimatorState(0, TurnHash) ? TurnHash : LocomotionHash);
                     break;
                 case ZombieAnimState.TearBarricade:
                     targetHash = CanPlayAnimatorState(0, TearBarricadeHash)
@@ -577,7 +738,9 @@ namespace LastSignal.CoopZombies.Bridge
                         : (CanPlayAnimatorState(0, AttackAlternateHash) ? AttackAlternateHash : AttackHash);
                     break;
                 case ZombieAnimState.Stagger:
-                    targetHash = _lastLayer0StateHash != 0 ? _lastLayer0StateHash : IdleHash;
+                    targetHash = IsCrawler
+                        ? CrawlHash
+                        : (_lastLayer0StateHash != 0 ? _lastLayer0StateHash : IdleHash);
                     TriggerHitReactOverlay();
                     break;
                 case ZombieAnimState.SpecialTelegraph:
@@ -589,7 +752,8 @@ namespace LastSignal.CoopZombies.Bridge
                         : DeathHash;
                     break;
                 default:
-                    targetHash = IdleHash;
+                    targetHash = IsCrawler ? CrawlHash : IdleHash;
+                    ApplyLocomotionParameters(0f, IsCrawler);
                     break;
             }
 
@@ -605,7 +769,10 @@ namespace LastSignal.CoopZombies.Bridge
             _hasLastPos = false;
             _lastLayer0StateHash = 0;
             _lastObservedTearCycleCount = 0;
+            _lastAttackSequenceId = -1;
             _plankAimPitch = 0f;
+            _smoothedMoveSpeed = 0f;
+            _currentHitReactWeight = 0f;
             _lastPhase = CoopZombieLocomotionPhase.Idle;
             CurrentAnimState = ZombieAnimState.Idle;
             IsAlive = false;
@@ -695,10 +862,107 @@ namespace LastSignal.CoopZombies.Bridge
             _legacyAnimationPresenter = GetComponent<ZombieAnimationPresenter>();
             _animator = GetComponentInChildren<Animator>(true);
             RefreshCachedHumanoidBones();
+            CacheAnimatorParameters();
             _renderers = GetComponentsInChildren<Renderer>(true);
             _hitboxes = GetComponentsInChildren<CoopZombieHitbox>(true);
             _propBlock = new MaterialPropertyBlock();
             _componentsCached = true;
+        }
+
+        private void CacheAnimatorParameters()
+        {
+            _hasMoveSpeedParam = false;
+            _hasLocomotionSpeedParam = false;
+            _hasCrawlSpeedParam = false;
+            _hasAttackSpeedParam = false;
+            _hasKickSpeedParam = false;
+            _hasTurnSpeedParam = false;
+            _hasTurnMirrorParam = false;
+            _hasHitReactSpeedParam = false;
+
+            if (_animator == null || _animator.runtimeAnimatorController == null)
+                return;
+
+            int count = _animator.parameterCount;
+            for (int i = 0; i < count; i++)
+            {
+                AnimatorControllerParameter param = _animator.GetParameter(i);
+                int hash = param.nameHash;
+                if (hash == MoveSpeedHash) _hasMoveSpeedParam = true;
+                else if (hash == LocomotionSpeedHash) _hasLocomotionSpeedParam = true;
+                else if (hash == CrawlSpeedHash) _hasCrawlSpeedParam = true;
+                else if (hash == AttackSpeedHash) _hasAttackSpeedParam = true;
+                else if (hash == KickSpeedHash) _hasKickSpeedParam = true;
+                else if (hash == TurnSpeedHash) _hasTurnSpeedParam = true;
+                else if (hash == TurnMirrorHash) _hasTurnMirrorParam = true;
+                else if (hash == HitReactSpeedHash) _hasHitReactSpeedParam = true;
+            }
+        }
+
+        private bool UsesLegacyClipSpeedFallback()
+        {
+            return !_hasMoveSpeedParam && !_hasLocomotionSpeedParam && !_hasCrawlSpeedParam;
+        }
+
+        private float ResolveDrivenMoveSpeed(float requestedMoveSpeed)
+        {
+            if (_navAgent != null && _navAgent.enabled && _navAgent.isOnNavMesh && !_navAgent.isStopped &&
+                _navAgent.velocity.sqrMagnitude > 0.04f)
+            {
+                return Mathf.Sqrt(_navAgent.velocity.x * _navAgent.velocity.x + _navAgent.velocity.z * _navAgent.velocity.z);
+            }
+
+            return Mathf.Max(0f, requestedMoveSpeed);
+        }
+
+        private void ApplyLocomotionParameters(float speed, bool isCrawler)
+        {
+            if (_animator == null || !_animator.isActiveAndEnabled)
+                return;
+
+            if (_hasMoveSpeedParam)
+                _animator.SetFloat(MoveSpeedHash, isCrawler ? 0f : speed);
+
+            if (_hasLocomotionSpeedParam)
+            {
+                float refSpeed = speed >= 3.45f ? 4.0f : 1.6f;
+                float scaled = speed > 0.05f ? Mathf.Clamp(speed / refSpeed, 0.70f, 1.55f) : 1.0f;
+                _animator.SetFloat(LocomotionSpeedHash, scaled);
+            }
+
+            if (isCrawler)
+                ApplyCrawlSpeedParameter(speed > 0.05f ? Mathf.Clamp(speed / 0.85f, 0.70f, 1.40f) : 0.12f);
+        }
+
+        private void ApplyCrawlSpeedParameter(float speedMul)
+        {
+            if (_animator != null && _animator.isActiveAndEnabled && _hasCrawlSpeedParam)
+                _animator.SetFloat(CrawlSpeedHash, speedMul);
+        }
+
+        private void ApplyAttackSpeedParameter(float speedMul)
+        {
+            if (_animator != null && _animator.isActiveAndEnabled && _hasAttackSpeedParam)
+                _animator.SetFloat(AttackSpeedHash, speedMul);
+        }
+
+        private void ApplyKickSpeedParameter(float speedMul)
+        {
+            if (_animator != null && _animator.isActiveAndEnabled && _hasKickSpeedParam)
+                _animator.SetFloat(KickSpeedHash, speedMul);
+        }
+
+        private void ForceCrossFadeLayer0State(int stateHash, float transitionSeconds)
+        {
+            if (_agent != null && _agent.DeathCollapseDriver != null && _agent.DeathCollapseDriver.IsCollapsing)
+                return;
+
+            if (stateHash == 0 || !CanPlayAnimatorState(0, stateHash))
+                return;
+
+            _animator.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+            _lastLayer0StateHash = stateHash;
+            _animator.CrossFadeInFixedTime(stateHash, transitionSeconds, 0, 0f);
         }
 
         private void RefreshCachedHumanoidBones()
@@ -862,6 +1126,9 @@ namespace LastSignal.CoopZombies.Bridge
 
         private void PlayLayer0State(int stateHash, bool immediate)
         {
+            if (_agent != null && _agent.DeathCollapseDriver != null && _agent.DeathCollapseDriver.IsCollapsing)
+                return;
+
             if (stateHash == 0 || stateHash == _lastLayer0StateHash)
                 return;
 
@@ -881,8 +1148,10 @@ namespace LastSignal.CoopZombies.Bridge
                 return;
 
             _hitReactTimer = Mathf.Max(_hitReactTimer, duration);
-            _animator.SetLayerWeight(1, 1f);
-            _animator.SetFloat(HitReactSpeedHash, 1f);
+            _currentHitReactWeight = Mathf.Max(_currentHitReactWeight, 0.65f);
+            _animator.SetLayerWeight(1, _currentHitReactWeight);
+            if (_hasHitReactSpeedParam)
+                _animator.SetFloat(HitReactSpeedHash, 1.85f);
             _animator.Play(HitReactHash, 1, 0f);
         }
 
@@ -891,6 +1160,7 @@ namespace LastSignal.CoopZombies.Bridge
             if (_animator == null || !_animator.isActiveAndEnabled || _animator.layerCount <= 1)
                 return;
 
+            _currentHitReactWeight = 0f;
             _animator.SetLayerWeight(1, 0f);
             if (CanPlayAnimatorState(1, EmptyOverlayHash))
                 _animator.CrossFadeInFixedTime(EmptyOverlayHash, 0.08f, 1);
