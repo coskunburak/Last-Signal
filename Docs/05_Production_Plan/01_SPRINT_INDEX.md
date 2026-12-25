@@ -214,7 +214,7 @@ status: ACTIVE_72_SPRINT_144_DAY_INDEX
 - **Day `D080` Focus:** Run CoopMapTopologyAuditEditorTool (0 Dead Ends, >=4.5m Corridors) → Bake NavMesh & Verify Multi-Level Catwalk/Tunnel Zombie Pathing → Register CZ_Arena_PineRidgeMill in Lobby Map Selector & Build Settings
 - **Primary Artifacts:** Domain: `BalanceCatalog.cs (Pine Ridge Map Entry)` | Runtime: `CoopSawmillTrapInteractable.cs, ArenaTopologyDescriptor.cs` | QA: `CoopMapTopologyAuditEditorTool (Automated Map 2 Audit)`
 ### `S041` (`D081–D082`) — [Wonder Weapon 1 (Arc-Relay Disruptor) Chain-Arc Combat & BL-CZ W1-W25 Balance](sprints/S041_Wonder_Weapon1_and_Balance_Pass.md)
-- **Phase / Gate / Status:** `P03` · Gate `G3` · **`PLANNED`** · Traceability: `REQ-VIS-003, REQ-GOV-002, BL-CZ-WPN`
+- **Phase / Gate / Status:** `P03` · Gate `G3` · **`OWNER_VERIFICATION`** *(Bucket A Static Audits + `CzDomainVerify` `541/541` PASS · Bucket B/C `OWNER_VERIFICATION_REQUIRED`)* · Traceability: `REQ-VIS-003, REQ-GOV-002, BL-CZ-WPN`
 - **Day `D081` Focus:** Implement Arc-Relay Disruptor 4-Target Chain-Arc & 1.2s Stun Logic → Build Pooled Cyan Electric Arc LineRenderer VFX & Zap Audio → Wire 12% Supply Box Weight + Quest Drop Path for Arc-Relay Disruptor
 - **Day `D082` Focus:** Write Automated W1-W30 Weapon TTK & Economy Income Simulation Tests → Tune Door/Perk/Overclock Costs & Wave 5-20 Salvage Drop Rates → Sync BalanceCatalog.cs, 14_Balance_Catalog_BL_CZ.md & SHA-256 Checksum
 - **Primary Artifacts:** Domain: `BalanceCatalog.cs, CoopWeaponLoadoutDomain.cs` | Runtime: `CoopArcDisruptorWeapon.cs, CoopChainArcVfx.cs` | QA: `CoopBalanceDpsCurveTests.cs`

@@ -45,10 +45,31 @@ namespace LastSignal.CoopZombies.Runtime
         public AudioClip[] HitCriticalClips = Array.Empty<AudioClip>();
         public AudioClip[] HitKillClips = Array.Empty<AudioClip>();
 
+        [Header("S032A Iconic Hitmarker & Kill Chirp Audio")]
+        public AudioClip[] BodyTickClips = Array.Empty<AudioClip>();
+        public AudioClip[] ArmorClankClips = Array.Empty<AudioClip>();
+        public AudioClip[] HeadshotCrackClips = Array.Empty<AudioClip>();
+        public AudioClip[] KillChirpStandardClips = Array.Empty<AudioClip>();
+        public AudioClip[] KillChirpHeadshotClips = Array.Empty<AudioClip>();
+        public AudioClip[] MultiKillAccentClips = Array.Empty<AudioClip>();
+        [Range(0.25f, 1.5f)] public float BodyTickGain = 0.85f;
+        [Range(0.25f, 1.5f)] public float ArmorClankGain = 0.90f;
+        [Range(0.25f, 1.5f)] public float HeadshotCrackGain = 1.0f;
+        [Range(0.5f, 1.5f)] public float KillChirpGain = 1.15f;
+        [Range(0.25f, 1.5f)] public float MultiKillAccentGain = 0.78f;
+
         [Header("Quick-Melee Audio")]
         public AudioClip[] MeleeSwingClips = Array.Empty<AudioClip>();
         public AudioClip[] MeleeImpactClips = Array.Empty<AudioClip>();
         public AudioClip[] MeleeKillClips = Array.Empty<AudioClip>();
+
+        [Header("S032C Spatial Flesh & Bone Impact Foley (3D)")]
+        public AudioClip[] SpatialFleshImpactClips = Array.Empty<AudioClip>();
+        public AudioClip[] SpatialBoneCrackClips = Array.Empty<AudioClip>();
+        public AudioClip[] SpatialSkullPopClips = Array.Empty<AudioClip>();
+
+        [Header("S032D Brass Casing Floor-Bounce Foley (Tier 5)")]
+        public AudioClip[] CasingBounceClips = Array.Empty<AudioClip>();
 
         [Header("Threat Critical (Tier 1)")]
         public AudioClip[] HowlerScreamClips = Array.Empty<AudioClip>();
@@ -65,6 +86,10 @@ namespace LastSignal.CoopZombies.Runtime
         public AudioClip[] DirtFootstepClips = Array.Empty<AudioClip>();
         public AudioClip[] GrassFootstepClips = Array.Empty<AudioClip>();
         public AudioClip[] GravelFootstepClips = Array.Empty<AudioClip>();
+
+        [Header("S032E Running Slide Foley (Tier 5)")]
+        public AudioClip[] SlideStartClips = Array.Empty<AudioClip>();
+        public AudioClip[] SlideScrapeClips = Array.Empty<AudioClip>();
 
         [Header("Night Ambience & Tension Loops")]
         public AudioClip[] NightAmbienceLoops = Array.Empty<AudioClip>();
@@ -115,6 +140,13 @@ namespace LastSignal.CoopZombies.Runtime
         public AudioClip[] PowerUpCarpenterClips = Array.Empty<AudioClip>();
         public AudioClip[] PowerUpPowerSurgeClips = Array.Empty<AudioClip>();
         public AudioClip[] ElectricTrapClips = Array.Empty<AudioClip>();
+
+        [Header("S032F Dopamine SP Tick & Power-Up Stingers")]
+        public AudioClip[] SpRegisterTickClips = Array.Empty<AudioClip>();
+        [Range(0.05f, 1.0f)] public float SpTickGain = 0.28f;
+        public AudioClip[] PowerUpBassStingerClips = Array.Empty<AudioClip>();
+        public AudioClip[] MaxAmmoMagRackClips = Array.Empty<AudioClip>();
+        public AudioClip[] PowerUpExpiredClips = Array.Empty<AudioClip>();
 
         public bool TryGetWeaponProfile(WeaponId weaponId, out WeaponAudioProfile profile)
         {
@@ -183,6 +215,81 @@ namespace LastSignal.CoopZombies.Runtime
                 case HitFeedbackTier.KillOrDismember: return HitKillClips;
                 default: return Array.Empty<AudioClip>();
             }
+        }
+
+        public AudioClip[] GetCombatFeedbackLayerClips(HitConfirmLayer layer)
+        {
+            switch (layer)
+            {
+                case HitConfirmLayer.BodyTick:
+                    return HasValidClip(BodyTickClips) ? BodyTickClips : HitBodyClips;
+                case HitConfirmLayer.ArmorClank:
+                    return HasValidClip(ArmorClankClips) ? ArmorClankClips : HitArmorClips;
+                case HitConfirmLayer.HeadshotCrack:
+                    return HasValidClip(HeadshotCrackClips) ? HeadshotCrackClips : HitCriticalClips;
+                case HitConfirmLayer.KillChirpStandard:
+                    if (HasValidClip(KillChirpStandardClips)) return KillChirpStandardClips;
+                    if (HasValidClip(HitKillClips)) return HitKillClips;
+                    return HitCriticalClips;
+                case HitConfirmLayer.KillChirpHeadshot:
+                    if (HasValidClip(KillChirpHeadshotClips)) return KillChirpHeadshotClips;
+                    if (HasValidClip(KillChirpStandardClips)) return KillChirpStandardClips;
+                    if (HasValidClip(HitKillClips)) return HitKillClips;
+                    return HitCriticalClips;
+                case HitConfirmLayer.MultiKillAccent:
+                    if (HasValidClip(MultiKillAccentClips)) return MultiKillAccentClips;
+                    if (HasValidClip(KillChirpStandardClips)) return KillChirpStandardClips;
+                    return HitKillClips;
+                default:
+                    return Array.Empty<AudioClip>();
+            }
+        }
+
+        public float GetCombatFeedbackLayerGain(HitConfirmLayer layer)
+        {
+            switch (layer)
+            {
+                case HitConfirmLayer.BodyTick: return ClampGain(BodyTickGain, 0.85f);
+                case HitConfirmLayer.ArmorClank: return ClampGain(ArmorClankGain, 0.90f);
+                case HitConfirmLayer.HeadshotCrack: return ClampGain(HeadshotCrackGain, 1.0f);
+                case HitConfirmLayer.KillChirpStandard:
+                case HitConfirmLayer.KillChirpHeadshot: return ClampGain(KillChirpGain, 1.15f);
+                case HitConfirmLayer.MultiKillAccent: return ClampGain(MultiKillAccentGain, 0.78f);
+                default: return 1.0f;
+            }
+        }
+
+        public bool HasAssignedDedicatedClips(HitConfirmLayer layer)
+        {
+            switch (layer)
+            {
+                case HitConfirmLayer.BodyTick: return HasValidClip(BodyTickClips);
+                case HitConfirmLayer.ArmorClank: return HasValidClip(ArmorClankClips);
+                case HitConfirmLayer.HeadshotCrack: return HasValidClip(HeadshotCrackClips);
+                case HitConfirmLayer.KillChirpStandard: return HasValidClip(KillChirpStandardClips);
+                case HitConfirmLayer.KillChirpHeadshot: return HasValidClip(KillChirpHeadshotClips);
+                case HitConfirmLayer.MultiKillAccent: return HasValidClip(MultiKillAccentClips);
+                default: return false;
+            }
+        }
+
+        private static bool HasValidClip(AudioClip[] clips)
+        {
+            if (clips == null || clips.Length == 0)
+                return false;
+            for (int i = 0; i < clips.Length; i++)
+            {
+                if (clips[i] != null)
+                    return true;
+            }
+            return false;
+        }
+
+        private static float ClampGain(float value, float fallback)
+        {
+            if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0f)
+                return fallback;
+            return Mathf.Clamp(value, 0.1f, 1.5f);
         }
 
         public AudioClip[] GetPowerUpClips(PowerUpType type)

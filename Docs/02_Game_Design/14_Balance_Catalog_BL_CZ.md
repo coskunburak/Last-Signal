@@ -2,10 +2,10 @@
 doc_id: LS-DOC-23
 project: Project Last Signal
 version: 4.0.0
-date: 2026-12-05
+date: 2026-12-17
 language: en
-status: IMPLEMENTED_IN_BALANCE_CATALOG_CS_V4
-implementation_status: IMPLEMENTED_DOMAIN_S001_S016 / PLAYTEST_TUNING_S041_S063
+status: IMPLEMENTED_IN_BALANCE_CATALOG_CS_V4_S041
+implementation_status: IMPLEMENTED_DOMAIN_S001_S016 / S041_W1_W25_BALANCE_SYNCED
 traceability: [REQ-GOV-002, REQ-DAT-002, REQ-VIS-003, ADR-010]
 target_sprints: [S001, S002, S016, S041, S055, S056, S063]
 ---
@@ -52,19 +52,33 @@ target_sprints: [S001, S002, S016, S041, S055, S056, S063]
 
 ## 3. Core Weapon TTK & Shots-to-Kill (Headshot) Verification (`BL-CZ-WPN`)
 
-Verifies `REQ-VIS-003` (Wall Buys + Overclock cleanly carry Wave 15 Exfil and Wave 25+ Endless):
+Verifies `REQ-VIS-003` (Wall Buys + Overclock cleanly carry Wave 15 Exfil and Wave 25+ Endless; tuned in `S041`):
 
-| Weapon | Base Head Dmg | Tier I (`1.75x`) | Tier II (`2.50x`) | Tier III (`3.50x`) | W15 Headshots (T2) | W25 Headshots (T3) |
-|---|---:|---:|---:|---:|---:|---:|
-| `M9 Tact-9mm` (`32 × 2.2`) | `70.4` | `123.2` | `176.0` | `246.4` | `5` | `10` |
-| `357 Revolver` (`95 × 2.8`) | `266.0` | `465.5` | `665.0` | `931.0` | `2` | `3` |
-| `Compact-45` (`28 × 1.8`) | `50.4` | `88.2` | `126.0` | `176.4` | `7` | `14` |
-| `M870 Pump` (`192 × 1.6`) | `307.2` | `537.6` | `768.0` | `1075.2` | `2` | `3` |
-| `AR-556 Carbine` (`44 × 2.1`) | `92.4` | `161.7` | `231.0` | `323.4` | `4` | `8` |
-| `MK14 Scout` (`88 × 2.5`) | `220.0` | `385.0` | `550.0` | `770.0` | `2` | `4` |
-| `Arc-Relay Disruptor` (`140 × 2.0`) | `280.0` | `490.0` | `700.0` | `980.0` | `1–2` (+4 chain) | `3` (+4 chain) |
+| Weapon | Body / Head Mult | Mag / Res / Reload | Fire Interval | Base Head Dmg | Tier I (`1.75x`) | Tier II (`2.50x`) | Tier III (`3.50x`) | W15 Headshots (T2) | W25 Headshots (T3) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `M9 Tact-9mm` (`wpn_m9_9mm`) | `34 × 2.2` | `15 / 120 / 1.60 s` | `0.180 s` | `74.8` | `130.9` | `187.0` | `261.8` | `5` | `10` |
+| `357 Revolver` (`wpn_357_revolver`) | `100 × 2.8` | `6 / 72 / 2.10 s` | `0.340 s` | `280.0` | `490.0` | `700.0` | `980.0` | `2` | `3` |
+| `Compact-45` (`wpn_compact_45`) | `30 × 1.9` | `32 / 288 / 1.85 s` | `0.085 s` | `57.0` | `99.8` | `142.5` | `199.5` | `7` | `13` |
+| `M870 Pump` (`wpn_m870_pump`) | `200 × 1.65` | `8 / 72 / 2.40 s` | `0.680 s` | `330.0` | `577.5` | `825.0` | `1155.0` | `2` | `3` |
+| `AR-556 Carbine` (`wpn_ar556_carbine`) | `44 × 2.1` | `30 / 240 / 2.10 s` | `0.105 s` | `92.4` | `161.7` | `231.0` | `323.4` | `4` | `8` |
+| `MK14 Scout` (`wpn_mk14_scout`) | `96 × 2.5` | `14 / 112 / 2.15 s` | `0.260 s` | `240.0` | `420.0` | `600.0` | `840.0` | `2` | `3` |
+| `Arc-Relay Disruptor` (`wpn_arc_disruptor`) | `140 × 2.0` | `12 / 72 / 2.50 s` | `0.280 s` | `280.0` | `490.0` | `700.0` | `980.0` | `2` (+5 chain) | `3` (+6 chain) |
+| `Crowbar Melee` (`wpn_crowbar_melee`) | `150 × 1.0` | `— / — / —` | `0.750 s` | `150.0` | `—` | `—` | `—` | `6` | `17` |
 
 *(Adding `HollowPoint` `+0.25x` reduces W15–W25 headshots-to-kill by a further `10%–14%`.)*
+
+### 3.1 Wonder Weapon 1: Arc-Relay Disruptor (`wpn_arc_disruptor` — `S041`)
+
+- **Chain-Arc Convention (`MaxChainTargets = 4` at `T0`):** Primary hit target (`Hop 0`) + up to `3` nearest unvisited living zombies (`Hop 1..3`) within `ChainRadiusMeters` (`7.5 m`), rendered as `Muzzle -> T0 -> T1 -> T2 -> T3` cyan electric bolts (`#00E5FF` / `#5CF2FF`) via `CoopChainArcVfx`.
+- **Stun & Boss Resistance:** Applies `1.20 s` electro-stun (`StunSeconds = 1.2f`) at `T0` (interrupts `Howler` scream telegraphs and active melee windups). `SignalHusk` Bosses take `0.35x` stun duration (`ArcDisruptorBossStunScale = 0.35f`) so boss encounters remain tactical.
+- **Acquisition Paths:** `12%` (`0.12f`) Supply Box weight (`SupplyBoxWonderWeaponWeight`, excludes already-owned loadout weapons) **and** guaranteed Guided Relay Quest 3/3 alignment drop (`CoopQuestWeaponDropPickup`, resolved via `CoopPolygonThemeCatalog.asset`).
+
+| Overclock Tier | Base / Hop 0 Dmg | Max Chain Targets | Chain Radius | Stun Duration (Std / Boss) | Per-Hop Falloff |
+|---|---:|---:|---:|---:|---:|
+| `Tier 0` (Base) | `140.0` | `4` (`T0..T3`) | `7.50 m` | `1.20 s` / `0.42 s` | `0.85x` |
+| `Tier 1` (`1.75x`) | `245.0` | `4` (`T0..T3`) | `8.25 m` | `1.35 s` / `0.47 s` | `0.88x` |
+| `Tier 2` (`2.50x`) | `350.0` | `5` (`T0..T4`) | `9.00 m` | `1.50 s` / `0.53 s` | `0.90x` |
+| `Tier 3` (`3.50x`) | `490.0` | `6` (`T0..T5`) | `10.00 m` | `1.65 s` / `0.58 s` | `0.92x` |
 
 ---
 
@@ -73,14 +87,14 @@ Verifies `REQ-VIS-003` (Wall Buys + Overclock cleanly carry Wave 15 Exfil and Wa
 | Category | Item | `SP` Cost | `Salvage` Cost | Notes |
 |---|---|---:|---:|---|
 | **Start** | Match Starting Balance | `+500 SP` | `0` | Per player |
-| **Doors** | Zone Doors (Tier 1 → Tier 5) | `750 / 1000 / 1250 / 1500 / 2000` | `0` | Team-shared unlock |
+| **Doors** | Ash Creek Wing / Courtyard / Relay Doors | `1000 / 1500 / 1750` (Shortcuts `900`) | `0` | Team-shared unlock (`S041` tuned) |
 | **Power** | Main Power Generator | `1500` | `0` | Unlocks Perks, Overclock, Traps, Relay |
 | **Box** | Mystery Supply Drop Box | `950` | `0` | `12%` Wonder Weapon weight |
 | **Traps** | Electric Fence / Sawmill / Decon Mist | `1000` | `0` | `18–20s` active, `45s` cooldown |
 | **Perks** | `FieldMedic` / `DeadEye` | `1500` | `0` | Powered required |
 | **Perks** | `QuickHands` / `Overdrive` | `2000` | `0` | Powered required |
-| **Perks** | `VanguardRig` / `HollowPoint` | `2500` | `0` | Powered required |
-| **Overclock** | Tier I / Tier II / Tier III | `2500 / 5000 / 10000` | `50 / 120 / 250` | `1.75x / 2.50x / 3.50x` |
+| **Perks** | `VanguardRig` / `HollowPoint` | `2500` / `2250` | `0` | Powered required |
+| **Overclock** | Tier I / Tier II / Tier III | `2500 / 6000 / 12000` | `50 / 120 / 240` | `1.75x / 2.50x / 3.50x` |
 | **Ammo Mod** | `Incendiary` / `CryoSlow` / `ArcChain` / `ArmorShred` | `1500` | `60` | Powered required |
 | **Tactical** | Armor (`100 AP`) / Lethal / `Noise Decoy` / Solo Self-Revive | `0` | `50 / 50 / 75 / 150` | Overclock Bench |
 
@@ -137,8 +151,15 @@ All numeric constants below are authoritative in `BalanceCatalog.CreateDefaultV2
 
 | Balance ID | Parameter | Value | Notes |
 |---|---|---:|---|
-| `BL-CZ-CAT-01` | `ChecksumAlgorithm` | `SHA-256 (InvariantCulture)` | Locale-independent across TR/EN OS (incl. `H:` S016, `I:`/`O:` S017 & `U:` S018 blocks) |
+| `BL-CZ-CAT-01` | `ChecksumAlgorithm` | `SHA-256 (InvariantCulture)` | Locale-independent across TR/EN OS (`8a158b5d99b212ca25129b05069b9568fe6c63c88035484b6fbaf9303096adf7`, incl. `H:`/`I:`/`O:`/`U:`/`R:` blocks) |
 | `BL-CZ-CAT-02` | `PlaytestTuningGates` | `S041 (G3)` & `S063 (G5)` | Empirical adjustments logged in `06_Implementation_Records` |
+
+### 4.2 Wave `5–20` Salvage Drop Escalation (`S041` — `R:` Checksum Block)
+| Wave Band | Chance Scale (`× Base SalvageDropChance`, Cap `0.95`) | Amount Bonus | Governing Rule |
+|---|---:|---:|---|
+| `Wave 1–4` (`< 5`) | `0.55x` (`WaveSalvageEarlyScale`) | `+0` | Prevents early Salvage flood while keeping early Armor (`50`) attainable |
+| `Wave 5–15` (Linear Ramp) | `0.55x → 0.80x` (`WaveSalvageMidPeakScale`) | `+0` (`W5–9`), `+0` (`W10–14`) | Smoothly escalates Salvage cadence through Overclock `T1–T2` & Ammo Mod windows |
+| `Wave 15–20+` (Taper) | `0.80x → 0.35x` (`WaveSalvageLateTaperScale`) | `+1` (`WaveSalvageHighTierAmountBonus`) | Prevents runaway late-wave Salvage overflow as horde size scales (`SignalHusk` stays `100%`) |
 
 ### Fair Horde Arbitration & Noise Decoy Ledger (`S016` — `H:` Checksum Block)
 | Constant (`BalanceCatalog.cs`) | Value | Governing Rule |
@@ -235,7 +256,7 @@ Per `REQ-GOV-001`, verification spans four segregated buckets: **Bucket A** (`.N
 | **Input System Lock (`ADR-002`)** | `activeInputHandler: 1` (New Input System ONLY); zero `UnityEngine.Input.` calls anywhere in `Assets/LastSignal/`. | `python3 Tools/cz-s002-verify.py static-audit` | `S0` (Immediate Blocker) |
 | **URP `17.5.0` Rendering (`ADR-002`)** | Single render pipeline `PC_RPAsset.asset` (`Forward+`, SRP Batcher, GPU Resident Drawer); `0` shader errors, `0.0` pink pixels. | `urp_verification_audit.json` | `S0` (Immediate Blocker) |
 | **Asset-Free-First (`ADR-012`)** | Zero paid Synty POLYGON dependencies in `S001–S042`; visual swaps routed exclusively via `CoopPolygonThemeCatalog.asset`. | `cz-s001-verify.py` + Gate `G3` Receipt | `S0` (Pre-`G3` Violation) |
-| **Balance Single Truth (`REQ-GOV-002`)** | Every constant matches `BalanceCatalog.CreateDefaultV2()` and passes locale-invariant `ComputeChecksum()` SHA-256. | `.NET 9` `CzDomainVerify` | `S0` (Lobby Desync) |
+| **Balance Single Truth (`REQ-GOV-002`)** | Every constant matches `BalanceCatalog.CreateDefaultV2()` and passes locale-invariant `ComputeChecksum()` SHA-256 (`8a158b5d99b212ca25129b05069b9568fe6c63c88035484b6fbaf9303096adf7`). | `.NET 9` `CzDomainVerify` | `S0` (Lobby Desync) |
 | **Zero-Alloc Hot Path (`REQ-PERF-003`)** | `0 B/frame` steady-state GC inside `Update()`, `FixedUpdate()`, and `30 Hz` network tick; `NonAlloc` physics & FIFO pools. | Unity CPU/Memory Profiler (`S053`) | `S1` (Must Fix Pre-`G4`) |
 | **Windows Retail Proof (`REQ-PERF-001`)** | Final `p95 <= 16.67 ms` (`60+ FPS`), `<= 150` DC, `<= 1.5 GB` VRAM measured strictly on Windows DX11/DX12 Standalone. | Windows Profiler & 2h Soak (`S054`/`S064`) | `S0` (Gate `G4`/`G5` Lock) |
 

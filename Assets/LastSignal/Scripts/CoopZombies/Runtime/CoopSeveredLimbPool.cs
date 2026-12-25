@@ -143,6 +143,31 @@ namespace LastSignal.CoopZombies.Runtime
                 SubscribeEvents();
         }
 
+        public Vector3 LastSpawnedVelocity { get; private set; }
+
+        public static float GetWeaponLimbImpulseMultiplier(string weaponId, bool isMelee)
+        {
+            if (isMelee || string.Equals(weaponId, BalanceCatalog.QuickMeleeWeaponId, StringComparison.Ordinal))
+                return 1.50f;
+
+            if (string.Equals(weaponId, "wpn_m9_9mm", StringComparison.Ordinal))
+                return 1.00f;
+            if (string.Equals(weaponId, "wpn_compact_45", StringComparison.Ordinal))
+                return 1.10f;
+            if (string.Equals(weaponId, "wpn_ar556_carbine", StringComparison.Ordinal))
+                return 1.25f;
+            if (string.Equals(weaponId, "wpn_mk14_scout", StringComparison.Ordinal))
+                return 1.45f;
+            if (string.Equals(weaponId, "wpn_arc_disruptor", StringComparison.Ordinal))
+                return 1.45f;
+            if (string.Equals(weaponId, "wpn_357_revolver", StringComparison.Ordinal))
+                return 1.65f;
+            if (string.Equals(weaponId, "wpn_m870_pump", StringComparison.Ordinal))
+                return 2.15f;
+
+            return 1.00f;
+        }
+
         public bool TrySpawnSeveredLimb(
             byte dismemberFlag,
             Vector3 worldPos,
@@ -150,6 +175,27 @@ namespace LastSignal.CoopZombies.Runtime
             Vector3 impulseDir,
             Color archetypeTint,
             float lifetimeSeconds,
+            out GameObject spawnedRoot)
+        {
+            return TrySpawnSeveredLimb(
+                dismemberFlag,
+                worldPos,
+                worldRot,
+                impulseDir,
+                archetypeTint,
+                lifetimeSeconds,
+                1.0f,
+                out spawnedRoot);
+        }
+
+        public bool TrySpawnSeveredLimb(
+            byte dismemberFlag,
+            Vector3 worldPos,
+            Quaternion worldRot,
+            Vector3 impulseDir,
+            Color archetypeTint,
+            float lifetimeSeconds,
+            float impulseMultiplier,
             out GameObject spawnedRoot)
         {
             if (!_isInitialized)
@@ -183,19 +229,28 @@ namespace LastSignal.CoopZombies.Runtime
             Vector3 dir = impulseDir.sqrMagnitude > 0.0001f ? impulseDir.normalized : Vector3.up;
             uint seed = (uint)(_pool.TotalAcquired + 1);
             float lateralSign = (seed & 1u) == 0u ? 1f : -1f;
-            float speedScale = 2.6f + 0.6f * DeterministicBallisticsPrng.NextUnitFloat(ref seed);
+            float clampedImpulse = Mathf.Clamp(
+                float.IsNaN(impulseMultiplier) || float.IsInfinity(impulseMultiplier) ? 1.0f : impulseMultiplier,
+                0.5f,
+                3.0f);
+            bool isLegSever = (dismemberFlag & DismemberFlags.AllLegs) != 0;
+            float speedScale = isLegSever
+                ? Mathf.Clamp((3.5f + 1.5f * DeterministicBallisticsPrng.NextUnitFloat(ref seed)) * clampedImpulse, 3.5f, 5.5f)
+                : (2.6f + 0.6f * DeterministicBallisticsPrng.NextUnitFloat(ref seed)) * clampedImpulse;
+            float upwardBoost = 2.1f * Mathf.Lerp(1.0f, clampedImpulse, 0.55f);
             Vector3 lateral = Vector3.Cross(Vector3.up, dir);
             if (lateral.sqrMagnitude < 0.0001f)
                 lateral = Vector3.right;
             else
                 lateral.Normalize();
 
-            slot.Velocity = dir * speedScale + lateral * (0.45f * lateralSign) + Vector3.up * 2.1f;
+            slot.Velocity = dir * speedScale + lateral * (0.45f * lateralSign * clampedImpulse) + Vector3.up * upwardBoost;
             slot.AngularVelocity = new Vector3(
-                260f * lateralSign,
-                340f,
-                -210f * lateralSign);
+                260f * lateralSign * clampedImpulse,
+                340f * clampedImpulse,
+                -210f * lateralSign * clampedImpulse);
             slot.Settled = false;
+            LastSpawnedVelocity = slot.Velocity;
 
             slot.Block.SetColor(BaseColorId, archetypeTint);
             slot.Block.SetColor(ColorId, archetypeTint);

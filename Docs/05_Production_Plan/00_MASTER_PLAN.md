@@ -108,7 +108,7 @@ flowchart LR
 | [S038](sprints/S038_MetaProfileStore_Armory_and_Accessibility.md) | `P03` | `D075–D076` | `PLANNED` | `G3` | MetaProfileStore Runtime Integration, Armory Cosmetics & Accessibility Suite |
 | [S039](sprints/S039_Map1_AshCreek_Full_Graybox_and_NavMesh.md) | `P03` | `D077–D078` | `PLANNED` | `G3` | Map 1 (Ash Creek Relay Station) Full 6-Zone Graybox, NavMesh & POLYGON Anchors |
 | [S040](sprints/S040_Map2_PineRidgeMill_Full_Graybox.md) | `P03` | `D079–D080` | `PLANNED` | `G3` | Map 2 (Pine Ridge Logging Mill) Full 6-Zone Graybox, Sawmill Trap & NavMesh |
-| [S041](sprints/S041_Wonder_Weapon1_and_Balance_Pass.md) | `P03` | `D081–D082` | `PLANNED` | `G3` | Wonder Weapon 1 (Arc-Relay Disruptor) Chain-Arc Combat & BL-CZ W1-W25 Balance |
+| [S041](sprints/S041_Wonder_Weapon1_and_Balance_Pass.md) | `P03` | `D081–D082` | `OWNER_VERIFICATION` | `G3` | Wonder Weapon 1 (Arc-Relay Disruptor) Chain-Arc Combat & BL-CZ W1-W25 Balance |
 | [S042](sprints/S042_Internal_4P_Full_Match_and_G3_Signoff.md) | `P03` | `D083–D084` | `PLANNED` | `G3` | Internal 4P Full-Match Playtest & Gate G3 Asset-Free Master Sign-Off (POLYGON Unlock) |
 | [S043](sprints/S043_POLYGON_Import_and_URP_Normalization.md) | `P04` | `D085–D086` | `PLANNED` | `G4` | Synty POLYGON Package Import, .meta Audit & URP 17.5.0 Material Normalization |
 | [S044](sprints/S044_POLYGON_Zombie_Swap_and_OpenFracture.md) | `P04` | `D087–D088` | `PLANNED` | `G4` | CoopPolygonThemeCatalog Swap for 6 Zombie Archetypes & OpenFracture Meshes |

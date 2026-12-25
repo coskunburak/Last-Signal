@@ -317,11 +317,14 @@ namespace LastSignal.CoopZombies.PlayModeTests
 
             var weapon = new WeaponId("wpn_m9_9mm");
             vfx.OnWeaponFired(weapon, OverclockTier.Tier0, Vector3.up, Vector3.forward, new Vector3(0f, 1f, 10f), null, 1);
+            vfx.OnWeaponFired(weapon, OverclockTier.Tier0, Vector3.up, Vector3.forward, new Vector3(0f, 1f, 10f), null, 2);
             vfx.OnWeaponHitConfirmed(HitFeedbackTier.Body, HitZoneKind.Torso, new Vector3(0f, 1f, 5f), Vector3.back, false, 10, OverclockTier.Tier0);
             vfx.OnWeaponHitConfirmed(HitFeedbackTier.ArmorDeflect, HitZoneKind.ArmorVest, new Vector3(1f, 1f, 5f), Vector3.back, false, 0, OverclockTier.Tier0);
 
             Assert.That(vfx.ActiveCasings, Is.GreaterThan(0));
             Assert.That(vfx.ActiveMuzzleTracers, Is.GreaterThan(0));
+            Assert.That(vfx.ActiveMuzzleSmokePuffParticles, Is.GreaterThan(0));
+            Assert.That(vfx.ActiveMuzzleSmokeWispParticles, Is.GreaterThan(0));
             Assert.That(vfx.ActiveSparkBursts, Is.GreaterThan(0));
             Assert.That(vfx.ActiveBloodImpacts, Is.GreaterThan(0));
             Assert.That(vfx.ActiveBloodDecals, Is.GreaterThan(0));
@@ -330,19 +333,24 @@ namespace LastSignal.CoopZombies.PlayModeTests
 
             Assert.That(vfx.ActiveCasings, Is.EqualTo(0));
             Assert.That(vfx.ActiveMuzzleTracers, Is.EqualTo(0));
+            Assert.That(vfx.ActiveMuzzleSmokePuffParticles, Is.EqualTo(0));
+            Assert.That(vfx.ActiveMuzzleSmokeWispParticles, Is.EqualTo(0));
             Assert.That(vfx.ActiveSparkBursts, Is.EqualTo(0));
             Assert.That(vfx.ActiveBloodImpacts, Is.EqualTo(0));
             Assert.That(vfx.ActiveBloodDecals, Is.EqualTo(0));
             Assert.That(vfx.transform.childCount, Is.EqualTo(rootChildCount));
             Assert.That(vfx.GetComponentsInChildren<Transform>(true).Length, Is.EqualTo(totalHierarchyCount));
 
-            vfx.OnWeaponFired(weapon, OverclockTier.Tier2, Vector3.up, Vector3.forward, new Vector3(0f, 1f, 10f), null, 2);
+            vfx.OnWeaponFired(weapon, OverclockTier.Tier2, Vector3.up, Vector3.forward, new Vector3(0f, 1f, 10f), null, 3);
+            vfx.OnWeaponFired(weapon, OverclockTier.Tier2, Vector3.up, Vector3.forward, new Vector3(0f, 1f, 10f), null, 4);
             vfx.OnWeaponHitConfirmed(HitFeedbackTier.Body, HitZoneKind.Torso, new Vector3(0f, 1f, 5f), Vector3.back, false, 10, OverclockTier.Tier2);
 
             vfx.gameObject.SetActive(false);
 
             Assert.That(vfx.ActiveCasings, Is.EqualTo(0));
             Assert.That(vfx.ActiveMuzzleTracers, Is.EqualTo(0));
+            Assert.That(vfx.ActiveMuzzleSmokePuffParticles, Is.EqualTo(0));
+            Assert.That(vfx.ActiveMuzzleSmokeWispParticles, Is.EqualTo(0));
             Assert.That(vfx.ActiveSparkBursts, Is.EqualTo(0));
             Assert.That(vfx.ActiveBloodImpacts, Is.EqualTo(0));
             Assert.That(vfx.ActiveBloodDecals, Is.EqualTo(0));

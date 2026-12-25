@@ -58,7 +58,18 @@ namespace LastSignal.CoopZombies.Runtime
             _crowbarTransform.localScale = Vector3.one;
 
             CoopWeaponViewModelRig.ApplyViewModelLayerRecursive(_crowbarViewModel);
+            SyncCrowbarLayerToWeaponHolder();
             _crowbarViewModel.SetActive(false);
+        }
+
+        private void SyncCrowbarLayerToWeaponHolder()
+        {
+            if (_crowbarTransform == null || _weaponHolder == null)
+                return;
+
+            int holderLayer = _weaponHolder.gameObject.layer;
+            if (holderLayer >= 8 && holderLayer != CoopWeaponViewModelRig.ViewModelLayer)
+                CoopDualRigLayers.ApplyLayerRecursive(_crowbarTransform, holderLayer);
         }
 
         public void BeginSwing(float durationSeconds, GameObject activeFirearmViewModel)
@@ -75,6 +86,7 @@ namespace LastSignal.CoopZombies.Runtime
 
             if (_crowbarViewModel != null)
             {
+                SyncCrowbarLayerToWeaponHolder();
                 _crowbarViewModel.SetActive(true);
                 ApplyPose(0f);
             }

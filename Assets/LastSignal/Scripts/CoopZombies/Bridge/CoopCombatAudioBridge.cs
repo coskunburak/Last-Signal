@@ -17,6 +17,7 @@ namespace LastSignal.CoopZombies.Bridge
         [SerializeField] private CoopPriorityAudioDirector _priorityDirector;
         [SerializeField] private CoopWeaponAudioPresenter _weaponPresenter;
 
+        private readonly CombatFeedbackAudioDomain _fallbackCombatFeedbackDomain = new CombatFeedbackAudioDomain();
         private bool _hasSiblingShotDiscovery;
 
         public int SwingAudioCount { get; private set; }
@@ -89,6 +90,16 @@ namespace LastSignal.CoopZombies.Bridge
             }
 
             EnsureSession();
+        }
+
+        private void OnDisable()
+        {
+            _fallbackCombatFeedbackDomain.Reset();
+        }
+
+        private void OnDestroy()
+        {
+            _fallbackCombatFeedbackDomain.Reset();
         }
 
         private void RefreshSiblingDiscovery()
@@ -268,6 +279,27 @@ namespace LastSignal.CoopZombies.Bridge
             _productionAudio?.PlayAt(AudioCue.Fire, transform, muzzleOrigin, 0.90f);
         }
 
+        public void OnLocalHitConfirmed(bool isHeadshot, bool isArmor, bool isKill, Vector3 hitPoint)
+        {
+            HitFeedbackTier tier = isKill
+                ? HitFeedbackTier.KillOrDismember
+                : (isHeadshot ? HitFeedbackTier.CriticalHead : (isArmor ? HitFeedbackTier.ArmorDeflect : HitFeedbackTier.Body));
+
+            HitZoneKind zone = isHeadshot
+                ? HitZoneKind.Head
+                : (isArmor ? HitZoneKind.ArmorVest : HitZoneKind.Torso);
+
+            if (_weaponPresenter != null)
+            {
+                HitAudioCount++;
+                LastTriggeredCue = isArmor ? AudioCue.ImpactMetal : AudioCue.ImpactFlesh;
+                _weaponPresenter.OnWeaponHitConfirmed(tier, zone, hitPoint, Vector3.up, false, 0, OverclockTier.Tier0);
+                return;
+            }
+
+            OnWeaponHitConfirmed(tier, zone, hitPoint, Vector3.up, false, 0, OverclockTier.Tier0);
+        }
+
         public void OnWeaponHitConfirmed(
             HitFeedbackTier tier,
             HitZoneKind zone,
@@ -294,16 +326,23 @@ namespace LastSignal.CoopZombies.Bridge
 
             if (_priorityDirector != null)
             {
-                AudioClip clip = _priorityDirector.Catalog != null
-                    ? CoopAudioCatalogAsset.PickClip(_priorityDirector.Catalog.GetHitmarkerClips(tier), (uint)HitAudioCount)
-                    : null;
-                _priorityDirector.PlayClip(
-                    AudioPriorityTier.CombatFeedback,
-                    clip,
-                    hitPoint,
-                    spatial: false,
-                    baseVolume: 0.80f,
-                    cueKey: "HitConfirm");
+                bool isKill = tier == HitFeedbackTier.KillOrDismember;
+                bool isHeadshot = tier == HitFeedbackTier.CriticalHead ||
+                                  zone == HitZoneKind.Head ||
+                                  zone == HitZoneKind.BossNodule;
+                bool isArmor = tier == HitFeedbackTier.ArmorDeflect ||
+                               zone == HitZoneKind.ArmorVest;
+
+                uint seed = (uint)HitAudioCount;
+                HitAudioDispatchPlan plan = _fallbackCombatFeedbackDomain.EvaluateHit(
+                    _priorityDirector.SimTime,
+                    isHeadshot,
+                    isArmor,
+                    isKill,
+                    seed);
+
+                if (plan.HasAnyAudio)
+                    _priorityDirector.PlayCombatFeedbackPlan(in plan, seed);
                 return;
             }
 

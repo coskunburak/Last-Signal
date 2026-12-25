@@ -249,6 +249,15 @@ namespace LastSignal.CoopZombies.Editor
             AddTransition(standState, crouchState, 0.12f, CondTrue(CoopPlayerAnimatorParams.IsCrouching), CondFalse(CoopPlayerAnimatorParams.IsDowned));
             AddTransition(crouchState, standState, 0.12f, CondFalse(CoopPlayerAnimatorParams.IsCrouching));
 
+            if (File.Exists(CoopS032EMovementAuthoringMenu.RunningSlideFbxPath))
+            {
+                AnimationClip runningSlideClip = ExtractClipRequired(CoopS032EMovementAuthoringMenu.RunningSlideFbxPath);
+                AnimatorState slideState = AddClipState(baseSm, "RunningSlide", runningSlideClip, new Vector3(540f, -120f, 0f));
+                AddTransition(standState, slideState, 0.08f, CondTrue(CoopPlayerAnimatorParams.IsSliding), CondFalse(CoopPlayerAnimatorParams.IsDowned));
+                AddTransition(slideState, crouchState, 0.14f, CondFalse(CoopPlayerAnimatorParams.IsSliding), CondTrue(CoopPlayerAnimatorParams.IsCrouching));
+                AddTransition(slideState, standState, 0.14f, CondFalse(CoopPlayerAnimatorParams.IsSliding), CondFalse(CoopPlayerAnimatorParams.IsCrouching));
+            }
+
             // Jump -> Fall -> Land
             AnimatorState jumpBeginState = AddClipState(baseSm, "Jump_Begin", jumpBegin, new Vector3(260f, 120f, 0f));
             AnimatorState fallState = AddClipState(baseSm, "Fall_Loop", fallLoop, new Vector3(480f, 120f, 0f));
@@ -513,6 +522,7 @@ namespace LastSignal.CoopZombies.Editor
             AddBool(controller, CoopPlayerAnimatorParams.IsDead, false);
             AddBool(controller, CoopPlayerAnimatorParams.IsBleeding, false);
             AddBool(controller, CoopPlayerAnimatorParams.IsCrouching, false);
+            AddBool(controller, CoopPlayerAnimatorParams.IsSliding, false);
 
             AddTrigger(controller, CoopPlayerAnimatorParams.TrigFire);
             AddTrigger(controller, CoopPlayerAnimatorParams.TrigReload);

@@ -282,7 +282,9 @@ namespace LastSignal.CoopZombies.Tests
                 ZombieAnimState.Crawl,
                 ZombieAnimState.Dead,
                 ZombieAnimState.TearBarricade,
-                ZombieAnimState.SpecialTelegraph
+                ZombieAnimState.SpecialTelegraph,
+                ZombieAnimState.KickAttack,
+                ZombieAnimState.Turn
             };
 
             byte[] dismemberBits =
@@ -295,7 +297,7 @@ namespace LastSignal.CoopZombies.Tests
             };
 
             Assert.That(archetypes.Length, Is.EqualTo(6));
-            Assert.That(animStates.Length, Is.EqualTo(9));
+            Assert.That(animStates.Length, Is.EqualTo(11));
             Assert.That(dismemberBits.Length, Is.EqualTo(5));
 
             byte[] buffer = new byte[CoopSnapshotCodec.MaxSnapshotWithHealthBytes];

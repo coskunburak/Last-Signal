@@ -32,6 +32,7 @@ namespace LastSignal.CoopZombies.Runtime
         private readonly byte[] _fireBodyBuffer = new byte[CoopTransportFrameCodec.FireCommandBodyBytes];
         private readonly byte[] _confirmBodyBuffer = new byte[CoopTransportFrameCodec.HitConfirmBodyBytes];
         private readonly byte[] _severBodyBuffer = new byte[CoopTransportFrameCodec.LimbSeverBodyBytes];
+        private readonly byte[] _arcVfxBodyBuffer = new byte[CoopTransportFrameCodec.ArcChainVfxMaxBodyBytes];
         private readonly byte[] _txEnvelopeBuffer = new byte[CoopTransportFrameCodec.MaxReliableCommandBytes];
         private readonly CoopCommandDeduplicationFilter _fireDedupFilter = new CoopCommandDeduplicationFilter();
         private readonly PendingShotEntry[] _pendingShots = new PendingShotEntry[PendingShotCapacity];
@@ -45,7 +46,9 @@ namespace LastSignal.CoopZombies.Runtime
         private CoopZombieMatchController _matchController;
         private CoopPlayerController _localPlayer;
         private CoopHitmarkerPresenter _hitmarkerPresenter;
+        private CoopChainArcVfx _chainArcVfx;
         private int _pendingCursor;
+        private long _hostArcVfxSequence = 1L;
 
         public ICoopNetworkTransport BoundTransport => _transport;
         public CoopHostLagCompValidator Validator => _validator;
@@ -59,12 +62,16 @@ namespace LastSignal.CoopZombies.Runtime
         public long LimbSeversReceived { get; private set; }
         public long RemoteFireBroadcastsSent { get; private set; }
         public long RemoteFireBroadcastsReceived { get; private set; }
+        public long ArcChainVfxBroadcastsSent { get; private set; }
+        public long ArcChainVfxReceivedCount { get; private set; }
         public HitConfirmPacket LastHitConfirm { get; private set; }
         public LimbSeverPacket LastLimbSever { get; private set; }
+        public ArcDisruptorChainPacket LastArcChainVfx { get; private set; }
 
         public event Action<HitConfirmPacket> HitConfirmReceived;
         public event Action<LimbSeverPacket> LimbSeverReceived;
         public event RemoteShotObservedHandler RemoteShotObserved;
+        public event Action<ArcDisruptorChainPacket> ArcChainVfxReceived;
 
         public void Bind(
             ICoopNetworkTransport transport,
@@ -105,6 +112,7 @@ namespace LastSignal.CoopZombies.Runtime
             Array.Clear(_recentSeverMasks, 0, _recentSeverMasks.Length);
             _recentSeverCursor = 0;
             _hostLimbSeverSequence = 1L;
+            _hostArcVfxSequence = 1L;
             _pendingCursor = 0;
             FireCommandsSubmitted = 0L;
             FireCommandsValidatedOnHost = 0L;
@@ -116,8 +124,11 @@ namespace LastSignal.CoopZombies.Runtime
             LimbSeversReceived = 0L;
             RemoteFireBroadcastsSent = 0L;
             RemoteFireBroadcastsReceived = 0L;
+            ArcChainVfxBroadcastsSent = 0L;
+            ArcChainVfxReceivedCount = 0L;
             LastHitConfirm = default;
             LastLimbSever = default;
+            LastArcChainVfx = default;
         }
 
         public bool SubmitFireCommand(
@@ -250,6 +261,10 @@ namespace LastSignal.CoopZombies.Runtime
 
                 case CoopReliableCommandKind.LimbSever:
                     HandleInboundLimbSever(senderClientId, body);
+                    return true;
+
+                case CoopReliableCommandKind.ArcChainVfx:
+                    HandleInboundArcChainVfx(senderClientId, body);
                     return true;
 
                 default:
@@ -539,6 +554,75 @@ namespace LastSignal.CoopZombies.Runtime
             RemoteFireBroadcastsSent++;
         }
 
+        public void BroadcastArcChainVfx(
+            byte shooterSlot,
+            OverclockTier overclockTier,
+            uint shotSeed,
+            Vector3[] endpoints,
+            int endpointCount)
+        {
+            if (_transport == null || !_transport.IsConnected || !_transport.IsHost || endpoints == null || endpointCount < 2)
+                return;
+
+            int clampedCount = Mathf.Min(endpointCount, ArcDisruptorChainPacket.MaxEndpoints);
+            Vec3 p0 = clampedCount > 0 ? new Vec3(endpoints[0].x, endpoints[0].y, endpoints[0].z) : default;
+            Vec3 p1 = clampedCount > 1 ? new Vec3(endpoints[1].x, endpoints[1].y, endpoints[1].z) : default;
+            Vec3 p2 = clampedCount > 2 ? new Vec3(endpoints[2].x, endpoints[2].y, endpoints[2].z) : default;
+            Vec3 p3 = clampedCount > 3 ? new Vec3(endpoints[3].x, endpoints[3].y, endpoints[3].z) : default;
+            Vec3 p4 = clampedCount > 4 ? new Vec3(endpoints[4].x, endpoints[4].y, endpoints[4].z) : default;
+            Vec3 p5 = clampedCount > 5 ? new Vec3(endpoints[5].x, endpoints[5].y, endpoints[5].z) : default;
+            Vec3 p6 = clampedCount > 6 ? new Vec3(endpoints[6].x, endpoints[6].y, endpoints[6].z) : default;
+
+            var packet = new ArcDisruptorChainPacket(
+                shooterSlot,
+                overclockTier,
+                shotSeed,
+                (byte)clampedCount,
+                p0, p1, p2, p3, p4, p5, p6);
+
+            CoopTransportFrameCodec.EncodeArcChainVfxBody(in packet, _arcVfxBodyBuffer, out int bodyBytes);
+            CoopTransportFrameCodec.EncodeCommandEnvelope(
+                CoopReliableCommandKind.ArcChainVfx,
+                shooterSlot,
+                _hostArcVfxSequence++,
+                new ReadOnlySpan<byte>(_arcVfxBodyBuffer, 0, bodyBytes),
+                _txEnvelopeBuffer,
+                out int totalBytes,
+                flags: FlagServerBroadcast);
+
+            var span = new ReadOnlySpan<byte>(_txEnvelopeBuffer, 0, totalBytes);
+            if (_transport is ICoopTargetedCommandTransport targeted)
+                targeted.BroadcastReliableCommandToClients(span);
+            else
+                _transport.SendReliableCommand(span);
+
+            ArcChainVfxBroadcastsSent++;
+        }
+
+        private void HandleInboundArcChainVfx(ulong senderClientId, ReadOnlySpan<byte> body)
+        {
+            if (_transport != null && !_transport.IsHost && senderClientId != 0UL)
+            {
+                SpoofedCommandsRejected++;
+                return;
+            }
+
+            if (_transport != null && _transport.IsHost)
+                return;
+
+            if (!CoopTransportFrameCodec.TryDecodeArcChainVfxBody(body, out ArcDisruptorChainPacket packet))
+                return;
+
+            ArcChainVfxReceivedCount++;
+            LastArcChainVfx = packet;
+
+            if (_chainArcVfx == null)
+                _chainArcVfx = CoopChainArcVfx.Instance ?? (_matchController != null ? _matchController.GetComponent<CoopChainArcVfx>() : null);
+            _chainArcVfx?.PlayPacket(in packet);
+
+            ArcChainVfxReceived?.Invoke(packet);
+        }
+
         private bool TryAuthenticateSenderSlot(ulong senderClientId, byte claimedSlot, out int authenticatedSlot)
         {
             if (_transport.Mode == TransportMode.LocalLoopback &&
@@ -594,6 +678,8 @@ namespace LastSignal.CoopZombies.Runtime
             HitConfirmReceived = null;
             LimbSeverReceived = null;
             RemoteShotObserved = null;
+            ArcChainVfxReceived = null;
+            _chainArcVfx = null;
             _validator = null;
             _matchController = null;
             _localPlayer = null;

@@ -22,6 +22,8 @@ namespace LastSignal.CoopZombies.Runtime
 
         private CoopRemoteZombiePuppet[] _puppets = Array.Empty<CoopRemoteZombiePuppet>();
         private int[] _expiredSlotScratch = Array.Empty<int>();
+        private readonly CoopZombieAgent[] _pooledHostAgents = new CoopZombieAgent[CoopRemoteZombieInterpolationConstants.PreWarmedPoolCapacity];
+        private int _pooledHostAgentCount;
         private CoopZombiePoolTracker _tracker;
         private GameObject _poolRoot;
 
@@ -40,6 +42,7 @@ namespace LastSignal.CoopZombies.Runtime
         private int _missingDespawnGraceTicks = CoopRemoteZombieInterpolationConstants.MissingSnapshotDespawnGraceTicks;
 
         public int PoolCapacity { get; private set; } = CoopRemoteZombieInterpolationConstants.PreWarmedPoolCapacity;
+        public int PooledHostAgentCount => _pooledHostAgentCount;
         public bool IsPrewarmed => _isPrewarmed;
         public bool AcceptSnapshots => _acceptSnapshots;
         public int ActiveZombiePuppetCount => _tracker != null ? _tracker.ActiveCount : 0;
@@ -399,8 +402,76 @@ namespace LastSignal.CoopZombies.Runtime
             _isWeaponBridgeSubscribed = false;
         }
 
+        public bool ReturnZombieAgentToPool(CoopZombieAgent agent)
+        {
+            if (agent == null)
+                return false;
+
+            agent.ResetForPool();
+
+            for (int i = 0; i < _pooledHostAgentCount; i++)
+            {
+                if (ReferenceEquals(_pooledHostAgents[i], agent))
+                    return true;
+            }
+
+            if (_pooledHostAgentCount >= _pooledHostAgents.Length)
+                CompactPooledHostAgents();
+
+            if (_pooledHostAgentCount >= _pooledHostAgents.Length)
+                return false;
+
+            Transform poolParent = _poolRoot != null ? _poolRoot.transform : transform;
+            agent.transform.SetParent(poolParent, false);
+            _pooledHostAgents[_pooledHostAgentCount++] = agent;
+            return true;
+        }
+
+        public bool TryAcquirePooledHostAgent(out CoopZombieAgent agent)
+        {
+            while (_pooledHostAgentCount > 0)
+            {
+                int idx = --_pooledHostAgentCount;
+                CoopZombieAgent candidate = _pooledHostAgents[idx];
+                _pooledHostAgents[idx] = null;
+                if (candidate == null)
+                    continue;
+
+                candidate.gameObject.SetActive(true);
+                agent = candidate;
+                return true;
+            }
+
+            agent = null;
+            return false;
+        }
+
+        private void CompactPooledHostAgents()
+        {
+            int writeIdx = 0;
+            for (int i = 0; i < _pooledHostAgentCount; i++)
+            {
+                CoopZombieAgent entry = _pooledHostAgents[i];
+                if (entry != null)
+                    _pooledHostAgents[writeIdx++] = entry;
+            }
+
+            for (int i = writeIdx; i < _pooledHostAgentCount; i++)
+                _pooledHostAgents[i] = null;
+
+            _pooledHostAgentCount = writeIdx;
+        }
+
+        private void ClearPooledHostAgents()
+        {
+            for (int i = 0; i < _pooledHostAgentCount; i++)
+                _pooledHostAgents[i] = null;
+            _pooledHostAgentCount = 0;
+        }
+
         private void DestroyPoolHierarchy()
         {
+            ClearPooledHostAgents();
             if (_poolRoot != null)
             {
                 if (Application.isPlaying)
@@ -431,6 +502,7 @@ namespace LastSignal.CoopZombies.Runtime
         {
             Unbind();
             RecycleAllPuppets();
+            ClearPooledHostAgents();
             DestroyPoolHierarchy();
         }
     }

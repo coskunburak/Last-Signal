@@ -109,13 +109,17 @@ namespace LastSignal.CoopZombies.Editor
             Material overclockMat = GetOrCreateLitMaterial("LP_Overclock", catalog.OverclockMagentaColor, 0.35f, catalog.OverclockMagentaColor * 0.8f);
             Material exfilMat = GetOrCreateLitMaterial("LP_Exfil", catalog.ExfilGreenColor, 0.30f, catalog.ExfilGreenColor * 0.7f);
 
-            // Cold Night Lighting & Fog
+            // Atmospheric Power-Off Horror Night Lighting & Fog
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
-            RenderSettings.fogColor = new Color(0.055f, 0.075f, 0.095f, 1f);
-            RenderSettings.fogDensity = 0.016f;
-            RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.16f, 0.19f, 0.23f, 1f);
+            RenderSettings.fogColor = new Color(0.043f, 0.055f, 0.071f, 1f);
+            RenderSettings.fogDensity = 0.026f;
+            RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.ambientLight = new Color(0.078f, 0.102f, 0.133f, 1f);
+            RenderSettings.ambientSkyColor = new Color(0.078f, 0.102f, 0.133f, 1f);
+            RenderSettings.ambientEquatorColor = new Color(0.061f, 0.080f, 0.104f, 1f);
+            RenderSettings.ambientGroundColor = new Color(0.039f, 0.051f, 0.067f, 1f);
+            RenderSettings.ambientIntensity = 0.85f;
 
             var moonGo = new GameObject("MoonDirectionalLight");
             var moon = moonGo.AddComponent<Light>();
@@ -425,24 +429,29 @@ namespace LastSignal.CoopZombies.Editor
 
             var flashlightGo = new GameObject("PlayerFlashlight");
             flashlightGo.transform.SetParent(camGo.transform, false);
-            flashlightGo.transform.localPosition = new Vector3(0.18f, -0.08f, 0.25f);
+            flashlightGo.transform.localPosition = CoopTacticalFlashlightController.WeaponRailCameraOffset;
             var flashlight = flashlightGo.AddComponent<Light>();
             flashlight.type = LightType.Spot;
-            flashlight.range = 34f;
-            flashlight.spotAngle = 54f;
-            flashlight.intensity = 28f;
-            flashlight.color = new Color(0.96f, 0.97f, 0.92f);
+            flashlight.range = TacticalFlashlightDomain.HipRangeMeters;
+            flashlight.spotAngle = TacticalFlashlightDomain.HipSpotAngleDegrees;
+            flashlight.innerSpotAngle = TacticalFlashlightDomain.HipSpotAngleDegrees * 0.46f;
+            flashlight.intensity = CoopTacticalFlashlightController.DefaultBaseIntensity;
+            flashlight.color = new Color(1.0f, 0.957f, 0.878f, 1f);
             flashlight.shadows = LightShadows.Soft;
             flashlight.cullingMask &= ~(1 << CoopWeaponViewModelRig.ViewModelLayer);
 
             var weaponHolderGo = new GameObject("WeaponHolder");
             weaponHolderGo.transform.SetParent(camGo.transform, false);
-            weaponHolderGo.transform.localPosition = new Vector3(0.20f, -0.18f, 0.42f);
+            weaponHolderGo.transform.localPosition = new Vector3(0.165f, -0.160f, 0.385f);
+            weaponHolderGo.transform.localRotation = Quaternion.Euler(1.5f, -6.5f, 0f);
 
             var vmCamRig = playerGo.AddComponent<CoopViewModelCameraRig>();
             vmCamRig.Configure(cam, 90f);
 
             var weaponGrip = playerGo.AddComponent<CoopFirstPersonWeaponGrip>();
+            var tacticalFlashlight = playerGo.AddComponent<CoopTacticalFlashlightController>();
+            tacticalFlashlight.SetVolumetricConeMaterial(CoopS033LightingAuthoringMenu.BuildOrUpdateFlashlightConeMaterial());
+            tacticalFlashlight.Configure(cam, null, flashlight);
             playerGo.AddComponent<CoopCrowbarSwingPresenter>();
             playerGo.AddComponent<WeaponRuntimeAdapter>();
             var inputBridge = playerGo.AddComponent<CoopInputBridge>();

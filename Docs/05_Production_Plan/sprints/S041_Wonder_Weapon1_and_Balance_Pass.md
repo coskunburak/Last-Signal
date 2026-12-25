@@ -3,11 +3,11 @@ doc_id: LS-PLAN-S041
 sprint_id: S041
 project: Project Last Signal
 version: 4.0.0
-date: 2026-12-02
+date: 2026-12-17
 language: en
 phase: P03
 days: D081-D082
-status: PLANNED
+status: OWNER_VERIFICATION
 paid_assets: "0 (Asset-Free-First — Zero Paid POLYGON Before G3)"
 target_gate: G3
 traceability: [REQ-VIS-003, REQ-GOV-002, BL-CZ-WPN]
@@ -16,7 +16,7 @@ traceability: [REQ-VIS-003, REQ-GOV-002, BL-CZ-WPN]
 # `S041` — Wonder Weapon 1 (Arc-Relay Disruptor) Chain-Arc Combat & BL-CZ W1-W25 Balance
 
 > **Phase:** [P03 — Guided Relay Quest, Exfil, Steam P2P, UI & Asset-Free Master](../phases/P03_Full_Loop_Steam_and_Graybox.md) · **Timeline:** `D081–D082 (2 Focused Engineering Days / ~10–12 Net Hours)` · **Target Gate:** **`G3`**
-> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`PLANNED`**
+> **Paid POLYGON Policy:** `0 (Asset-Free-First — Zero Paid POLYGON Before G3)` · **Current Status:** **`OWNER_VERIFICATION`**
 > **Engine Baseline:** Unity `6000.5.0f1` · `URP 17.5.0` · New Input System (`activeInputHandler: 1`) · Pure C# Domain (`noEngineReferences: true`)
 
 ---

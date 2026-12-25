@@ -22,11 +22,108 @@ namespace LastSignal.CoopZombies.Runtime
         public Transform MuzzleSocket;
         public Transform EjectionPort;
         public Transform AdsSightAnchor;
+        [Header("S032D Bolt / Slide Blowback (Optional)")]
+        [SerializeField] public Transform BoltOrSlideTransform;
+        [SerializeField] public Vector3 BoltBlowbackLocalOffset = new Vector3(0f, 0f, -0.045f);
         public Vector3 HipPositionOffset = new Vector3(0.20f, -0.18f, 0.42f);
         public Vector3 HipRotationEuler = Vector3.zero;
         public float AdsSightDistance = 0.24f;
         public float AdsZoomMultiplier = 0.78f;
         public Vector3 BaseViewScale = Vector3.one;
+
+        private const float BoltBackDurationSeconds = 0.018f;
+        private const float BoltForwardDurationSeconds = 0.037f;
+        private const float BoltTotalDurationSeconds = 0.055f;
+
+        private Vector3 _boltRestLocalPos;
+        private bool _hasCachedBoltRestPos;
+        private Transform _cachedBoltTransform;
+        private float _boltBlowbackElapsed = -1f;
+        private int _lastBoltStepFrame = -1;
+        private WeaponCycleState _currentWeaponCycleState = WeaponCycleState.Ready;
+
+        public bool IsBoltBlowbackActive => _boltBlowbackElapsed >= 0f;
+        public Vector3 BoltRestLocalPosition => _boltRestLocalPos;
+        public WeaponCycleState CurrentWeaponCycleState => _currentWeaponCycleState;
+
+        public void NotifyWeaponCycleState(WeaponCycleState state)
+        {
+            _currentWeaponCycleState = state;
+            if (state == WeaponCycleState.Firing)
+                TriggerBoltBlowback();
+        }
+
+        private void Awake()
+        {
+            CacheBoltRestPosition();
+        }
+
+        private void OnDisable()
+        {
+            ResetBoltPosition();
+        }
+
+        private void Update()
+        {
+            if (_boltBlowbackElapsed >= 0f && _lastBoltStepFrame != Time.frameCount)
+                StepBoltBlowback(Time.deltaTime);
+        }
+
+        public void TriggerBoltBlowback()
+        {
+            if (BoltOrSlideTransform == null)
+                return;
+
+            CacheBoltRestPosition();
+            _boltBlowbackElapsed = 0f;
+            BoltOrSlideTransform.localPosition = _boltRestLocalPos;
+        }
+
+        public void StepBoltBlowback(float dt)
+        {
+            _lastBoltStepFrame = Time.frameCount;
+            if (_boltBlowbackElapsed < 0f || BoltOrSlideTransform == null || dt <= 0f)
+                return;
+
+            _boltBlowbackElapsed += dt;
+            if (_boltBlowbackElapsed < BoltBackDurationSeconds)
+            {
+                float t = _boltBlowbackElapsed / BoltBackDurationSeconds;
+                float eased = 1f - (1f - t) * (1f - t);
+                BoltOrSlideTransform.localPosition = _boltRestLocalPos + BoltBlowbackLocalOffset * eased;
+            }
+            else if (_boltBlowbackElapsed < BoltTotalDurationSeconds)
+            {
+                float t = (_boltBlowbackElapsed - BoltBackDurationSeconds) / BoltForwardDurationSeconds;
+                BoltOrSlideTransform.localPosition = _boltRestLocalPos + BoltBlowbackLocalOffset * (1f - t);
+            }
+            else
+            {
+                BoltOrSlideTransform.localPosition = _boltRestLocalPos;
+                _boltBlowbackElapsed = -1f;
+            }
+        }
+
+        public void ResetBoltPosition()
+        {
+            if (BoltOrSlideTransform != null && _hasCachedBoltRestPos && _cachedBoltTransform == BoltOrSlideTransform)
+                BoltOrSlideTransform.localPosition = _boltRestLocalPos;
+
+            _boltBlowbackElapsed = -1f;
+        }
+
+        private void CacheBoltRestPosition()
+        {
+            if (BoltOrSlideTransform == null)
+                return;
+
+            if (!_hasCachedBoltRestPos || _cachedBoltTransform != BoltOrSlideTransform)
+            {
+                _boltRestLocalPos = BoltOrSlideTransform.localPosition;
+                _cachedBoltTransform = BoltOrSlideTransform;
+                _hasCachedBoltRestPos = true;
+            }
+        }
 
         /// <summary>
         /// Assigns Layer 29 recursively across this viewmodel hierarchy and disables any colliders.

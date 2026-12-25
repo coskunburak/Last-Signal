@@ -43,7 +43,8 @@ namespace LastSignal.CoopZombies.Domain
         RollSupplyBox = 17,
         ClaimSupplyBox = 18,
         ReviveTeammate = 19,
-        SpendSalvage = 20
+        SpendSalvage = 20,
+        ClaimQuestWonderWeapon = 21
     }
 
     public readonly struct CoopEconomyTransactionReceipt
@@ -564,6 +565,10 @@ namespace LastSignal.CoopZombies.Domain
         public int LethalCharges { get; internal set; } = BalanceCatalog.LethalMaxCharges;
         public int SelfReviveCharges { get; internal set; } = BalanceCatalog.SoloSelfReviveStartCharges;
         public int TotalSelfRevivesOwnedThisMatch { get; internal set; } = BalanceCatalog.SoloSelfReviveStartCharges;
+        public int Kills { get; internal set; }
+        public int Headshots { get; internal set; }
+        public int Revives { get; internal set; }
+        public int PingMs { get; internal set; }
 
         private readonly List<PerkType> _activePerks = new List<PerkType>(BalanceCatalog.ExpandedMaxPerkSlots);
         public IReadOnlyList<PerkType> ActivePerks => _activePerks;
@@ -648,6 +653,23 @@ namespace LastSignal.CoopZombies.Domain
             HasLastDecayedPerk = false;
         }
 
+        public void RecordKill(bool isHeadshot)
+        {
+            Kills++;
+            if (isHeadshot)
+                Headshots++;
+        }
+
+        public void RecordRevive()
+        {
+            Revives++;
+        }
+
+        public void SetPingMs(int pingMs)
+        {
+            PingMs = pingMs < 0 ? 0 : pingMs;
+        }
+
         internal bool PrepareForIntermissionRespawn(int minSignalPointsFloor = 500)
         {
             if (!IsDead)
@@ -677,7 +699,7 @@ namespace LastSignal.CoopZombies.Domain
             }
         }
 
-        internal void Reset(int startingSp)
+        public void Reset(int startingSp)
         {
             SignalPoints = startingSp;
             Salvage = 0;
@@ -695,6 +717,10 @@ namespace LastSignal.CoopZombies.Domain
             LethalCharges = BalanceCatalog.LethalMaxCharges;
             SelfReviveCharges = BalanceCatalog.SoloSelfReviveStartCharges;
             TotalSelfRevivesOwnedThisMatch = BalanceCatalog.SoloSelfReviveStartCharges;
+            Kills = 0;
+            Headshots = 0;
+            Revives = 0;
+            PingMs = 0;
             _activePerks.Clear();
         }
 

@@ -20,6 +20,7 @@ namespace LastSignal.CoopZombies.Bridge
         public Vector3 LastShotEndPoint { get; private set; }
         public Vector3 LastShotEndNormal { get; private set; }
         public bool LastShotHitEnvironment { get; private set; }
+        public CoopZombieAgent LastPrimaryHitAgent { get; private set; }
 
         public BallisticHitResult GetResult(int index)
         {
@@ -83,6 +84,7 @@ namespace LastSignal.CoopZombies.Bridge
             BuildBasis(forward, out Vector3 right, out Vector3 up);
 
             LastShotHitEnvironment = false;
+            LastPrimaryHitAgent = null;
             LastShotEndPoint = eyeOrigin + forward * spec.MaxRangeMeters;
             LastShotEndNormal = -forward;
 
@@ -306,6 +308,8 @@ namespace LastSignal.CoopZombies.Bridge
 
                 if (recordedEntityCount < _hitEntityIds.Length)
                     _hitEntityIds[recordedEntityCount++] = entityId;
+                if (LastPrimaryHitAgent == null)
+                    LastPrimaryHitAgent = hitbox.Agent;
 
                 result = new BallisticHitResult(
                     hit: true,
@@ -392,6 +396,8 @@ namespace LastSignal.CoopZombies.Bridge
 
                 if (recordedEntityCount < _hitEntityIds.Length)
                     _hitEntityIds[recordedEntityCount++] = entityId;
+                if (LastPrimaryHitAgent == null)
+                    LastPrimaryHitAgent = hitbox.Agent;
 
                 result = new BallisticHitResult(
                     hit: true,

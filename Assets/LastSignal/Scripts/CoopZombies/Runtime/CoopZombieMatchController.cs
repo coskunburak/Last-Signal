@@ -53,6 +53,7 @@ namespace LastSignal.CoopZombies.Runtime
         public CoopSpawnNodeSelector SpawnNodeSelector { get; private set; }
         public ICoopGameplayNoiseBridge NoiseBridge => _noiseBridge;
         public CoopPlayerController LocalPlayer => _localPlayer;
+        public CoopLightingController LightingController => _lightingController;
         public bool IsBlackoutActive => Phase == MatchPhase.BlackoutWave;
         public bool IsLastThreeSprintActive => WaveDirector != null && WaveDirector.IsLastThreeSprintActive;
         public int ActiveDecoyCount => _spawnDirector != null ? _spawnDirector.ActiveDecoyCount : 0;
@@ -155,6 +156,8 @@ namespace LastSignal.CoopZombies.Runtime
         private CoopSeveredLimbPool _severedLimbPool;
         private CoopPowerUpManager _powerUpManager;
         private CoopSupplyBoxInteractable _activeSupplyBox;
+        private CoopQuestWeaponDropPickup _questArcDropPickup;
+        private bool _questArcDropSpawned;
         private CoopVfxPoolManager _vfxPool;
         private CoopSnapshotBroadcaster _snapshotBroadcaster;
         private CoopSnapshotReceiver _snapshotReceiver;
@@ -165,11 +168,15 @@ namespace LastSignal.CoopZombies.Runtime
         private CoopStationNetworkState _stationNetworkState;
         private CoopRelayQuestController _relayQuestController;
         private CoopExfilSiegeController _exfilSiegeController;
+        private CoopLightingController _lightingController;
         private CoopMatchSummaryUi _matchSummaryUi;
         private bool _matchEndSummaryHandled;
         private CoopReviveNetworkController _reviveNetworkController;
         private CoopSessionResilienceController _sessionResilienceController;
         private CoopSpectatorCamera _spectatorCamera;
+        private CoopWorldPingMarkerPool _pingMarkerPool;
+        private CoopPingNetworkBridge _pingNetworkBridge;
+        private CoopPingWheelController _pingWheelController;
         private readonly CoopPlayerVitalReplicatedSlot[] _reviveSlotScratch = new CoopPlayerVitalReplicatedSlot[CoopSnapshotCodec.MaxPlayers];
         private CoopNetworkBootstrap _observedBootstrap;
         private bool _lastReplicatedPowerGridOnline;
@@ -266,6 +273,7 @@ namespace LastSignal.CoopZombies.Runtime
 
             DiscoverArenaEntities();
             CacheFloodlightBaseIntensities();
+            _lightingController = GetComponent<CoopLightingController>() ?? FindAnyObjectByType<CoopLightingController>();
             ApplyPowerGridLighting(online: false, blackout: false, instant: true);
         }
 
@@ -301,6 +309,7 @@ namespace LastSignal.CoopZombies.Runtime
             }
 
             ResolvePriorityAudio();
+            EnsureTacticalPingWired();
 
             WaveDirector.StartMatch();
             IntermissionRemainingSeconds = 2.0f;
@@ -761,6 +770,13 @@ namespace LastSignal.CoopZombies.Runtime
 
         public void NotifyDismembermentFeedback(Vector3 worldPos, bool isHeadPop, bool isCrawlerConversion)
         {
+            NotifyDismembermentFeedback(worldPos, isHeadPop, isCrawlerConversion, Vector3.forward);
+        }
+
+        public void NotifyDismembermentFeedback(Vector3 worldPos, bool isHeadPop, bool isCrawlerConversion, Vector3 shotDirection)
+        {
+            ResolveVfxPool(_localPlayer)?.SpawnDismembermentBloodFountain(worldPos, shotDirection, isHeadPop);
+
             CoopPriorityAudioDirector audio = ResolvePriorityAudio();
             if (audio == null || audio.Catalog == null)
                 return;
@@ -822,9 +838,10 @@ namespace LastSignal.CoopZombies.Runtime
             ZombieArchetypeSpec spec = Catalog.Zombies[agent.Archetype];
             int salvageDrop = 0;
 
-            if (NextUnitFloat() <= spec.SalvageDropChance)
+            float waveSalvageChance = BalanceCatalog.ComputeWaveSalvageDropChance(spec, CurrentWave);
+            if (NextUnitFloat() <= waveSalvageChance)
             {
-                salvageDrop = spec.SalvageDropAmount;
+                salvageDrop = BalanceCatalog.ComputeWaveSalvageDropAmount(spec, CurrentWave);
                 Escrow.GrantSalvage(NextHostCommandId(), targetPlayerId, salvageDrop);
             }
 
@@ -924,17 +941,28 @@ namespace LastSignal.CoopZombies.Runtime
 
         public void NotifyPlayerDamaged(int amount, Vector3 sourcePos, ZombieArchetype attackerArchetype)
         {
+            NotifyPlayerDamaged(amount, sourcePos, attackerArchetype, 0f);
+        }
+
+        public void NotifyPlayerDamaged(int amount, Vector3 sourcePos, ZombieArchetype attackerArchetype, float knockbackSpeedMps)
+        {
             if (_localPlayer == null) return;
             PlayerMatchLedger ledger = Escrow.GetPlayer(LocalPlayerId);
             if (ledger.IsDowned || ledger.IsDead) return;
 
             bool enteredDowned = false;
+            float armorAbsorbed = 0f;
+            float healthLost = 0f;
+            bool isArmorBreak = false;
             if (_localPlayer.HealthController != null)
             {
                 ZombieHitResolution res = _localPlayer.HealthController.ApplyZombieHit(amount, attackerArchetype, Catalog);
                 if (res.IgnoredByInvulnerability)
                     return;
                 enteredDowned = res.EnteredDowned;
+                armorAbsorbed = res.ArmorAbsorbed;
+                healthLost = res.HealthDamage;
+                isArmorBreak = res.ArmorBroke;
             }
             else
             {
@@ -942,21 +970,43 @@ namespace LastSignal.CoopZombies.Runtime
                 int hpDamage = amount;
                 if (armorBeforeHit > 0f && amount > 0)
                 {
-                    float absorbed = Mathf.Min(armorBeforeHit, amount * 0.5f);
-                    _localPlayer.SetArmor(armorBeforeHit - absorbed);
-                    hpDamage = Mathf.Max(1, Mathf.RoundToInt(amount - absorbed));
+                    armorAbsorbed = Mathf.Min(armorBeforeHit, amount * 0.5f);
+                    float remainingArmor = Mathf.Max(0f, armorBeforeHit - armorAbsorbed);
+                    _localPlayer.SetArmor(remainingArmor);
+                    isArmorBreak = remainingArmor <= 0f;
+                    hpDamage = Mathf.Max(1, Mathf.RoundToInt(amount - armorAbsorbed));
                 }
+                healthLost = hpDamage;
                 enteredDowned = _localPlayer.ApplyDamage(hpDamage);
             }
 
+            float maxHp = Mathf.Max(1f, _localPlayer.MaxHealth);
+            float remainingHpRatio = Mathf.Clamp01(_localPlayer.CurrentHealth / maxHp);
+            _localPlayer.NotifyDamageFeedbackReceived(
+                sourcePos,
+                amount,
+                armorAbsorbed,
+                healthLost,
+                remainingHpRatio,
+                isArmorBreak,
+                hasValidAttackerPosition: true);
+
             if (enteredDowned)
             {
+                _localPlayer.DamageFeedbackBridge?.ResetFeedbackState();
                 _localPlayer.ClearBleed();
                 HandleLocalPlayerEnteredDowned();
 
                 CoopPriorityAudioDirector audio = ResolvePriorityAudio();
                 if (audio != null && audio.Catalog != null)
                     audio.PlayThreatCue(audio.Catalog.TeammateDownedClips, _localPlayer.transform.position);
+            }
+            else if (knockbackSpeedMps > 0.01f)
+            {
+                Vector3 pushDir = _localPlayer.transform.position - sourcePos;
+                pushDir.y = 0f;
+                if (pushDir.sqrMagnitude > 0.0001f)
+                    _localPlayer.ApplyExternalKnockback(pushDir.normalized * knockbackSpeedMps);
             }
         }
 
@@ -1491,6 +1541,63 @@ namespace LastSignal.CoopZombies.Runtime
             return true;
         }
 
+        public CoopQuestWeaponDropPickup SpawnQuestArcDisruptorDrop(Vector3 worldPos)
+        {
+            if (IsRemoteCoopClient || _questArcDropSpawned)
+                return _questArcDropPickup;
+
+            _questArcDropSpawned = true;
+            if (_questArcDropPickup == null)
+            {
+                var go = new GameObject("CoopQuest_ArcDisruptorDrop");
+                _questArcDropPickup = go.AddComponent<CoopQuestWeaponDropPickup>();
+            }
+
+            _questArcDropPickup.InitializeDrop(worldPos, _themeCatalog);
+            return _questArcDropPickup;
+        }
+
+        public bool TryClaimQuestArcDisruptor(CoopPlayerController player, CoopQuestWeaponDropPickup pickup)
+        {
+            if (player == null || SupplyBox == null)
+                return false;
+
+            if (IsRemoteCoopClient)
+            {
+                _economyNetworkAdapter?.SubmitLocalTransaction(CoopEconomyActionType.ClaimQuestWonderWeapon);
+                return false;
+            }
+
+            if (pickup != null && pickup.IsClaimed)
+                return false;
+
+            var arcId = new WeaponId(BalanceCatalog.ArcDisruptorWeaponId);
+            TransactionStatus status = SupplyBox.TryAwardQuestWeapon(
+                NextCommandId(),
+                LocalPlayerId,
+                arcId,
+                player.Loadout,
+                out bool wasRefill);
+
+            if (status != TransactionStatus.Committed)
+            {
+                ResolvePriorityAudio()?.PlayUiDeniedCue();
+                return false;
+            }
+
+            if (!wasRefill && pickup != null)
+                pickup.MarkClaimed();
+
+            _economyNetworkAdapter?.PublishAuthoritativeLedgerSnapshot();
+            player.OnWeaponAcquiredFromStation();
+            PublishStationNetworkState(force: true);
+            PlayStationPurchaseCue(player.transform.position);
+            SetBanner(
+                wasRefill ? "ARC-RELAY DISRUPTOR: AMMO REFILLED" : "ARC-RELAY DISRUPTOR ACQUIRED!",
+                3.0f);
+            return true;
+        }
+
         public int GetUnlockedSupplyBoxAnchorIndices(CoopSupplyBoxAnchor[] anchors, Span<int> buffer)
         {
             if (anchors == null || anchors.Length == 0 || buffer.Length == 0)
@@ -1920,6 +2027,7 @@ namespace LastSignal.CoopZombies.Runtime
             }
 
             WaveDirector.EnterExfilSiege();
+            _lightingController?.TransitionTo(ArenaLightingState.Exfil, ArenaLightingDomain.DefaultTransitionDurationSeconds);
             ExfilRemainingSeconds = BalanceCatalog.ExfilSiegeDurationSeconds;
             relay?.NotifyExfilStarted();
             SetBanner($"EXFIL CHOPPER INBOUND — HOLD FOR {BalanceCatalog.ExfilSiegeDurationSeconds:0} SECONDS!", 4.0f);
@@ -1964,6 +2072,7 @@ namespace LastSignal.CoopZombies.Runtime
         {
             if (!IsRemoteCoopClient && WaveDirector != null && WaveDirector.Phase == MatchPhase.ExfilSiege)
                 WaveDirector.CompleteExfilVictory();
+            _lightingController?.TransitionTo(ArenaLightingState.Exfil, ArenaLightingDomain.DefaultTransitionDurationSeconds);
 
             _spectatorCamera?.Deactivate();
             ClearAllZombies();
@@ -2521,6 +2630,7 @@ namespace LastSignal.CoopZombies.Runtime
                 if (_spectatorCamera == null)
                     _spectatorCamera = gameObject.AddComponent<CoopSpectatorCamera>();
             }
+            EnsureTacticalPingWired();
             if (LagCompValidator == null && LagComp != null)
             {
                 LagCompValidator = new CoopHostLagCompValidator(
@@ -2534,6 +2644,55 @@ namespace LastSignal.CoopZombies.Runtime
         }
 
         public CoopWeaponLoadout GetAuthoritativeLoadoutForSlot(int slot) => ResolveAuthoritativeLoadoutForSlot(slot);
+
+        private void EnsureTacticalPingWired()
+        {
+            if (_pingMarkerPool == null)
+            {
+                _pingMarkerPool = GetComponent<CoopWorldPingMarkerPool>()
+                    ?? FindAnyObjectByType<CoopWorldPingMarkerPool>()
+                    ?? gameObject.AddComponent<CoopWorldPingMarkerPool>();
+            }
+
+            if (_pingNetworkBridge == null)
+            {
+                _pingNetworkBridge = GetComponent<CoopPingNetworkBridge>()
+                    ?? FindAnyObjectByType<CoopPingNetworkBridge>()
+                    ?? gameObject.AddComponent<CoopPingNetworkBridge>();
+            }
+
+            Camera cam = _localPlayer != null && _localPlayer.ViewCamera != null
+                ? _localPlayer.ViewCamera
+                : Camera.main;
+            Transform listener = cam != null
+                ? cam.transform
+                : (_localPlayer != null ? _localPlayer.transform : transform);
+            CoopZombiesHud hud = FindAnyObjectByType<CoopZombiesHud>();
+            CoopPriorityAudioDirector audioDirector = ResolvePriorityAudio();
+
+            _pingMarkerPool.Configure(null, cam);
+            _pingNetworkBridge.BindStandalone(
+                isHost: Transport == null || Transport.IsHost,
+                markerPool: _pingMarkerPool,
+                audioDirector: audioDirector,
+                hud: hud,
+                listenerTransform: listener);
+
+            if (_pingWheelController == null)
+            {
+                GameObject wheelHost = _localPlayer != null ? _localPlayer.gameObject : gameObject;
+                _pingWheelController = wheelHost.GetComponent<CoopPingWheelController>()
+                    ?? FindAnyObjectByType<CoopPingWheelController>()
+                    ?? wheelHost.AddComponent<CoopPingWheelController>();
+            }
+
+            _pingWheelController.Configure(
+                cam,
+                _localPlayer,
+                _pingNetworkBridge,
+                _pingMarkerPool,
+                localPlayerSlot: Mathf.Clamp(LocalPlayerId.Slot, 0, TacticalPingRateLimiter.MaxPlayers - 1));
+        }
 
         internal void CopyBarricadesTo(List<CoopBarricadeWindow> target)
         {
@@ -2847,7 +3006,8 @@ namespace LastSignal.CoopZombies.Runtime
 
                 if (header.Kind == CoopReliableCommandKind.Fire ||
                     header.Kind == CoopReliableCommandKind.HitConfirm ||
-                    header.Kind == CoopReliableCommandKind.LimbSever)
+                    header.Kind == CoopReliableCommandKind.LimbSever ||
+                    header.Kind == CoopReliableCommandKind.ArcChainVfx)
                 {
                     LastInboundCommandSequence = header.CommandSequence;
                     InboundCommandsProcessed++;
@@ -3257,6 +3417,35 @@ namespace LastSignal.CoopZombies.Runtime
                         _localPlayer.RestoreAfterRevive();
                     break;
 
+                case CoopEconomyActionType.ClaimQuestWonderWeapon:
+                {
+                    CoopWeaponLoadout loadout = ResolveAuthoritativeLoadoutForSlot(playerId.Slot);
+                    var arcId = new WeaponId(BalanceCatalog.ArcDisruptorWeaponId);
+                    if (SupplyBox != null && loadout != null)
+                    {
+                        TransactionStatus questStatus = SupplyBox.TryAwardQuestWeapon(
+                            commandId,
+                            playerId,
+                            arcId,
+                            loadout,
+                            out bool wasRefill);
+                        tx = new TransactionResult(questStatus);
+                        if (questStatus == TransactionStatus.Committed)
+                        {
+                            auxResult = CoopWeaponIndexMap.ToByte(arcId);
+                            if (!wasRefill && _questArcDropPickup != null)
+                                _questArcDropPickup.MarkClaimed();
+                            if (playerId.Slot == LocalPlayerId.Slot && _localPlayer != null)
+                                _localPlayer.OnWeaponAcquiredFromStation();
+                        }
+                    }
+                    else
+                    {
+                        tx = new TransactionResult(TransactionStatus.InvalidState);
+                    }
+                    break;
+                }
+
                 default:
                     tx = new TransactionResult(TransactionStatus.InvalidState);
                     break;
@@ -3367,6 +3556,9 @@ namespace LastSignal.CoopZombies.Runtime
 
                 case CoopEconomyActionType.BuyWallWeapon:
                 case CoopEconomyActionType.ClaimSupplyBox:
+                case CoopEconomyActionType.ClaimQuestWonderWeapon:
+                    if (_questArcDropPickup != null && action == CoopEconomyActionType.ClaimQuestWonderWeapon)
+                        _questArcDropPickup.MarkClaimed();
                     if (isLocalActor && _localPlayer != null)
                     {
                         int weaponIdx = action == CoopEconomyActionType.BuyWallWeapon ? receipt.TargetId : receipt.AuxResultData;
@@ -3502,6 +3694,7 @@ namespace LastSignal.CoopZombies.Runtime
                         var playerId = new MatchPlayerId(slot);
                         _reviveNetworkController?.HandleSlotDisconnected(slot);
                         SupplyBox?.OnRollerDisconnected(playerId);
+                        _questArcDropPickup?.ReleasePendingClaimLockForSlot(slot);
                         if (Escrow != null && Escrow.HasPlayer(playerId))
                             Escrow.UnregisterPlayer(playerId);
                         _economyNetworkAdapter?.PublishAuthoritativeLedgerSnapshot(force: true);
@@ -3798,10 +3991,14 @@ namespace LastSignal.CoopZombies.Runtime
 
             if (_powerOnlineSignifier != null)
                 _powerOnlineSignifier.SetActive(online);
+            if (_lightingController != null)
+                _lightingController.SyncFromMatchState(blackout ? MatchPhase.BlackoutWave : Phase, online, instant ? 0f : ArenaLightingDomain.DefaultTransitionDurationSeconds);
         }
 
         private void UpdateLightingTransition(float dt)
         {
+            if (_lightingController != null)
+                return;
             float step = Mathf.Min(1f, dt / 1.25f);
             CurrentFloodlightIntensityScale = Mathf.MoveTowards(CurrentFloodlightIntensityScale, _floodlightTargetScale, step);
             RenderSettings.fogDensity = Mathf.MoveTowards(RenderSettings.fogDensity, CurrentFogDensityTarget, step * 0.02f);

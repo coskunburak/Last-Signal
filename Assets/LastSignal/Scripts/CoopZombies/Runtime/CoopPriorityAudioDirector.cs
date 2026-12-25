@@ -13,11 +13,30 @@ namespace LastSignal.CoopZombies.Runtime
     public sealed class CoopPriorityAudioDirector : MonoBehaviour
     {
         public const int TotalVoiceCount = 68;
+        public const int DedicatedCombatFeedbackVoiceCount = AudioBusPriorityConfig.CombatFeedbackDedicatedVoiceCount;
+        public const int DedicatedCombatFeedbackStartSlot = 24;
+        public const float SecondaryLayerScheduleDelaySeconds = 0.012f;
+        public const float AccentLayerScheduleDelaySeconds = 0.018f;
+        public const float MaxFrameDeltaForScheduledLayer = 0.05f;
+        public const string MixerWeaponsPlayerVolumeParam = "WeaponsPlayerVolume";
+        public const string MixerAmbienceFoleyVolumeParam = "AmbienceFoleyVolume";
+        public const string MasterVolumePrefKey = "LastSignal.Audio.MasterVolume";
+        public const string EffectsVolumePrefKey = "LastSignal.Audio.EffectsVolume";
         public const float ClearCutoffHz = 22000f;
         public const float OccludedCutoffHz = 3200f;
         public const float OcclusionIntervalSeconds = 0.1f;
         public const int OcclusionBatchSize = 4;
         public const int DefaultOcclusionMask = ~(1 << 2) & ~(1 << 29);
+        public const float SpatialImpactMaxDistanceMeters = 18f;
+        public const float CasingBounceMinIntervalSeconds = 0.090f;
+
+        public static CoopPriorityAudioDirector Instance { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStaticInstance()
+        {
+            Instance = null;
+        }
 
         [SerializeField] private CoopAudioCatalogAsset _catalog;
         [SerializeField] private Transform _listenerTransform;
@@ -29,6 +48,8 @@ namespace LastSignal.CoopZombies.Runtime
         private readonly float[] _slotBaseVolumes = new float[TotalVoiceCount];
         private readonly bool[] _slotSpatial = new bool[TotalVoiceCount];
         private readonly float[] _slotCutoffTargets = new float[TotalVoiceCount];
+        private readonly float[] _slotFadeRemaining = new float[TotalVoiceCount];
+        private readonly float[] _slotFadeDuration = new float[TotalVoiceCount];
         private readonly RaycastHit[] _occlusionHits = new RaycastHit[8];
 
         private bool _initialized;
@@ -39,6 +60,24 @@ namespace LastSignal.CoopZombies.Runtime
         private int _lastManualStepFrame = -1;
         private AudioSource _ambienceLoopSource;
         private float _ambienceLoopBaseVolume;
+
+        private bool _killDuckActive;
+        private float _killDuckElapsed;
+        private float _killDuckHoldSeconds;
+        private float _killDuckStartWeaponsDb;
+        private float _killDuckStartAmbienceDb;
+        private float _killDuckTargetWeaponsDb;
+        private float _killDuckTargetAmbienceDb;
+        private float _currentKillDuckWeaponsDb;
+        private float _currentKillDuckAmbienceDb;
+        private float _currentKillDuckWeaponsLinear = 1f;
+        private float _currentKillDuckAmbienceLinear = 1f;
+        private float _lastAppliedMixerWeaponsDb;
+        private float _lastAppliedMixerAmbienceDb;
+        private bool _hasAppliedMixerDuck;
+        private bool _warnedMissingCatalogClips;
+        private float _lastCasingBounceTime = -10f;
+        private AudioClip _tacticalPingFallbackClip;
 
         public PriorityVoiceBusAllocator Allocator
         {
@@ -51,8 +90,19 @@ namespace LastSignal.CoopZombies.Runtime
 
         public CoopAudioCatalogAsset Catalog => _catalog;
         public Transform ListenerTransform => _listenerTransform;
+        public float SimTime => _simTime;
         public int LastPlayedSlotIndex { get; private set; } = -1;
         public float LastPlayedPitch { get; private set; } = 1f;
+        public int LastCombatPrimarySlotIndex { get; private set; } = -1;
+        public int LastCombatSecondarySlotIndex { get; private set; } = -1;
+        public int LastCombatAccentSlotIndex { get; private set; } = -1;
+        public int TacticalPingCalloutsPlayedCount { get; private set; }
+        public TacticalPingType LastTacticalPingType { get; private set; }
+        public bool IsKillDuckingActive => _killDuckActive;
+        public float CurrentKillDuckWeaponsDb => _currentKillDuckWeaponsDb;
+        public float CurrentKillDuckAmbienceDb => _currentKillDuckAmbienceDb;
+        public float CurrentEffectiveWeaponsDuckLinear => Mathf.Min(_allocator.CurrentWeaponsDuckLinear, _currentKillDuckWeaponsLinear);
+        public float CurrentEffectiveAmbienceDuckLinear => Mathf.Min(_allocator.CurrentAmbienceDuckLinear, _currentKillDuckAmbienceLinear);
         public bool IsAmbienceLoopPlaying => _ambienceLoopSource != null && _ambienceLoopSource.isPlaying;
         public AudioSource AmbienceLoopSource => _ambienceLoopSource;
 
@@ -63,21 +113,40 @@ namespace LastSignal.CoopZombies.Runtime
 
         private void Awake()
         {
+            Instance = this;
             EnsureInitialized();
             if (_listenerTransform == null && Camera.main != null)
                 _listenerTransform = Camera.main.transform;
+        }
+
+        private void OnEnable()
+        {
+            if (Instance == null)
+                Instance = this;
         }
 
         private void OnDisable()
         {
             if (_initialized)
                 ResetAllVoices();
+            if (Instance == this)
+                Instance = null;
         }
 
         private void OnDestroy()
         {
             if (_initialized)
                 ResetAllVoices();
+            if (_tacticalPingFallbackClip != null)
+            {
+                if (Application.isPlaying)
+                    Destroy(_tacticalPingFallbackClip);
+                else
+                    DestroyImmediate(_tacticalPingFallbackClip);
+                _tacticalPingFallbackClip = null;
+            }
+            if (Instance == this)
+                Instance = null;
         }
 
         public void Configure(CoopAudioCatalogAsset catalog, Transform listener)
@@ -170,6 +239,8 @@ namespace LastSignal.CoopZombies.Runtime
             _slotBaseVolumes[slotIndex] = safeVol;
             _slotSpatial[slotIndex] = spatial;
             _slotCutoffTargets[slotIndex] = ClearCutoffHz;
+            _slotFadeRemaining[slotIndex] = 0f;
+            _slotFadeDuration[slotIndex] = 0f;
 
             AudioLowPassFilter lpf = _filters[slotIndex];
             lpf.cutoffFrequency = ClearCutoffHz;
@@ -182,6 +253,325 @@ namespace LastSignal.CoopZombies.Runtime
             LastPlayedSlotIndex = slotIndex;
             LastPlayedPitch = finalPitch;
             return true;
+        }
+
+        /// <summary>
+        /// Dispatches a layered non-spatial S032A combat feedback plan onto the 4 pre-warmed
+        /// priority-16 CombatFeedback voices and triggers transient kill ducking when lethal.
+        /// </summary>
+        public bool PlayCombatFeedbackPlan(in HitAudioDispatchPlan plan, uint seed)
+        {
+            if (!plan.HasAnyAudio || _catalog == null)
+                return false;
+
+            if (AudioListener.pause || AudioListener.volume <= 0.0001f)
+                return false;
+
+            float prefGain = ResolveCombatFeedbackPreferencesGain();
+            if (prefGain <= 0.0001f)
+                return false;
+
+            EnsureInitialized();
+            WarnOnceIfPersistedCatalogMissingDedicatedClips();
+
+            AudioClip primaryClip = ResolveCombatFeedbackClip(plan.PrimaryLayer, seed);
+            AudioClip secondaryClip = ResolveCombatFeedbackClip(plan.SecondaryLayer, seed ^ 0x9E3779B9u);
+            AudioClip accentClip = ResolveCombatFeedbackClip(plan.AccentLayer, seed ^ 0x85EBCA6Bu);
+
+            int playableLayers = 0;
+            if (primaryClip != null) playableLayers++;
+            if (secondaryClip != null) playableLayers++;
+            if (accentClip != null) playableLayers++;
+
+            if (playableLayers == 0)
+                return false;
+
+            float layerHeadroomScale = playableLayers > 1 ? 1f / Mathf.Sqrt(playableLayers) : 1f;
+            float safetyMaxLinear = AudioBusPriorityConfig.DbToLinearGain(AudioBusPriorityConfig.CombatFeedbackSafetyCeilingDb);
+            bool allowScheduledDelay = Application.isPlaying && Time.deltaTime <= MaxFrameDeltaForScheduledLayer;
+
+            LastCombatPrimarySlotIndex = -1;
+            LastCombatSecondarySlotIndex = -1;
+            LastCombatAccentSlotIndex = -1;
+            TacticalPingCalloutsPlayedCount = 0;
+
+            int primarySlot = -1;
+            float primaryPitchPlayed = 1f;
+            if (primaryClip != null)
+            {
+                float vol = Mathf.Clamp(
+                    plan.PrimaryVolume * _catalog.GetCombatFeedbackLayerGain(plan.PrimaryLayer) * layerHeadroomScale * prefGain,
+                    0f,
+                    safetyMaxLinear);
+                if (TryPlayDedicatedCombatFeedbackVoice(
+                    primaryClip,
+                    plan.PrimaryPitch,
+                    vol,
+                    scheduleDelaySeconds: 0f,
+                    cueKey: "CombatPrimary",
+                    out primarySlot,
+                    out primaryPitchPlayed))
+                {
+                    LastCombatPrimarySlotIndex = primarySlot;
+                }
+            }
+
+            int accentSlot = -1;
+            float accentPitchPlayed = 1f;
+            if (accentClip != null)
+            {
+                float accentDelay = (allowScheduledDelay && primarySlot >= 0) ? AccentLayerScheduleDelaySeconds : 0f;
+                float vol = Mathf.Clamp(
+                    plan.AccentVolume * _catalog.GetCombatFeedbackLayerGain(plan.AccentLayer) * layerHeadroomScale * prefGain,
+                    0f,
+                    safetyMaxLinear);
+                if (TryPlayDedicatedCombatFeedbackVoice(
+                    accentClip,
+                    plan.AccentPitch,
+                    vol,
+                    accentDelay,
+                    cueKey: "CombatAccent",
+                    out accentSlot,
+                    out accentPitchPlayed))
+                {
+                    LastCombatAccentSlotIndex = accentSlot;
+                }
+            }
+
+            int secondarySlot = -1;
+            float secondaryPitchPlayed = 1f;
+            if (secondaryClip != null)
+            {
+                float secondaryDelay = (allowScheduledDelay && primarySlot >= 0) ? SecondaryLayerScheduleDelaySeconds : 0f;
+                float vol = Mathf.Clamp(
+                    plan.SecondaryVolume * _catalog.GetCombatFeedbackLayerGain(plan.SecondaryLayer) * layerHeadroomScale * prefGain,
+                    0f,
+                    safetyMaxLinear);
+                if (TryPlayDedicatedCombatFeedbackVoice(
+                    secondaryClip,
+                    plan.SecondaryPitch,
+                    vol,
+                    secondaryDelay,
+                    cueKey: "CombatSecondary",
+                    out secondarySlot,
+                    out secondaryPitchPlayed))
+                {
+                    LastCombatSecondarySlotIndex = secondarySlot;
+                }
+            }
+
+            bool anyPlayed = primarySlot >= 0 || secondarySlot >= 0 || accentSlot >= 0;
+            if (!anyPlayed)
+                return false;
+
+            if (secondarySlot >= 0)
+            {
+                LastPlayedSlotIndex = secondarySlot;
+                LastPlayedPitch = secondaryPitchPlayed;
+            }
+            else if (primarySlot >= 0)
+            {
+                LastPlayedSlotIndex = primarySlot;
+                LastPlayedPitch = primaryPitchPlayed;
+            }
+            else
+            {
+                LastPlayedSlotIndex = accentSlot;
+                LastPlayedPitch = accentPitchPlayed;
+            }
+
+            if (plan.DuckWeaponsDb < 0f || plan.DuckAmbienceDb < 0f)
+            {
+                TriggerKillDucking(plan.DuckWeaponsDb, plan.DuckAmbienceDb, plan.DuckHoldSeconds);
+            }
+
+            ApplyDuckingToActiveVoices();
+            return true;
+        }
+
+        private AudioClip ResolveCombatFeedbackClip(HitConfirmLayer layer, uint seed)
+        {
+            if (layer == HitConfirmLayer.None || _catalog == null)
+                return null;
+
+            AudioClip[] clips = _catalog.GetCombatFeedbackLayerClips(layer);
+            return CoopAudioCatalogAsset.PickClip(clips, seed);
+        }
+
+        private bool TryPlayDedicatedCombatFeedbackVoice(
+            AudioClip clip,
+            float requestedPitch,
+            float clampedVolume,
+            float scheduleDelaySeconds,
+            string cueKey,
+            out int slotIndex,
+            out float finalPitch)
+        {
+            finalPitch = (float.IsNaN(requestedPitch) || float.IsInfinity(requestedPitch) || requestedPitch <= 0f)
+                ? 1f
+                : Mathf.Clamp(requestedPitch, 0.25f, 3.0f);
+
+            float safeDelay = Mathf.Max(0f, scheduleDelaySeconds);
+            float baseLength = clip.length > 0.01f ? clip.length : 0.18f;
+            float duration = (baseLength / finalPitch) + safeDelay;
+
+            if (!_allocator.TryAcquireReservedVoice(
+                AudioPriorityTier.CombatFeedback,
+                DedicatedCombatFeedbackStartSlot,
+                DedicatedCombatFeedbackVoiceCount,
+                cueKey,
+                _simTime,
+                duration,
+                out slotIndex,
+                out _))
+            {
+                return false;
+            }
+
+            AudioSource source = _sources[slotIndex];
+            if (source.isPlaying)
+                source.Stop();
+
+            source.transform.position = _listenerTransform != null ? _listenerTransform.position : transform.position;
+            source.clip = clip;
+            source.loop = false;
+            source.outputAudioMixerGroup = _catalog.GetGroupForTier(AudioPriorityTier.CombatFeedback);
+            source.priority = AudioBusPriorityConfig.CombatFeedbackDedicatedUnityPriority;
+            source.spatialBlend = 0f;
+            source.bypassEffects = false;
+            source.bypassReverbZones = true;
+            source.dopplerLevel = 0f;
+            source.pitch = finalPitch;
+
+            _slotBaseVolumes[slotIndex] = Mathf.Clamp01(clampedVolume);
+            _slotSpatial[slotIndex] = false;
+            _slotCutoffTargets[slotIndex] = ClearCutoffHz;
+            source.volume = _slotBaseVolumes[slotIndex];
+
+            AudioLowPassFilter lpf = _filters[slotIndex];
+            lpf.cutoffFrequency = ClearCutoffHz;
+            lpf.enabled = false;
+
+            if (safeDelay > 0f && Application.isPlaying)
+                source.PlayScheduled(AudioSettings.dspTime + safeDelay);
+            else
+                source.Play();
+
+            return true;
+        }
+
+        private void TriggerKillDucking(float weaponsDb, float ambienceDb, float holdSeconds)
+        {
+            float targetWpn = Mathf.Clamp(weaponsDb, -24f, 0f);
+            float targetAmb = Mathf.Clamp(ambienceDb, -24f, 0f);
+
+            _killDuckStartWeaponsDb = _killDuckActive ? _currentKillDuckWeaponsDb : 0f;
+            _killDuckStartAmbienceDb = _killDuckActive ? _currentKillDuckAmbienceDb : 0f;
+            _killDuckTargetWeaponsDb = _killDuckActive ? Mathf.Min(_currentKillDuckWeaponsDb, targetWpn) : targetWpn;
+            _killDuckTargetAmbienceDb = _killDuckActive ? Mathf.Min(_currentKillDuckAmbienceDb, targetAmb) : targetAmb;
+            _killDuckHoldSeconds = Mathf.Max(0.01f, holdSeconds);
+            _killDuckElapsed = 0f;
+            _killDuckActive = true;
+        }
+
+        private void StepKillDuckingEnvelope(float dt)
+        {
+            if (!_killDuckActive)
+                return;
+
+            _killDuckElapsed += dt;
+            float attack = AudioBusPriorityConfig.KillDuckAttackSeconds;
+            float holdEnd = attack + _killDuckHoldSeconds;
+            float releaseEnd = holdEnd + AudioBusPriorityConfig.KillDuckReleaseSeconds;
+
+            if (_killDuckElapsed < attack && attack > 0f)
+            {
+                float t = Mathf.Clamp01(_killDuckElapsed / attack);
+                _currentKillDuckWeaponsDb = Mathf.Lerp(_killDuckStartWeaponsDb, _killDuckTargetWeaponsDb, t);
+                _currentKillDuckAmbienceDb = Mathf.Lerp(_killDuckStartAmbienceDb, _killDuckTargetAmbienceDb, t);
+            }
+            else if (_killDuckElapsed <= holdEnd)
+            {
+                _currentKillDuckWeaponsDb = _killDuckTargetWeaponsDb;
+                _currentKillDuckAmbienceDb = _killDuckTargetAmbienceDb;
+            }
+            else if (_killDuckElapsed < releaseEnd && AudioBusPriorityConfig.KillDuckReleaseSeconds > 0f)
+            {
+                float t = Mathf.Clamp01((_killDuckElapsed - holdEnd) / AudioBusPriorityConfig.KillDuckReleaseSeconds);
+                _currentKillDuckWeaponsDb = Mathf.Lerp(_killDuckTargetWeaponsDb, 0f, t);
+                _currentKillDuckAmbienceDb = Mathf.Lerp(_killDuckTargetAmbienceDb, 0f, t);
+            }
+            else
+            {
+                _killDuckActive = false;
+                _killDuckElapsed = 0f;
+                _killDuckHoldSeconds = 0f;
+                _killDuckStartWeaponsDb = 0f;
+                _killDuckStartAmbienceDb = 0f;
+                _killDuckTargetWeaponsDb = 0f;
+                _killDuckTargetAmbienceDb = 0f;
+                _currentKillDuckWeaponsDb = 0f;
+                _currentKillDuckAmbienceDb = 0f;
+                _currentKillDuckWeaponsLinear = 1f;
+                _currentKillDuckAmbienceLinear = 1f;
+                SyncMixerKillDuckParameters(0f, 0f);
+                return;
+            }
+
+            _currentKillDuckWeaponsLinear = AudioBusPriorityConfig.DbToLinearGain(_currentKillDuckWeaponsDb);
+            _currentKillDuckAmbienceLinear = AudioBusPriorityConfig.DbToLinearGain(_currentKillDuckAmbienceDb);
+            SyncMixerKillDuckParameters(_currentKillDuckWeaponsDb, _currentKillDuckAmbienceDb);
+        }
+
+        private void SyncMixerKillDuckParameters(float weaponsDuckDb, float ambienceDuckDb)
+        {
+            if (_catalog == null || _catalog.MasterMixer == null)
+                return;
+
+            float wpnDb = Mathf.Clamp(weaponsDuckDb, -80f, 0f);
+            float ambDb = Mathf.Clamp(ambienceDuckDb, -80f, 0f);
+            if (_hasAppliedMixerDuck &&
+                Mathf.Abs(_lastAppliedMixerWeaponsDb - wpnDb) < 0.01f &&
+                Mathf.Abs(_lastAppliedMixerAmbienceDb - ambDb) < 0.01f)
+            {
+                return;
+            }
+
+            _catalog.MasterMixer.SetFloat(MixerWeaponsPlayerVolumeParam, wpnDb);
+            _catalog.MasterMixer.SetFloat(MixerAmbienceFoleyVolumeParam, ambDb);
+            _lastAppliedMixerWeaponsDb = wpnDb;
+            _lastAppliedMixerAmbienceDb = ambDb;
+            _hasAppliedMixerDuck = true;
+        }
+
+        private static float ResolveCombatFeedbackPreferencesGain()
+        {
+            float master = PlayerPrefs.HasKey(MasterVolumePrefKey)
+                ? Mathf.Clamp01(PlayerPrefs.GetFloat(MasterVolumePrefKey, 1f))
+                : 1f;
+            float effects = PlayerPrefs.HasKey(EffectsVolumePrefKey)
+                ? Mathf.Clamp01(PlayerPrefs.GetFloat(EffectsVolumePrefKey, 1f))
+                : 1f;
+            return master * effects;
+        }
+
+        private void WarnOnceIfPersistedCatalogMissingDedicatedClips()
+        {
+#if UNITY_EDITOR
+            if (_warnedMissingCatalogClips || _catalog == null)
+                return;
+
+            string assetPath = UnityEditor.AssetDatabase.GetAssetPath(_catalog);
+            if (string.IsNullOrEmpty(assetPath))
+                return;
+
+            if (!_catalog.HasAssignedDedicatedClips(HitConfirmLayer.KillChirpStandard) ||
+                !_catalog.HasAssignedDedicatedClips(HitConfirmLayer.KillChirpHeadshot))
+            {
+                _warnedMissingCatalogClips = true;
+                Debug.LogWarning("[S032A] CoopAudioCatalogAsset is missing dedicated KillChirpStandardClips or KillChirpHeadshotClips; using fallback HitKillClips.");
+            }
+#endif
         }
 
         public bool PlayClipAtPoint(
@@ -275,6 +665,8 @@ namespace LastSignal.CoopZombies.Runtime
             _slotBaseVolumes[slotIndex] = 0f;
             _slotSpatial[slotIndex] = false;
             _slotCutoffTargets[slotIndex] = ClearCutoffHz;
+            _slotFadeRemaining[slotIndex] = 0f;
+            _slotFadeDuration[slotIndex] = 0f;
 
             AudioLowPassFilter lpf = _filters[slotIndex];
             if (lpf != null)
@@ -285,6 +677,47 @@ namespace LastSignal.CoopZombies.Runtime
 
             _allocator.ReleaseSlot(slotIndex);
             ApplyDuckingToActiveVoices();
+        }
+
+        public int PlayLocalSlideClip(
+            AudioClip clip,
+            float baseVolume,
+            float pitchVariation = 0.05f,
+            string cueKey = "SlideFoley")
+        {
+            if (clip == null)
+                return -1;
+
+            bool played = PlayClip(
+                AudioPriorityTier.AmbienceFoley,
+                clip,
+                _listenerTransform != null ? _listenerTransform.position : transform.position,
+                spatial: false,
+                baseVolume: baseVolume,
+                basePitch: 1.0f,
+                pitchVariation: pitchVariation,
+                fallbackDurationSeconds: 0.70f,
+                cueKey: cueKey);
+
+            return played ? LastPlayedSlotIndex : -1;
+        }
+
+        public void FadeOutVoiceSlot(int slotIndex, float fadeDurationSeconds = 0.06f)
+        {
+            if (!_initialized || slotIndex < 0 || slotIndex >= TotalVoiceCount)
+                return;
+
+            if (!_allocator.IsSlotActive(slotIndex))
+                return;
+
+            if (float.IsNaN(fadeDurationSeconds) || float.IsInfinity(fadeDurationSeconds) || fadeDurationSeconds <= 0.001f)
+            {
+                StopVoiceSlot(slotIndex);
+                return;
+            }
+
+            _slotFadeDuration[slotIndex] = fadeDurationSeconds;
+            _slotFadeRemaining[slotIndex] = fadeDurationSeconds;
         }
 
         public bool PlayZombieAudio(AudioClip[] clips, Vector3 position, AudioPriorityTier tier = AudioPriorityTier.AmbienceFoley)
@@ -303,6 +736,103 @@ namespace LastSignal.CoopZombies.Runtime
                 pitchVariation: AudioBusPriorityConfig.DefaultPitchVariation,
                 fallbackDurationSeconds: 0.45f,
                 cueKey: "ZombieAudio");
+        }
+
+        public bool PlaySpatialFleshImpact(Vector3 worldPos, HitZoneKind hitZone, bool isLethal)
+        {
+            if (_catalog == null)
+                return false;
+
+            bool boneHit = hitZone == HitZoneKind.Head || hitZone == HitZoneKind.BossNodule || hitZone == HitZoneKind.ArmorVest;
+            AudioClip[] clips = boneHit && _catalog.SpatialBoneCrackClips != null && _catalog.SpatialBoneCrackClips.Length > 0
+                ? _catalog.SpatialBoneCrackClips
+                : (_catalog.SpatialFleshImpactClips != null && _catalog.SpatialFleshImpactClips.Length > 0
+                    ? _catalog.SpatialFleshImpactClips
+                    : _catalog.HitBodyClips);
+
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            if (clip == null)
+                return false;
+
+            bool played = PlayClip(
+                AudioPriorityTier.AmbienceFoley,
+                clip,
+                worldPos,
+                spatial: true,
+                baseVolume: isLethal ? 0.85f : 0.72f,
+                basePitch: 1.0f,
+                pitchVariation: 0.06f,
+                fallbackDurationSeconds: 0.22f,
+                cueKey: "SpatialFleshImpact");
+
+            if (played && LastPlayedSlotIndex >= 0 && LastPlayedSlotIndex < TotalVoiceCount && _sources[LastPlayedSlotIndex] != null)
+                _sources[LastPlayedSlotIndex].maxDistance = SpatialImpactMaxDistanceMeters;
+
+            return played;
+        }
+
+        public bool PlaySpatialHeadPopImpact(Vector3 worldPos)
+        {
+            if (_catalog == null)
+                return false;
+
+            AudioClip[] clips = (_catalog.SpatialSkullPopClips != null && _catalog.SpatialSkullPopClips.Length > 0)
+                ? _catalog.SpatialSkullPopClips
+                : ((_catalog.SpatialBoneCrackClips != null && _catalog.SpatialBoneCrackClips.Length > 0)
+                    ? _catalog.SpatialBoneCrackClips
+                    : ((_catalog.KillChirpHeadshotClips != null && _catalog.KillChirpHeadshotClips.Length > 0)
+                        ? _catalog.KillChirpHeadshotClips
+                        : _catalog.HitKillClips));
+
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            if (clip == null)
+                return false;
+
+            bool played = PlayClip(
+                AudioPriorityTier.AmbienceFoley,
+                clip,
+                worldPos,
+                spatial: true,
+                baseVolume: 0.92f,
+                basePitch: 0.98f,
+                pitchVariation: 0.04f,
+                fallbackDurationSeconds: 0.30f,
+                cueKey: "SpatialSkullPop");
+
+            if (played && LastPlayedSlotIndex >= 0 && LastPlayedSlotIndex < TotalVoiceCount && _sources[LastPlayedSlotIndex] != null)
+                _sources[LastPlayedSlotIndex].maxDistance = SpatialImpactMaxDistanceMeters;
+
+            return played;
+        }
+
+        public bool PlayCasingBounce(Vector3 worldPos, float currentTimeSeconds = -1f)
+        {
+            if (_catalog == null)
+                return false;
+
+            float now = currentTimeSeconds >= 0f ? currentTimeSeconds : _simTime;
+            if (now - _lastCasingBounceTime < CasingBounceMinIntervalSeconds)
+                return false;
+
+            AudioClip[] clips = (_catalog.CasingBounceClips != null && _catalog.CasingBounceClips.Length > 0)
+                ? _catalog.CasingBounceClips
+                : _catalog.MetalFootstepClips;
+
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            if (clip == null)
+                return false;
+
+            _lastCasingBounceTime = now;
+            return PlayClip(
+                AudioPriorityTier.AmbienceFoley,
+                clip,
+                worldPos,
+                spatial: true,
+                baseVolume: 0.22f,
+                basePitch: 1.0f,
+                pitchVariation: 0.08f,
+                fallbackDurationSeconds: 0.16f,
+                cueKey: "CasingBounce");
         }
 
         public bool PlayStationCue(AudioClip[] clips, Vector3 position)
@@ -590,6 +1120,62 @@ namespace LastSignal.CoopZombies.Runtime
             return clip != null && PlayClip(AudioPriorityTier.StationsVo, clip, position, spatial: false, 0.92f, 1.02f, 0.02f, 0.65f, "PowerUpAnnouncer");
         }
 
+        public bool PlaySpRegisterTick(int streakStep)
+        {
+            if (_catalog == null) return false;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(_catalog.SpRegisterTickClips, ++_pitchSeed);
+            if (clip == null)
+                return false;
+
+            float gain = (_catalog.SpTickGain > 0f && _catalog.SpTickGain <= 1f) ? _catalog.SpTickGain : 0.28f;
+            float pitch = 1.0f + Mathf.Min(Mathf.Max(0, streakStep), 8) * 0.02f;
+            Vector3 pos = _listenerTransform != null ? _listenerTransform.position : transform.position;
+            return PlayClip(AudioPriorityTier.CombatFeedback, clip, pos, spatial: false, gain, pitch, 0.02f, 0.16f, "SpRegisterTick");
+        }
+
+        public bool PlayPowerUpStinger(PowerUpType type)
+        {
+            if (_catalog == null) return false;
+            AudioClip[] clips = _catalog.PowerUpBassStingerClips;
+            if (clips == null || clips.Length == 0)
+                clips = _catalog.GetPowerUpClips(type);
+            if (clips == null || clips.Length == 0)
+                clips = _catalog.PowerGridOnlineClips;
+
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
+            Vector3 pos = _listenerTransform != null ? _listenerTransform.position : transform.position;
+            bool played = clip != null && PlayClip(AudioPriorityTier.StationsVo, clip, pos, spatial: false, 0.88f, 1.0f, 0.02f, 0.75f, "PowerUpStinger");
+            if (played)
+                TriggerKillDucking(0f, -4.0f, 0.18f);
+
+            if (type == PowerUpType.MaxAmmo)
+                PlayMaxAmmoMagRackSnap();
+
+            return played;
+        }
+
+        public bool PlayMaxAmmoMagRackSnap()
+        {
+            if (_catalog == null) return false;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(_catalog.MaxAmmoMagRackClips, ++_pitchSeed);
+            if (clip == null)
+                return false;
+
+            Vector3 pos = _listenerTransform != null ? _listenerTransform.position : transform.position;
+            return PlayClip(AudioPriorityTier.WeaponsPlayer, clip, pos, spatial: false, 0.72f, 1.02f, 0.03f, 0.35f, "MaxAmmoMagRack");
+        }
+
+        public bool PlayPowerUpExpiredTone()
+        {
+            if (_catalog == null) return false;
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(_catalog.PowerUpExpiredClips, ++_pitchSeed);
+            if (clip == null)
+                return false;
+
+            Vector3 pos = _listenerTransform != null ? _listenerTransform.position : transform.position;
+            return PlayClip(AudioPriorityTier.StationsVo, clip, pos, spatial: false, 0.42f, 0.98f, 0.02f, 0.55f, "PowerUpExpired");
+        }
+
         public bool PlayTrapActivation(Vector3 position)
         {
             if (_catalog == null) return false;
@@ -600,6 +1186,82 @@ namespace LastSignal.CoopZombies.Runtime
                 clips = _catalog.PowerGridOnlineClips;
             AudioClip clip = CoopAudioCatalogAsset.PickClip(clips, ++_pitchSeed);
             return clip != null && PlayClip(AudioPriorityTier.CombatFeedback, clip, position, spatial: true, 0.90f, 1.00f, 0.04f, 0.65f, "ElectricTrap");
+        }
+
+        public bool PlayTacticalPingCallout(TacticalPingType pingType, Vector3 worldPos, AudioClip overrideClip = null)
+        {
+            AudioClip clip = overrideClip;
+            if (clip == null && _catalog != null)
+            {
+                AudioClip[] pool = null;
+                switch (pingType)
+                {
+                    case TacticalPingType.NeedHelp:
+                        pool = _catalog.TeammateDownedClips;
+                        break;
+                    case TacticalPingType.HighThreat:
+                        pool = _catalog.HowlerScreamClips;
+                        break;
+                    case TacticalPingType.PowerRelay:
+                        pool = _catalog.PowerGridOnlineClips;
+                        break;
+                    case TacticalPingType.NeedAmmo:
+                        pool = _catalog.MaxAmmoMagRackClips;
+                        break;
+                    case TacticalPingType.Exfil:
+                        pool = _catalog.NoiseDecoyBeepClips;
+                        break;
+                }
+
+                if (pool == null || pool.Length == 0)
+                    pool = _catalog.StationPurchaseClips;
+                if (pool == null || pool.Length == 0)
+                    pool = _catalog.HitBodyClips;
+
+                clip = CoopAudioCatalogAsset.PickClip(pool, ++_pitchSeed);
+            }
+
+            if (clip == null)
+                clip = GetOrCreateTacticalPingFallbackClip();
+
+            Vector3 listenerPos = _listenerTransform != null ? _listenerTransform.position : worldPos;
+            bool played = PlayClip(
+                AudioPriorityTier.CombatFeedback,
+                clip,
+                listenerPos,
+                spatial: false,
+                baseVolume: 0.85f,
+                basePitch: TacticalPingInputMath.GetCalloutPitch(pingType),
+                pitchVariation: 0.01f,
+                fallbackDurationSeconds: 0.25f,
+                cueKey: TacticalPingInputMath.GetAudioCueKey(pingType));
+
+            if (played)
+            {
+                TacticalPingCalloutsPlayedCount++;
+                LastTacticalPingType = pingType;
+            }
+
+            return played;
+        }
+
+        private AudioClip GetOrCreateTacticalPingFallbackClip()
+        {
+            if (_tacticalPingFallbackClip != null)
+                return _tacticalPingFallbackClip;
+
+            const int sampleRate = 22050;
+            const int sampleCount = 1764;
+            var samples = new float[sampleCount];
+            for (int i = 0; i < sampleCount; i++)
+            {
+                float env = 1f - ((float)i / sampleCount);
+                samples[i] = Mathf.Sin(2f * Mathf.PI * 880f * i / sampleRate) * 0.25f * env;
+            }
+
+            _tacticalPingFallbackClip = AudioClip.Create("S035_PingChirp", sampleCount, 1, sampleRate, false);
+            _tacticalPingFallbackClip.SetData(samples, 0);
+            return _tacticalPingFallbackClip;
         }
 
         public void StepSimulation(float dt)
@@ -617,8 +1279,27 @@ namespace LastSignal.CoopZombies.Runtime
             _simTime = 0f;
             _nextOcclusionTime = 0f;
             _occlusionCursor = 0;
+            _lastCasingBounceTime = -10f;
             LastPlayedSlotIndex = -1;
             LastPlayedPitch = 1f;
+            LastCombatPrimarySlotIndex = -1;
+            LastCombatSecondarySlotIndex = -1;
+            LastCombatAccentSlotIndex = -1;
+            TacticalPingCalloutsPlayedCount = 0;
+
+            _killDuckActive = false;
+            _killDuckElapsed = 0f;
+            _killDuckHoldSeconds = 0f;
+            _killDuckStartWeaponsDb = 0f;
+            _killDuckStartAmbienceDb = 0f;
+            _killDuckTargetWeaponsDb = 0f;
+            _killDuckTargetAmbienceDb = 0f;
+            _currentKillDuckWeaponsDb = 0f;
+            _currentKillDuckAmbienceDb = 0f;
+            _currentKillDuckWeaponsLinear = 1f;
+            _currentKillDuckAmbienceLinear = 1f;
+            if (_hasAppliedMixerDuck)
+                SyncMixerKillDuckParameters(0f, 0f);
 
             StopAmbienceLoop();
 
@@ -635,6 +1316,8 @@ namespace LastSignal.CoopZombies.Runtime
                 _slotBaseVolumes[i] = 0f;
                 _slotSpatial[i] = false;
                 _slotCutoffTargets[i] = ClearCutoffHz;
+                _slotFadeRemaining[i] = 0f;
+                _slotFadeDuration[i] = 0f;
 
                 if (_filters[i] != null)
                 {
@@ -669,6 +1352,16 @@ namespace LastSignal.CoopZombies.Runtime
                 source.playOnAwake = false;
                 source.loop = false;
                 source.dopplerLevel = 0f;
+                source.volume = 0f;
+
+                if (i >= DedicatedCombatFeedbackStartSlot &&
+                    i < DedicatedCombatFeedbackStartSlot + DedicatedCombatFeedbackVoiceCount)
+                {
+                    source.spatialBlend = 0f;
+                    source.bypassEffects = false;
+                    source.bypassReverbZones = true;
+                    source.priority = AudioBusPriorityConfig.CombatFeedbackDedicatedUnityPriority;
+                }
 
                 var lpf = voiceGo.AddComponent<AudioLowPassFilter>();
                 lpf.cutoffFrequency = ClearCutoffHz;
@@ -695,6 +1388,7 @@ namespace LastSignal.CoopZombies.Runtime
         {
             _simTime += dt;
             _allocator.Tick(_simTime);
+            StepKillDuckingEnvelope(dt);
 
             if (_simTime >= _nextOcclusionTime)
             {
@@ -702,8 +1396,8 @@ namespace LastSignal.CoopZombies.Runtime
                 UpdateOcclusionSlice();
             }
 
-            float ambDuck = _allocator.CurrentAmbienceDuckLinear;
-            float wpnDuck = _allocator.CurrentWeaponsDuckLinear;
+            float ambDuck = CurrentEffectiveAmbienceDuckLinear;
+            float wpnDuck = CurrentEffectiveWeaponsDuckLinear;
             float lpfBlend = dt > 0f ? 1f - Mathf.Exp(-dt * 12f) : 1f;
 
             if (_ambienceLoopSource != null && _ambienceLoopSource.isPlaying)
@@ -727,7 +1421,19 @@ namespace LastSignal.CoopZombies.Runtime
                     ? ambDuck
                     : (tier == AudioPriorityTier.WeaponsPlayer ? wpnDuck : 1f);
 
-                source.volume = Mathf.Clamp01(_slotBaseVolumes[i] * duck);
+                float fadeGain = 1f;
+                if (_slotFadeDuration[i] > 0f)
+                {
+                    _slotFadeRemaining[i] -= dt;
+                    if (_slotFadeRemaining[i] <= 0f)
+                    {
+                        StopVoiceSlot(i);
+                        continue;
+                    }
+                    fadeGain = Mathf.Clamp01(_slotFadeRemaining[i] / _slotFadeDuration[i]);
+                }
+
+                source.volume = Mathf.Clamp01(_slotBaseVolumes[i] * duck * fadeGain);
                 if (lpf.enabled)
                     lpf.cutoffFrequency = Mathf.Lerp(lpf.cutoffFrequency, _slotCutoffTargets[i], lpfBlend);
                 else
@@ -737,8 +1443,8 @@ namespace LastSignal.CoopZombies.Runtime
 
         private void ApplyDuckingToActiveVoices()
         {
-            float ambDuck = _allocator.CurrentAmbienceDuckLinear;
-            float wpnDuck = _allocator.CurrentWeaponsDuckLinear;
+            float ambDuck = CurrentEffectiveAmbienceDuckLinear;
+            float wpnDuck = CurrentEffectiveWeaponsDuckLinear;
 
             if (_ambienceLoopSource != null && _ambienceLoopSource.isPlaying)
                 _ambienceLoopSource.volume = Mathf.Clamp01(_ambienceLoopBaseVolume * ambDuck);

@@ -14,7 +14,9 @@ namespace LastSignal.CoopZombies.Domain
         Crawl = 5,
         Dead = 6,
         TearBarricade = 7,
-        SpecialTelegraph = 8
+        SpecialTelegraph = 8,
+        KickAttack = 9,
+        Turn = 10
     }
 
     /// <summary>
@@ -237,7 +239,7 @@ namespace LastSignal.CoopZombies.Domain
         public static ZombieAnimState SanitizeAnimState(ZombieAnimState animState)
         {
             byte raw = (byte)animState;
-            if (raw > (byte)ZombieAnimState.SpecialTelegraph)
+            if (raw > (byte)ZombieAnimState.Turn)
                 return ZombieAnimState.Idle;
             return animState;
         }

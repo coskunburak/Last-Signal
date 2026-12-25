@@ -134,9 +134,11 @@ namespace LastSignal.CoopZombies.PlayModeTests
                 ("Idle", CoopZombieLocomotionPhase.Idle, 0f, false, 0.3f),
                 ("Locomotion", CoopZombieLocomotionPhase.ApproachWindow, 1.8f, false, 4.0f),
                 ("Run", CoopZombieLocomotionPhase.ChaseTarget, 4.5f, false, 4.0f),
+                ("Turn", CoopZombieLocomotionPhase.Turn, 0f, false, 4.0f),
                 ("TearBarricade", CoopZombieLocomotionPhase.TearBarricade, 0f, false, 4.0f),
                 ("VaultWindow", CoopZombieLocomotionPhase.VaultWindow, 0f, false, 4.0f),
                 ("AttackSwing", CoopZombieLocomotionPhase.AttackSwing, 0f, false, 4.0f),
+                ("KickAttack", CoopZombieLocomotionPhase.KickAttack, 0f, false, 4.0f),
                 ("Crawl", CoopZombieLocomotionPhase.ChaseTarget, 0.85f, true, 4.0f)
             };
 
@@ -322,13 +324,15 @@ namespace LastSignal.CoopZombies.PlayModeTests
             Assert.That(maxBoneMotionDeg, Is.GreaterThan(4.0f),
                 "Arena zombie must visibly deform bones in real PlayMode frame loop.");
             Assert.That(sawTear, Is.True, "Unseen zombie must enter TearBarricade outside window.");
-            Assert.That(tearClip, Is.EqualTo("LS_Zombie_TearBarricade"),
-                $"Arena TearBarricade must play bespoke TearBarricade clip, got '{tearClip}'.");
+            Assert.That(
+                tearClip == "Mixamo_Zombie_Attack" || tearClip == "Mixamo_Zombie_Kick",
+                Is.True,
+                $"Arena TearBarricade must play Mixamo attack/kick clip, got '{tearClip}'.");
             Assert.That(minPlanksObserved, Is.EqualTo(0),
                 "Unseen zombie must tear all 6 planks off the barricade window.");
             Assert.That(sawVault, Is.True, "Unseen zombie must vault through window after tearing planks.");
-            Assert.That(vaultClip, Is.EqualTo("LS_Zombie_VaultWindow"),
-                $"Arena VaultWindow must play bespoke VaultWindow clip, got '{vaultClip}'.");
+            Assert.That(vaultClip, Is.EqualTo("Mixamo_Zombie_Run"),
+                $"Arena VaultWindow must play Mixamo_Zombie_Run clip, got '{vaultClip}'.");
             Assert.That(sawInterior, Is.True, "Unseen zombie must finish vault and chase player inside.");
 #endif
         }

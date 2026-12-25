@@ -423,11 +423,13 @@ namespace LastSignal.CoopZombies.Runtime
 
         private void OnDisable()
         {
+            CoopLightingController.Instance?.UnregisterPlayerFlashlight(_flashlightSpotLight);
             ResetPresenter();
         }
 
         private void OnDestroy()
         {
+            CoopLightingController.Instance?.UnregisterPlayerFlashlight(_flashlightSpotLight);
             DestroyRuntimeObject(ref _runtimeBodyLitMat);
             DestroyRuntimeObject(ref _runtimeWeaponMetalMat);
             DestroyRuntimeObject(ref _runtimeMuzzleBurstMat);
@@ -568,6 +570,7 @@ namespace LastSignal.CoopZombies.Runtime
             _flashlightSpotLight.shadows = LightShadows.None;
             _flashlightSpotLight.cullingMask &= ~(1 << CoopWeaponViewModelRig.ViewModelLayer);
             _flashlightSpotLight.enabled = false;
+            CoopLightingController.Instance?.RegisterPlayerFlashlight(_flashlightSpotLight, isLocalPlayer: false);
 
             var coneGo = new GameObject("VolumetricCone");
             coneGo.layer = DefaultWorldLayer;

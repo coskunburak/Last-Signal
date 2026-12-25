@@ -29,7 +29,8 @@ namespace LastSignal.CoopZombies.Domain
         Downed = 1 << 3,
         HasOverdrive = 1 << 4,
         HasPowerSurge = 1 << 5,
-        IsBandaging = 1 << 6
+        IsBandaging = 1 << 6,
+        IsSliding = 1 << 7
     }
 
     /// <summary>

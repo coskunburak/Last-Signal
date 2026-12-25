@@ -257,6 +257,120 @@ namespace LastSignal.CoopZombies.Domain
     }
 
     /// <summary>
+    /// Pure C# specification of an arena zone for deterministic topology validation (S039 / REQ-MAP-001).
+    /// </summary>
+    public sealed class ArenaZoneConfigSpec
+    {
+        public int ZoneIndex { get; }
+        public string ZoneId { get; }
+        public string DisplayName { get; }
+        public bool StartsUnlocked { get; }
+        public int BarricadeWindowCount { get; }
+        public IReadOnlyList<int> ConnectedZoneIndices { get; }
+
+        public ArenaZoneConfigSpec(
+            int zoneIndex,
+            string zoneId,
+            string displayName,
+            bool startsUnlocked,
+            int barricadeWindowCount,
+            int[] connectedZoneIndices)
+        {
+            ZoneIndex = zoneIndex;
+            ZoneId = zoneId ?? throw new ArgumentNullException(nameof(zoneId));
+            DisplayName = displayName ?? throw new ArgumentNullException(nameof(displayName));
+            StartsUnlocked = startsUnlocked;
+            BarricadeWindowCount = Math.Max(0, barricadeWindowCount);
+            if (connectedZoneIndices == null)
+                throw new ArgumentNullException(nameof(connectedZoneIndices));
+            var copy = new int[connectedZoneIndices.Length];
+            Array.Copy(connectedZoneIndices, copy, connectedZoneIndices.Length);
+            ConnectedZoneIndices = Array.AsReadOnly(copy);
+        }
+    }
+
+    /// <summary>
+    /// Pure C# specification of a purchasable arena zone door or loop shortcut (S039 / REQ-MAP-001).
+    /// </summary>
+    public sealed class ArenaDoorConfigSpec
+    {
+        public string DoorId { get; }
+        public string DisplayName { get; }
+        public int FromZoneIndex { get; }
+        public int ToZoneIndex { get; }
+        public string TargetZoneId { get; }
+        public int CostSp { get; }
+        public bool IsShortcut { get; }
+        public float OpeningWidthMeters { get; }
+
+        public ArenaDoorConfigSpec(
+            string doorId,
+            string displayName,
+            int fromZoneIndex,
+            int toZoneIndex,
+            string targetZoneId,
+            int costSp,
+            bool isShortcut,
+            float openingWidthMeters)
+        {
+            DoorId = doorId ?? throw new ArgumentNullException(nameof(doorId));
+            DisplayName = displayName ?? throw new ArgumentNullException(nameof(displayName));
+            FromZoneIndex = fromZoneIndex;
+            ToZoneIndex = toZoneIndex;
+            TargetZoneId = targetZoneId ?? throw new ArgumentNullException(nameof(targetZoneId));
+            CostSp = Math.Max(0, costSp);
+            IsShortcut = isShortcut;
+            OpeningWidthMeters = Math.Max(0f, openingWidthMeters);
+        }
+    }
+
+    public readonly struct ArcDisruptorTuning
+    {
+        public readonly float BaseDamage;
+        public readonly int MaxChainTargets;
+        public readonly float ChainRadiusMeters;
+        public readonly float StunSeconds;
+        public readonly float ChainDamageFalloff;
+        public readonly float SupplyBoxWeightRatio;
+
+        public ArcDisruptorTuning(
+            float baseDamage,
+            int maxChainTargets,
+            float chainRadiusMeters,
+            float stunSeconds,
+            float chainDamageFalloff,
+            float supplyBoxWeightRatio)
+        {
+            BaseDamage = baseDamage;
+            MaxChainTargets = maxChainTargets;
+            ChainRadiusMeters = chainRadiusMeters;
+            StunSeconds = stunSeconds;
+            ChainDamageFalloff = chainDamageFalloff;
+            SupplyBoxWeightRatio = supplyBoxWeightRatio;
+        }
+    }
+
+    public readonly struct ArcChainHopResult
+    {
+        public readonly int TargetIndex;
+        public readonly float DamageDealt;
+        public readonly float StunDurationSec;
+        public readonly byte HopOrder;
+
+        public ArcChainHopResult(
+            int targetIndex,
+            float damageDealt,
+            float stunDurationSec,
+            byte hopOrder)
+        {
+            TargetIndex = targetIndex;
+            DamageDealt = damageDealt;
+            StunDurationSec = stunDurationSec;
+            HopOrder = hopOrder;
+        }
+    }
+
+    /// <summary>
     /// Canonical BL-CZ-* balance catalog for Last Signal v2.0 (LS-DOC-23).
     /// Deterministic ComputeChecksum() guards Host/Client parity on lobby join (REQ-DAT-002).
     /// </summary>
@@ -498,6 +612,84 @@ namespace LastSignal.CoopZombies.Domain
         public const float ExfilXpMultiplier = 1.50f;
         public const float ExfilVictoryXpMultiplier = ExfilXpMultiplier;
 
+        // S039 Map 1 (Ash Creek Relay Station) 6-Zone Topology & Door/Spawn Config (REQ-MAP-001)
+        public const string AshCreekMapId = "map_ash_creek";
+        public const float AshCreekArenaExtentMeters = 140.0f;
+        public const float AshCreekMinCorridorWidthMeters = 4.5f;
+        public const float AshCreekMinKitingRingDiameterMeters = 14.0f;
+        public const float AshCreekDoorOpeningWidthMeters = 6.0f;
+
+        public const int AshCreekZoneCount = 6;
+        public const int AshCreekBarricadeWindowCount = 22;
+        public const int AshCreekZoneDoorCount = 6;
+        public const int AshCreekShortcutCount = 2;
+        public const int AshCreekElectricTrapCount = 1;
+        public const int AshCreekPowerGeneratorCount = 1;
+        public const int AshCreekPerkPedestalCount = 6;
+        public const int AshCreekOverclockStationCount = 1;
+        public const int AshCreekSupplyBoxAnchorCount = 4;
+        public const int AshCreekRelayNodeCount = 3;
+
+        public const string AshCreekZone0Id = "courtyard";
+        public const string AshCreekZone1Id = "north_depot";
+        public const string AshCreekZone2Id = "south_gas";
+        public const string AshCreekZone3Id = "power_courtyard";
+        public const string AshCreekZone3SouthGateId = "power_courtyard_gate_s";
+        public const string AshCreekZone4Id = "north_relay_exfil";
+        public const string AshCreekZone5Id = "sublevel_bunker";
+        public const string AshCreekShortcutNorthId = "shortcut_north_relay_depot";
+        public const string AshCreekShortcutSouthId = "shortcut_bunker_south_gas";
+
+        public const int AshCreekDoorStartToNorthDepotCostSp = 1000;
+        public const int AshCreekDoorStartToSouthGasCostSp = 1000;
+        public const int AshCreekDoorNorthDepotToCourtyardCostSp = 1500;
+        public const int AshCreekDoorSouthGasToCourtyardCostSp = 1500;
+        public const int AshCreekDoorCourtyardToNorthRelayCostSp = 1750;
+        public const int AshCreekDoorCourtyardToSublevelBunkerCostSp = 1750;
+        public const int AshCreekShortcutNorthRelayToNorthDepotCostSp = 900;
+        public const int AshCreekShortcutSublevelBunkerToSouthGasCostSp = 900;
+
+        // S041 Wonder Weapon 1 (Arc-Relay Disruptor) & W1-W25 Balance Constants (BL-CZ-WPN / REQ-VIS-003)
+        public const string ArcDisruptorWeaponId = "wpn_arc_disruptor";
+        public const float ArcDisruptorBaseDamage = 140f;
+        public const int ArcDisruptorMaxChainTargets = 4;
+        public const int ArcDisruptorT1MaxChainTargets = 4;
+        public const int ArcDisruptorT2MaxChainTargets = 5;
+        public const int ArcDisruptorT3MaxChainTargets = 6;
+        public const float ArcDisruptorChainRadiusMeters = 7.5f;
+        public const float ArcDisruptorT1ChainRadiusMeters = 8.25f;
+        public const float ArcDisruptorT2ChainRadiusMeters = 9.0f;
+        public const float ArcDisruptorT3ChainRadiusMeters = 10.0f;
+        public const float ArcDisruptorStunSeconds = 1.2f;
+        public const float ArcDisruptorT1StunSeconds = 1.35f;
+        public const float ArcDisruptorT2StunSeconds = 1.50f;
+        public const float ArcDisruptorT3StunSeconds = 1.65f;
+        public const float ArcDisruptorChainDamageFalloff = 0.85f;
+        public const float ArcDisruptorT1ChainDamageFalloff = 0.88f;
+        public const float ArcDisruptorT2ChainDamageFalloff = 0.90f;
+        public const float ArcDisruptorT3ChainDamageFalloff = 0.92f;
+        public const float ArcDisruptorBossStunScale = 0.35f;
+
+        public const float FireIntervalM9Seconds = 0.18f;
+        public const float FireIntervalRevolver357Seconds = 0.34f;
+        public const float FireIntervalCompact45Seconds = 0.085f;
+        public const float FireIntervalM870PumpSeconds = 0.68f;
+        public const float FireIntervalAr556CarbineSeconds = 0.105f;
+        public const float FireIntervalMk14ScoutSeconds = 0.26f;
+        public const float FireIntervalArcDisruptorSeconds = 0.28f;
+
+        public const int WaveSalvageEscalationStartWave = 5;
+        public const int WaveSalvageEscalationPeakWave = 15;
+        public const int WaveSalvageTaperWave = 20;
+        public const float WaveSalvageEarlyScale = 0.55f;
+        public const float WaveSalvageMidPeakScale = 0.80f;
+        public const float WaveSalvageLateTaperScale = 0.35f;
+        public const float WaveSalvageMaxChanceCap = 0.95f;
+        public const int WaveSalvageMidTierWave = 10;
+        public const int WaveSalvageMidTierAmountBonus = 0;
+        public const int WaveSalvageHighTierWave = 15;
+        public const int WaveSalvageHighTierAmountBonus = 1;
+
         private readonly Dictionary<ZombieArchetype, ZombieArchetypeSpec> _zombies =
             new Dictionary<ZombieArchetype, ZombieArchetypeSpec>();
         private readonly Dictionary<WeaponId, WeaponSpec> _weapons =
@@ -506,11 +698,15 @@ namespace LastSignal.CoopZombies.Domain
             new Dictionary<PerkType, PerkSpec>();
         private readonly Dictionary<WeaponId, WeaponBallisticsSpec> _ballistics =
             new Dictionary<WeaponId, WeaponBallisticsSpec>();
+        private readonly List<ArenaZoneConfigSpec> _ashCreekZones = new List<ArenaZoneConfigSpec>(AshCreekZoneCount);
+        private readonly List<ArenaDoorConfigSpec> _ashCreekDoors = new List<ArenaDoorConfigSpec>(AshCreekZoneDoorCount + AshCreekShortcutCount);
 
         public IReadOnlyDictionary<ZombieArchetype, ZombieArchetypeSpec> Zombies => _zombies;
         public IReadOnlyDictionary<WeaponId, WeaponSpec> Weapons => _weapons;
         public IReadOnlyDictionary<PerkType, PerkSpec> Perks => _perks;
         public IReadOnlyDictionary<WeaponId, WeaponBallisticsSpec> Ballistics => _ballistics;
+        public IReadOnlyList<ArenaZoneConfigSpec> AshCreekZones => _ashCreekZones;
+        public IReadOnlyList<ArenaDoorConfigSpec> AshCreekDoors => _ashCreekDoors;
 
         public void RegisterZombie(ZombieArchetypeSpec spec)
         {
@@ -533,6 +729,64 @@ namespace LastSignal.CoopZombies.Domain
         public void RegisterBallistics(WeaponBallisticsSpec spec)
         {
             _ballistics[spec.WeaponId] = spec;
+        }
+
+        public void RegisterAshCreekZone(ArenaZoneConfigSpec spec)
+        {
+            if (spec == null) throw new ArgumentNullException(nameof(spec));
+            for (int i = 0; i < _ashCreekZones.Count; i++)
+            {
+                if (_ashCreekZones[i].ZoneIndex == spec.ZoneIndex)
+                {
+                    _ashCreekZones[i] = spec;
+                    return;
+                }
+            }
+            _ashCreekZones.Add(spec);
+        }
+
+        public void RegisterAshCreekDoor(ArenaDoorConfigSpec spec)
+        {
+            if (spec == null) throw new ArgumentNullException(nameof(spec));
+            for (int i = 0; i < _ashCreekDoors.Count; i++)
+            {
+                if (string.Equals(_ashCreekDoors[i].DoorId, spec.DoorId, StringComparison.Ordinal))
+                {
+                    _ashCreekDoors[i] = spec;
+                    return;
+                }
+            }
+            _ashCreekDoors.Add(spec);
+        }
+
+        public int GetAshCreekTotalWindowCount()
+        {
+            int total = 0;
+            for (int i = 0; i < _ashCreekZones.Count; i++)
+                total += _ashCreekZones[i].BarricadeWindowCount;
+            return total;
+        }
+
+        public int GetAshCreekZoneDoorCount()
+        {
+            int count = 0;
+            for (int i = 0; i < _ashCreekDoors.Count; i++)
+            {
+                if (!_ashCreekDoors[i].IsShortcut)
+                    count++;
+            }
+            return count;
+        }
+
+        public int GetAshCreekShortcutCount()
+        {
+            int count = 0;
+            for (int i = 0; i < _ashCreekDoors.Count; i++)
+            {
+                if (_ashCreekDoors[i].IsShortcut)
+                    count++;
+            }
+            return count;
         }
 
         public WeaponBallisticsSpec GetBallistics(WeaponId weaponId)
@@ -612,16 +866,110 @@ namespace LastSignal.CoopZombies.Domain
                     costSalvage = 50;
                     return;
                 case OverclockTier.Tier2:
-                    costSp = 5000;
+                    costSp = 6000;
                     costSalvage = 120;
                     return;
                 case OverclockTier.Tier3:
-                    costSp = 10000;
-                    costSalvage = 250;
+                    costSp = 12000;
+                    costSalvage = 240;
                     return;
                 default:
                     throw new ArgumentOutOfRangeException(nameof(targetTier), "Target overclock tier must be Tier1..Tier3.");
             }
+        }
+
+        public static ArcDisruptorTuning GetArcDisruptorTuning(OverclockTier tier = OverclockTier.Tier0)
+        {
+            float baseDamage = ArcDisruptorBaseDamage * GetOverclockDamageMultiplier(tier);
+            switch (tier)
+            {
+                case OverclockTier.Tier1:
+                    return new ArcDisruptorTuning(
+                        baseDamage,
+                        ArcDisruptorT1MaxChainTargets,
+                        ArcDisruptorT1ChainRadiusMeters,
+                        ArcDisruptorT1StunSeconds,
+                        ArcDisruptorT1ChainDamageFalloff,
+                        SupplyBoxWonderWeaponWeight);
+                case OverclockTier.Tier2:
+                    return new ArcDisruptorTuning(
+                        baseDamage,
+                        ArcDisruptorT2MaxChainTargets,
+                        ArcDisruptorT2ChainRadiusMeters,
+                        ArcDisruptorT2StunSeconds,
+                        ArcDisruptorT2ChainDamageFalloff,
+                        SupplyBoxWonderWeaponWeight);
+                case OverclockTier.Tier3:
+                    return new ArcDisruptorTuning(
+                        baseDamage,
+                        ArcDisruptorT3MaxChainTargets,
+                        ArcDisruptorT3ChainRadiusMeters,
+                        ArcDisruptorT3StunSeconds,
+                        ArcDisruptorT3ChainDamageFalloff,
+                        SupplyBoxWonderWeaponWeight);
+                default:
+                    return new ArcDisruptorTuning(
+                        baseDamage,
+                        ArcDisruptorMaxChainTargets,
+                        ArcDisruptorChainRadiusMeters,
+                        ArcDisruptorStunSeconds,
+                        ArcDisruptorChainDamageFalloff,
+                        SupplyBoxWonderWeaponWeight);
+            }
+        }
+
+        public static float GetWeaponFireIntervalSeconds(WeaponId weaponId)
+        {
+            switch (weaponId.Value)
+            {
+                case "wpn_compact_45": return FireIntervalCompact45Seconds;
+                case "wpn_ar556_carbine": return FireIntervalAr556CarbineSeconds;
+                case "wpn_m870_pump": return FireIntervalM870PumpSeconds;
+                case "wpn_357_revolver": return FireIntervalRevolver357Seconds;
+                case "wpn_mk14_scout": return FireIntervalMk14ScoutSeconds;
+                case ArcDisruptorWeaponId: return FireIntervalArcDisruptorSeconds;
+                case "wpn_m9_9mm": return FireIntervalM9Seconds;
+                default: return FireIntervalM9Seconds;
+            }
+        }
+
+        public static float ComputeWaveSalvageDropChance(ZombieArchetypeSpec spec, int wave)
+        {
+            if (spec == null)
+                return 0f;
+            if (spec.SalvageDropChance >= 1f)
+                return 1f;
+
+            float scale;
+            if (wave < WaveSalvageEscalationStartWave)
+            {
+                scale = WaveSalvageEarlyScale;
+            }
+            else if (wave <= WaveSalvageEscalationPeakWave)
+            {
+                float t = (wave - WaveSalvageEscalationStartWave) / (float)Math.Max(1, WaveSalvageEscalationPeakWave - WaveSalvageEscalationStartWave);
+                scale = WaveSalvageEarlyScale + (WaveSalvageMidPeakScale - WaveSalvageEarlyScale) * t;
+            }
+            else
+            {
+                float t = Math.Min(1f, (wave - WaveSalvageEscalationPeakWave) / (float)Math.Max(1, WaveSalvageTaperWave - WaveSalvageEscalationPeakWave));
+                scale = WaveSalvageMidPeakScale + (WaveSalvageLateTaperScale - WaveSalvageMidPeakScale) * t;
+            }
+
+            float scaled = spec.SalvageDropChance * scale;
+            return Math.Max(0f, Math.Min(WaveSalvageMaxChanceCap, scaled));
+        }
+
+        public static int ComputeWaveSalvageDropAmount(ZombieArchetypeSpec spec, int wave)
+        {
+            if (spec == null)
+                return 0;
+            int amount = spec.SalvageDropAmount;
+            if (wave >= WaveSalvageHighTierWave)
+                amount += WaveSalvageHighTierAmountBonus;
+            else if (wave >= WaveSalvageMidTierWave)
+                amount += WaveSalvageMidTierAmountBonus;
+            return Math.Max(0, amount);
         }
 
         public static BalanceCatalog CreateDefaultV2()
@@ -637,12 +985,12 @@ namespace LastSignal.CoopZombies.Domain
             cat.RegisterZombie(new ZombieArchetypeSpec(ZombieArchetype.SignalHusk, 10, 8.50f, 3.5f, 55, 0.25f, 500, 1.00f, 75));
 
             // BL-CZ-WPN (Demo 7 Ranged + 1 Wonder Weapon; melee handled by melee specs)
-            cat.RegisterWeapon(new WeaponSpec(new WeaponId("wpn_m9_9mm"), "M9 Tact-9mm", 32, 2.2f, 15, 120, 1.7f, 0, false));
-            cat.RegisterWeapon(new WeaponSpec(new WeaponId("wpn_357_revolver"), "357 Signal Revolver", 95, 2.8f, 6, 60, 2.4f, 750, false));
-            cat.RegisterWeapon(new WeaponSpec(new WeaponId("wpn_compact_45"), "Compact-45 SMG", 28, 1.8f, 32, 256, 1.9f, 1250, false));
-            cat.RegisterWeapon(new WeaponSpec(new WeaponId("wpn_m870_pump"), "M870 Pump", 192, 1.6f, 8, 64, 2.6f, 1500, false));
+            cat.RegisterWeapon(new WeaponSpec(new WeaponId("wpn_m9_9mm"), "M9 Tact-9mm", 34, 2.2f, 15, 120, 1.6f, 0, false));
+            cat.RegisterWeapon(new WeaponSpec(new WeaponId("wpn_357_revolver"), "357 Signal Revolver", 100, 2.8f, 6, 72, 2.1f, 750, false));
+            cat.RegisterWeapon(new WeaponSpec(new WeaponId("wpn_compact_45"), "Compact-45 SMG", 30, 1.9f, 32, 288, 1.85f, 1250, false));
+            cat.RegisterWeapon(new WeaponSpec(new WeaponId("wpn_m870_pump"), "M870 Pump", 200, 1.65f, 8, 72, 2.4f, 1500, false));
             cat.RegisterWeapon(new WeaponSpec(new WeaponId("wpn_ar556_carbine"), "AR-556 Carbine", 44, 2.1f, 30, 240, 2.1f, 1750, false));
-            cat.RegisterWeapon(new WeaponSpec(new WeaponId("wpn_mk14_scout"), "MK14 Scout", 88, 2.5f, 12, 96, 2.3f, 2000, false));
+            cat.RegisterWeapon(new WeaponSpec(new WeaponId("wpn_mk14_scout"), "MK14 Scout", 96, 2.5f, 14, 112, 2.15f, 2000, false));
             cat.RegisterWeapon(new WeaponSpec(new WeaponId("wpn_arc_disruptor"), "Arc-Relay Disruptor", 140, 2.0f, 12, 72, 2.5f, 0, true));
 
             // BL-CZ-ECO (6 Field Perks)
@@ -650,7 +998,7 @@ namespace LastSignal.CoopZombies.Domain
             cat.RegisterPerk(new PerkSpec(PerkType.QuickHands, "Quick-Hands", 2000));
             cat.RegisterPerk(new PerkSpec(PerkType.FieldMedic, "Field Medic", 1500));
             cat.RegisterPerk(new PerkSpec(PerkType.Overdrive, "Overdrive", 2000));
-            cat.RegisterPerk(new PerkSpec(PerkType.HollowPoint, "Hollow-Point", 2500));
+            cat.RegisterPerk(new PerkSpec(PerkType.HollowPoint, "Hollow-Point", 2250));
             cat.RegisterPerk(new PerkSpec(PerkType.DeadEye, "Dead-Eye", 1500));
 
             // BL-CZ-WPN Ballistics (Hip/ADS Spread, Recoil, Range, Pellets, Penetration, ADS Duration)
@@ -661,6 +1009,23 @@ namespace LastSignal.CoopZombies.Domain
             cat.RegisterBallistics(new WeaponBallisticsSpec(new WeaponId("wpn_ar556_carbine"), 2.1f, 0.45f, 1.35f, 0.45f, 8.5f, 95f, 1, 0, 0.19f));
             cat.RegisterBallistics(new WeaponBallisticsSpec(new WeaponId("wpn_mk14_scout"), 1.5f, 0.12f, 2.5f, 0.40f, 8.0f, 125f, 1, 1, 0.24f));
             cat.RegisterBallistics(new WeaponBallisticsSpec(new WeaponId("wpn_arc_disruptor"), 1.2f, 0.25f, 1.4f, 0.30f, 9.5f, 85f, 1, 1, 0.20f));
+
+            // S039 Map 1 (Ash Creek Relay Station) 6-Zone Topology & Door/Spawn Config (REQ-MAP-001)
+            cat.RegisterAshCreekZone(new ArenaZoneConfigSpec(0, AshCreekZone0Id, "Start Outpost", true, 4, new[] { 1, 2 }));
+            cat.RegisterAshCreekZone(new ArenaZoneConfigSpec(1, AshCreekZone1Id, "North Depot & Market", false, 4, new[] { 0, 3, 4 }));
+            cat.RegisterAshCreekZone(new ArenaZoneConfigSpec(2, AshCreekZone2Id, "South Gas & Garage", false, 4, new[] { 0, 3, 5 }));
+            cat.RegisterAshCreekZone(new ArenaZoneConfigSpec(3, AshCreekZone3Id, "Central Power Courtyard", false, 4, new[] { 1, 2, 4, 5 }));
+            cat.RegisterAshCreekZone(new ArenaZoneConfigSpec(4, AshCreekZone4Id, "North Relay & Exfil Pad", false, 3, new[] { 3, 1 }));
+            cat.RegisterAshCreekZone(new ArenaZoneConfigSpec(5, AshCreekZone5Id, "Sublevel Signal Bunker", false, 3, new[] { 3, 2 }));
+
+            cat.RegisterAshCreekDoor(new ArenaDoorConfigSpec("door_z0_z1", "North Depot & Market", 0, 1, AshCreekZone1Id, AshCreekDoorStartToNorthDepotCostSp, false, AshCreekDoorOpeningWidthMeters));
+            cat.RegisterAshCreekDoor(new ArenaDoorConfigSpec("door_z0_z2", "South Gas & Garage", 0, 2, AshCreekZone2Id, AshCreekDoorStartToSouthGasCostSp, false, AshCreekDoorOpeningWidthMeters));
+            cat.RegisterAshCreekDoor(new ArenaDoorConfigSpec("door_z1_z3", "Central Power Courtyard (North)", 1, 3, AshCreekZone3Id, AshCreekDoorNorthDepotToCourtyardCostSp, false, AshCreekDoorOpeningWidthMeters));
+            cat.RegisterAshCreekDoor(new ArenaDoorConfigSpec("door_z2_z3", "Central Power Courtyard (South)", 2, 3, AshCreekZone3SouthGateId, AshCreekDoorSouthGasToCourtyardCostSp, false, AshCreekDoorOpeningWidthMeters));
+            cat.RegisterAshCreekDoor(new ArenaDoorConfigSpec("door_z3_z4", "North Relay & Exfil Pad", 3, 4, AshCreekZone4Id, AshCreekDoorCourtyardToNorthRelayCostSp, false, AshCreekDoorOpeningWidthMeters));
+            cat.RegisterAshCreekDoor(new ArenaDoorConfigSpec("door_z3_z5", "Sublevel Signal Bunker", 3, 5, AshCreekZone5Id, AshCreekDoorCourtyardToSublevelBunkerCostSp, false, AshCreekDoorOpeningWidthMeters));
+            cat.RegisterAshCreekDoor(new ArenaDoorConfigSpec("shortcut_z4_z1", "North Relay Shortcut", 4, 1, AshCreekShortcutNorthId, AshCreekShortcutNorthRelayToNorthDepotCostSp, true, AshCreekDoorOpeningWidthMeters));
+            cat.RegisterAshCreekDoor(new ArenaDoorConfigSpec("shortcut_z5_z2", "Sublevel Bunker Shortcut", 5, 2, AshCreekShortcutSouthId, AshCreekShortcutSublevelBunkerToSouthGasCostSp, true, AshCreekDoorOpeningWidthMeters));
 
             return cat;
         }
@@ -828,6 +1193,102 @@ namespace LastSignal.CoopZombies.Domain
                 ExfilUnlockWave, ExfilVoteDurationSeconds, ExfilSiegeDurationSeconds,
                 ExfilOvertimeGraceSeconds, ExfilSignalHuskSpawnAtRemainingSeconds,
                 ExfilPadRadiusMeters, ExfilVictoryXpMultiplier);
+
+            GetOverclockCost(OverclockTier.Tier1, out int oc1Sp, out int oc1Salv);
+            GetOverclockCost(OverclockTier.Tier2, out int oc2Sp, out int oc2Salv);
+            GetOverclockCost(OverclockTier.Tier3, out int oc3Sp, out int oc3Salv);
+            sb.AppendFormat(
+                CultureInfo.InvariantCulture,
+                "R:{0:F4}|{1}|{2}|{3}|{4}|{5:F4}|{6:F4}|{7:F4}|{8:F4}|{9:F4}|{10:F4}|{11:F4}|{12:F4}|{13:F4}|{14:F4}|{15:F4}|{16:F4}|{17:F4}|{18:F4}|{19:F4}|{20:F4}|{21:F4}|{22:F4}|{23:F4}|{24:F4}|{25}|{26}|{27}|{28}|{29}|{30}|{31}|{32}|{33}|{34}|{35}|{36}|{37}|{38}|{39:F4}|{40:F4}|{41}|{42}|{43}|{44}|{45}\n",
+                ArcDisruptorBaseDamage,
+                ArcDisruptorMaxChainTargets, ArcDisruptorT1MaxChainTargets, ArcDisruptorT2MaxChainTargets, ArcDisruptorT3MaxChainTargets,
+                ArcDisruptorChainRadiusMeters, ArcDisruptorT1ChainRadiusMeters, ArcDisruptorT2ChainRadiusMeters, ArcDisruptorT3ChainRadiusMeters,
+                ArcDisruptorStunSeconds, ArcDisruptorT1StunSeconds, ArcDisruptorT2StunSeconds, ArcDisruptorT3StunSeconds,
+                ArcDisruptorChainDamageFalloff, ArcDisruptorT1ChainDamageFalloff, ArcDisruptorT2ChainDamageFalloff, ArcDisruptorT3ChainDamageFalloff,
+                ArcDisruptorBossStunScale,
+                FireIntervalM9Seconds, FireIntervalRevolver357Seconds, FireIntervalCompact45Seconds,
+                FireIntervalM870PumpSeconds, FireIntervalAr556CarbineSeconds, FireIntervalMk14ScoutSeconds, FireIntervalArcDisruptorSeconds,
+                oc1Sp, oc1Salv, oc2Sp, oc2Salv, oc3Sp, oc3Salv,
+                AshCreekDoorStartToNorthDepotCostSp, AshCreekDoorStartToSouthGasCostSp,
+                AshCreekDoorNorthDepotToCourtyardCostSp, AshCreekDoorSouthGasToCourtyardCostSp,
+                AshCreekDoorCourtyardToNorthRelayCostSp, AshCreekDoorCourtyardToSublevelBunkerCostSp,
+                AshCreekShortcutNorthRelayToNorthDepotCostSp, AshCreekShortcutSublevelBunkerToSouthGasCostSp,
+                WaveSalvageEscalationStartWave, WaveSalvageMidPeakScale, WaveSalvageLateTaperScale,
+                WaveSalvageMidTierWave, WaveSalvageMidTierAmountBonus, WaveSalvageHighTierWave, WaveSalvageHighTierAmountBonus);
+
+            using (var sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString()));
+                var hex = new StringBuilder(64);
+                for (int i = 0; i < hash.Length; i++)
+                    hex.Append(hash[i].ToString("x2", CultureInfo.InvariantCulture));
+                return new CatalogChecksum(hex.ToString());
+            }
+        }
+
+        /// <summary>
+        /// Locale-invariant SHA-256 checksum covering Map 1 (Ash Creek) zone, door, shortcut,
+        /// and spawn topology configuration while preserving ComputeChecksum() G2 parity.
+        /// </summary>
+        public CatalogChecksum ComputeAshCreekTopologyChecksum()
+        {
+            var sb = new StringBuilder(1024);
+            sb.AppendFormat(
+                CultureInfo.InvariantCulture,
+                "LS-CZ-MAP1-S039|{0}|{1:F4}|{2:F4}|{3:F4}|{4:F4}|{5}|{6}|{7}|{8}|{9}|{10}|{11}|{12}|{13}|{14}\n",
+                AshCreekMapId,
+                AshCreekArenaExtentMeters,
+                AshCreekMinCorridorWidthMeters,
+                AshCreekMinKitingRingDiameterMeters,
+                AshCreekDoorOpeningWidthMeters,
+                AshCreekZoneCount,
+                AshCreekBarricadeWindowCount,
+                AshCreekZoneDoorCount,
+                AshCreekShortcutCount,
+                AshCreekElectricTrapCount,
+                AshCreekPowerGeneratorCount,
+                AshCreekPerkPedestalCount,
+                AshCreekOverclockStationCount,
+                AshCreekSupplyBoxAnchorCount,
+                AshCreekRelayNodeCount);
+
+            var zones = new List<ArenaZoneConfigSpec>(_ashCreekZones);
+            zones.Sort((a, b) => a.ZoneIndex.CompareTo(b.ZoneIndex));
+            for (int i = 0; i < zones.Count; i++)
+            {
+                ArenaZoneConfigSpec z = zones[i];
+                sb.AppendFormat(
+                    CultureInfo.InvariantCulture,
+                    "AZ:{0}|{1}|{2}|{3}|",
+                    z.ZoneIndex,
+                    z.ZoneId,
+                    z.StartsUnlocked ? 1 : 0,
+                    z.BarricadeWindowCount);
+
+                for (int c = 0; c < z.ConnectedZoneIndices.Count; c++)
+                {
+                    if (c > 0) sb.Append(',');
+                    sb.Append(z.ConnectedZoneIndices[c].ToString(CultureInfo.InvariantCulture));
+                }
+                sb.Append('\n');
+            }
+
+            var doors = new List<ArenaDoorConfigSpec>(_ashCreekDoors);
+            doors.Sort((a, b) => string.CompareOrdinal(a.DoorId, b.DoorId));
+            for (int i = 0; i < doors.Count; i++)
+            {
+                ArenaDoorConfigSpec d = doors[i];
+                sb.AppendFormat(
+                    CultureInfo.InvariantCulture,
+                    "AD:{0}|{1}|{2}|{3}|{4}|{5}|{6:F4}\n",
+                    d.DoorId,
+                    d.FromZoneIndex,
+                    d.ToZoneIndex,
+                    d.TargetZoneId,
+                    d.CostSp,
+                    d.IsShortcut ? 1 : 0,
+                    d.OpeningWidthMeters);
+            }
 
             using (var sha = SHA256.Create())
             {

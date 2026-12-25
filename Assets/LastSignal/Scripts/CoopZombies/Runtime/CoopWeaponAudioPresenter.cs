@@ -14,8 +14,12 @@ namespace LastSignal.CoopZombies.Runtime
         [SerializeField] private CoopPriorityAudioDirector _director;
         [SerializeField] private CoopAudioCatalogAsset _catalog;
 
+        private readonly CombatFeedbackAudioDomain _combatFeedbackDomain = new CombatFeedbackAudioDomain();
         private uint _cueSeed;
 
+        public CombatFeedbackAudioDomain CombatFeedbackDomain => _combatFeedbackDomain;
+        public HitAudioDispatchPlan LastHitDispatchPlan { get; private set; }
+        public int MultiKillAccentCount { get; private set; }
         public HitFeedbackTier LastHitTierPlayed { get; private set; }
         public float LastHitPitchPlayed { get; private set; }
         public MechanicalReloadStage LastReloadStagePlayed { get; private set; }
@@ -29,6 +33,16 @@ namespace LastSignal.CoopZombies.Runtime
         private void Awake()
         {
             ResolveDependencies();
+        }
+
+        private void OnDisable()
+        {
+            _combatFeedbackDomain.Reset();
+        }
+
+        private void OnDestroy()
+        {
+            _combatFeedbackDomain.Reset();
         }
 
         public void Configure(CoopPriorityAudioDirector director, CoopAudioCatalogAsset catalog = null)
@@ -104,52 +118,32 @@ namespace LastSignal.CoopZombies.Runtime
             if (_director == null)
                 return;
 
-            float pitch;
-            float volume;
-            string cueKey;
+            bool isKill = tier == HitFeedbackTier.KillOrDismember;
+            bool isHeadshot = tier == HitFeedbackTier.CriticalHead ||
+                              zone == HitZoneKind.Head ||
+                              zone == HitZoneKind.BossNodule;
+            bool isArmor = tier == HitFeedbackTier.ArmorDeflect ||
+                           zone == HitZoneKind.ArmorVest;
 
-            switch (tier)
-            {
-                case HitFeedbackTier.ArmorDeflect:
-                    pitch = 0.85f;
-                    volume = 0.75f;
-                    cueKey = "HitArmor";
-                    break;
-                case HitFeedbackTier.CriticalHead:
-                    pitch = 1.22f;
-                    volume = 0.88f;
-                    cueKey = "HitCritical";
-                    break;
-                case HitFeedbackTier.KillOrDismember:
-                    pitch = 1.36f;
-                    volume = 0.95f;
-                    cueKey = "HitKill";
-                    break;
-                default:
-                    pitch = 1.00f;
-                    volume = 0.65f;
-                    cueKey = "HitBody";
-                    break;
-            }
+            uint seed = ++_cueSeed;
+            HitAudioDispatchPlan plan = _combatFeedbackDomain.EvaluateHit(
+                _director.SimTime,
+                isHeadshot,
+                isArmor,
+                isKill,
+                seed);
 
-            AudioClip clip = _catalog != null
-                ? CoopAudioCatalogAsset.PickClip(_catalog.GetHitmarkerClips(tier), ++_cueSeed)
-                : null;
+            LastHitDispatchPlan = plan;
+            if (!plan.HasAnyAudio)
+                return;
 
-            if (_director.PlayClip(
-                AudioPriorityTier.CombatFeedback,
-                clip,
-                hitPoint,
-                spatial: false,
-                baseVolume: volume,
-                basePitch: pitch,
-                pitchVariation: 0.02f,
-                fallbackDurationSeconds: 0.16f,
-                cueKey: cueKey))
+            if (_director.PlayCombatFeedbackPlan(in plan, seed))
             {
                 LastHitTierPlayed = tier;
                 LastHitPitchPlayed = _director.LastPlayedPitch;
                 HitFeedbackCount++;
+                if (plan.AccentLayer == HitConfirmLayer.MultiKillAccent)
+                    MultiKillAccentCount++;
             }
         }
 

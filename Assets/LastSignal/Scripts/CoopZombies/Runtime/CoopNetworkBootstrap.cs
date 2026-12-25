@@ -48,6 +48,9 @@ namespace LastSignal.CoopZombies.Runtime
         [SerializeField, Range(0f, 0.25f)] private float _simPacketLossRate = 0.02f;
         [SerializeField] private int _simSeed = 2026;
 
+        [Header("Steamworks P2P Bridge (S036)")]
+        [SerializeField] private SteamP2PTransportBridge _steamTransportBridge;
+
 #if LS_HAS_NGO
         [Header("Unity NGO 2.x References (LS_HAS_NGO)")]
         [SerializeField] private NetworkManager _networkManager;
@@ -80,6 +83,10 @@ namespace LastSignal.CoopZombies.Runtime
         }
 
         public bool HasNgoSupport => IsNgoCompiled;
+        public SteamP2PTransportBridge SteamTransportBridge => _steamTransportBridge;
+        public bool IsUsingSteamP2P { get; private set; }
+        public bool IsOfflineSoloFallbackActive { get; private set; }
+        public string OfflineFallbackReason { get; private set; } = string.Empty;
         public CoopNetworkSessionState SessionState { get; private set; } = CoopNetworkSessionState.Idle;
         public ICoopNetworkTransport ActiveTransport { get; private set; }
         public int MaxPlayers => Mathf.Clamp(_maxPlayers, 1, 4);
@@ -120,6 +127,7 @@ namespace LastSignal.CoopZombies.Runtime
         public event Action<ulong, int> ClientApprovedAndAssignedSlot;
         public event Action<ulong, string> ClientRejected;
         public event Action<ulong> ClientDisconnected;
+        public event Action<string> OfflineSoloFallbackActivated;
 #if !LS_HAS_NGO
 #pragma warning disable CS0067
 #endif
@@ -151,6 +159,9 @@ namespace LastSignal.CoopZombies.Runtime
                 _protocolVersion,
                 _protocolBuildTag,
                 MaxPlayers);
+
+            if (_steamTransportBridge == null)
+                _steamTransportBridge = GetComponent<SteamP2PTransportBridge>();
 
 #if LS_HAS_NGO
             if (_networkManager == null)
@@ -255,6 +266,11 @@ namespace LastSignal.CoopZombies.Runtime
             return _approvalEvaluator.TryGetSlot(clientId, out slot);
         }
 
+        public void ConfigureSteamTransportBridge(SteamP2PTransportBridge steamTransportBridge)
+        {
+            _steamTransportBridge = steamTransportBridge;
+        }
+
         public bool StartSoloLoopback()
         {
             EnsureInitialized();
@@ -264,6 +280,7 @@ namespace LastSignal.CoopZombies.Runtime
             if (SessionState != CoopNetworkSessionState.Idle)
                 ShutdownSession();
 
+            IsUsingSteamP2P = false;
             LastDisconnectReason = string.Empty;
             WasUnexpectedHostDrop = false;
             var loopback = new LocalLoopbackTransportAdapter(
@@ -277,6 +294,242 @@ namespace LastSignal.CoopZombies.Runtime
                 Instance = this;
             SetSessionState(CoopNetworkSessionState.SoloLoopback);
             return true;
+        }
+
+        /// <summary>
+        /// Starts 1P Solo mode and cleanly falls back to <see cref="LocalLoopbackTransportAdapter"/>
+        /// when the Steam client is offline or Steamworks SDK is unavailable (S036 WP-05).
+        /// </summary>
+        public bool StartSoloOrSteamFallback()
+        {
+            EnsureInitialized();
+            bool steamReady = _steamTransportBridge != null && _steamTransportBridge.TryInitializeSteam();
+            if (!steamReady)
+            {
+                string reason = _steamTransportBridge != null && !string.IsNullOrEmpty(_steamTransportBridge.LastError)
+                    ? _steamTransportBridge.LastError
+                    : "SteamClientUnavailable";
+                return ActivateOfflineSoloFallback(reason);
+            }
+
+            IsOfflineSoloFallbackActive = false;
+            OfflineFallbackReason = string.Empty;
+            return StartSoloLoopback();
+        }
+
+        /// <summary>
+        /// Starts a Host session over Steam Networking Sockets P2P relay, or cleanly falls back to
+        /// 1P Solo <see cref="LocalLoopbackTransportAdapter"/> when <paramref name="fallbackToSoloOnFailure"/> is true.
+        /// </summary>
+        public bool StartSteamP2PHost(ulong hostSteamId = 0UL, bool fallbackToSoloOnFailure = true)
+        {
+            EnsureInitialized();
+            if (SessionState == CoopNetworkSessionState.HostRunning ||
+                SessionState == CoopNetworkSessionState.ClientConnecting ||
+                SessionState == CoopNetworkSessionState.ClientConnected)
+            {
+                return false;
+            }
+
+            if (_steamTransportBridge == null)
+            {
+                string reason = "MissingSteamTransportBridge";
+                return fallbackToSoloOnFailure
+                    ? ActivateOfflineSoloFallback(reason)
+                    : FailSteamStart(reason);
+            }
+
+            if (!_steamTransportBridge.TryInitializeSteam() || !_steamTransportBridge.ConfigureForHost(hostSteamId))
+            {
+                string reason = string.IsNullOrEmpty(_steamTransportBridge.LastError)
+                    ? "SteamUnavailable"
+                    : _steamTransportBridge.LastError;
+                return fallbackToSoloOnFailure
+                    ? ActivateOfflineSoloFallback(reason)
+                    : FailSteamStart(reason);
+            }
+
+#if !LS_HAS_NGO
+            return fallbackToSoloOnFailure
+                ? ActivateOfflineSoloFallback("NgoNotInstalled")
+                : FailSteamStart("NgoNotInstalled");
+#else
+            if (SessionState == CoopNetworkSessionState.SoloLoopback)
+                ShutdownSession();
+
+            if (_networkManager == null)
+                _networkManager = GetComponent<NetworkManager>();
+
+            NetworkTransport steamTransport = _steamTransportBridge.ActiveSteamNgoTransport;
+            if (_networkManager == null || _networkManager.NetworkConfig == null || steamTransport == null)
+            {
+                string reason = _networkManager == null || _networkManager.NetworkConfig == null
+                    ? "MissingNetworkManager"
+                    : "MissingSteamNgoTransport";
+                _steamTransportBridge.ResetTransportState();
+                return fallbackToSoloOnFailure
+                    ? ActivateOfflineSoloFallback(reason)
+                    : FailSteamStart(reason);
+            }
+
+            if (_networkManager.IsListening)
+                return false;
+
+            _approvalEvaluator.Reset();
+            LastDisconnectReason = string.Empty;
+            WasUnexpectedHostDrop = false;
+            IsOfflineSoloFallbackActive = false;
+            OfflineFallbackReason = string.Empty;
+
+            ConfigureNetworkConfig(steamTransport);
+
+            var hostPayload = new CoopConnectionApprovalPayload(
+                _protocolVersion,
+                _protocolBuildTag,
+                _expectedBalanceChecksum,
+                "Host");
+            _networkManager.NetworkConfig.ConnectionData = CoopConnectionApprovalCodec.Encode(hostPayload);
+
+            RegisterNgoCallbacks();
+            bool started = _networkManager.StartHost();
+            if (!started)
+            {
+                UnregisterNgoCallbacks();
+                _approvalEvaluator.Reset();
+                _steamTransportBridge.ResetTransportState();
+                return fallbackToSoloOnFailure
+                    ? ActivateOfflineSoloFallback("SteamHostStartFailed")
+                    : FailSteamStart("SteamHostStartFailed");
+            }
+
+            var adapter = new NgoTransportAdapter(
+                _networkManager,
+                _approvalEvaluator,
+                ResolveCurrentWave,
+                _heartbeatIntervalSeconds,
+                _heartbeatTimeoutSeconds,
+                bindApprovalCallbackWhenUnset: false);
+            if (_enableNetworkSimulator)
+            {
+                CoopNetworkSimulationProfile profile = NetworkSimulationProfile;
+                adapter.ConfigureNetworkSimulation(in profile);
+            }
+            adapter.PeerDisconnected += HandleAdapterPeerDisconnected;
+            adapter.StartHost();
+            ActiveTransport = adapter;
+            IsUsingSteamP2P = true;
+            _steamTransportBridge.MarkTransportConnected();
+            if (_registerAsSingleton)
+                Instance = this;
+            SetSessionState(CoopNetworkSessionState.HostRunning);
+            return true;
+#endif
+        }
+
+        public bool StartSteamP2PClient(ulong hostSteamId)
+        {
+            EnsureInitialized();
+            if (hostSteamId == 0UL)
+                return FailSteamStart("InvalidHostSteamId");
+
+            if (SessionState == CoopNetworkSessionState.HostRunning ||
+                SessionState == CoopNetworkSessionState.ClientConnecting ||
+                SessionState == CoopNetworkSessionState.ClientConnected)
+            {
+                return false;
+            }
+
+            if (_steamTransportBridge == null)
+                return FailSteamStart("MissingSteamTransportBridge");
+
+            if (!_steamTransportBridge.TryInitializeSteam() || !_steamTransportBridge.ConfigureForClient(hostSteamId))
+            {
+                string reason = string.IsNullOrEmpty(_steamTransportBridge.LastError)
+                    ? "SteamClientConnectFailed"
+                    : _steamTransportBridge.LastError;
+                return FailSteamStart(reason);
+            }
+
+#if !LS_HAS_NGO
+            return FailSteamStart("NgoNotInstalled");
+#else
+            if (SessionState == CoopNetworkSessionState.SoloLoopback)
+                ShutdownSession();
+
+            if (_networkManager == null)
+                _networkManager = GetComponent<NetworkManager>();
+
+            NetworkTransport steamTransport = _steamTransportBridge.ActiveSteamNgoTransport;
+            if (_networkManager == null || _networkManager.NetworkConfig == null || steamTransport == null)
+            {
+                _steamTransportBridge.ResetTransportState();
+                return FailSteamStart(_networkManager == null ? "MissingNetworkManager" : "MissingSteamNgoTransport");
+            }
+
+            if (_networkManager.IsListening)
+                return false;
+
+            _approvalEvaluator.Reset();
+            LastDisconnectReason = string.Empty;
+            WasUnexpectedHostDrop = false;
+            IsOfflineSoloFallbackActive = false;
+            OfflineFallbackReason = string.Empty;
+
+            ConfigureNetworkConfig(steamTransport);
+
+            var clientPayload = new CoopConnectionApprovalPayload(
+                _clientProtocolVersionOverride ?? _protocolVersion,
+                _clientBuildTagOverride ?? _protocolBuildTag,
+                _clientChecksumOverride ?? _expectedBalanceChecksum,
+                _clientPlayerNameOverride ?? "Client");
+            _networkManager.NetworkConfig.ConnectionData = CoopConnectionApprovalCodec.Encode(clientPayload);
+
+            RegisterNgoCallbacks();
+            bool started = _networkManager.StartClient();
+            if (!started)
+            {
+                UnregisterNgoCallbacks();
+                _steamTransportBridge.ResetTransportState();
+                return FailSteamStart("SteamClientStartFailed");
+            }
+
+            var adapter = new NgoTransportAdapter(
+                _networkManager,
+                null,
+                null,
+                _heartbeatIntervalSeconds,
+                _heartbeatTimeoutSeconds,
+                bindApprovalCallbackWhenUnset: false);
+            if (_enableNetworkSimulator)
+            {
+                CoopNetworkSimulationProfile profile = NetworkSimulationProfile;
+                adapter.ConfigureNetworkSimulation(in profile);
+            }
+            adapter.PeerDisconnected += HandleAdapterPeerDisconnected;
+            adapter.StartClient(hostSteamId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            ActiveTransport = adapter;
+            IsUsingSteamP2P = true;
+            if (_registerAsSingleton)
+                Instance = this;
+            SetSessionState(CoopNetworkSessionState.ClientConnecting);
+            return true;
+#endif
+        }
+
+        private bool ActivateOfflineSoloFallback(string reason)
+        {
+            IsOfflineSoloFallbackActive = true;
+            OfflineFallbackReason = string.IsNullOrEmpty(reason) ? "SteamUnavailable" : reason;
+            Debug.Log("[CoopNetworkBootstrap] Activating clean 1P Solo LocalLoopback fallback (" + OfflineFallbackReason + ").");
+            bool started = StartSoloLoopback();
+            OfflineSoloFallbackActivated?.Invoke(OfflineFallbackReason);
+            return started;
+        }
+
+        private bool FailSteamStart(string reason)
+        {
+            LastDisconnectReason = string.IsNullOrEmpty(reason) ? "SteamStartFailed" : reason;
+            return false;
         }
 
         public bool StartCoopHost() => StartCoopHost(_defaultPort);
@@ -314,6 +567,9 @@ namespace LastSignal.CoopZombies.Runtime
                 return false;
 
             _approvalEvaluator.Reset();
+            IsUsingSteamP2P = false;
+            IsOfflineSoloFallbackActive = false;
+            OfflineFallbackReason = string.Empty;
             LastDisconnectReason = string.Empty;
             WasUnexpectedHostDrop = false;
 
@@ -393,6 +649,9 @@ namespace LastSignal.CoopZombies.Runtime
                 return false;
 
             _approvalEvaluator.Reset();
+            IsUsingSteamP2P = false;
+            IsOfflineSoloFallbackActive = false;
+            OfflineFallbackReason = string.Empty;
             LastDisconnectReason = string.Empty;
             WasUnexpectedHostDrop = false;
 
@@ -470,6 +729,8 @@ namespace LastSignal.CoopZombies.Runtime
 
             _approvalEvaluator?.Reset();
             ClearClientHandshakeOverrides();
+            IsUsingSteamP2P = false;
+            _steamTransportBridge?.ResetTransportState();
             SetSessionState(CoopNetworkSessionState.Idle);
             return true;
         }
@@ -499,11 +760,11 @@ namespace LastSignal.CoopZombies.Runtime
             return _networkManager.NetworkConfig != null;
         }
 
-        private void ConfigureNetworkConfig()
+        private void ConfigureNetworkConfig(NetworkTransport transportOverride = null)
         {
             NetworkConfig cfg = _networkManager.NetworkConfig;
             cfg.ProtocolVersion = _protocolVersion;
-            cfg.NetworkTransport = _unityTransport;
+            cfg.NetworkTransport = transportOverride != null ? transportOverride : _unityTransport;
             cfg.TickRate = Math.Max(1u, _tickRate);
             cfg.ConnectionApproval = true;
             cfg.ForceSamePrefabs = true;
@@ -594,7 +855,11 @@ namespace LastSignal.CoopZombies.Runtime
                 return;
 
             if (!_networkManager.IsServer && clientId == _networkManager.LocalClientId)
+            {
+                if (IsUsingSteamP2P)
+                    _steamTransportBridge?.MarkTransportConnected();
                 SetSessionState(CoopNetworkSessionState.ClientConnected);
+            }
         }
 
         private void HandleClientDisconnected(ulong clientId)
@@ -731,6 +996,12 @@ namespace LastSignal.CoopZombies.Runtime
                 ShutdownSession();
         }
 
+        private void OnApplicationQuit()
+        {
+            if (SessionState != CoopNetworkSessionState.Idle)
+                ShutdownSession();
+        }
+
         private void OnDestroy()
         {
             if (SessionState != CoopNetworkSessionState.Idle)
@@ -743,6 +1014,7 @@ namespace LastSignal.CoopZombies.Runtime
             ClientApprovedAndAssignedSlot = null;
             ClientRejected = null;
             ClientDisconnected = null;
+            OfflineSoloFallbackActivated = null;
             PeerDisconnectDetailed = null;
             HostDroppedLocally = null;
         }

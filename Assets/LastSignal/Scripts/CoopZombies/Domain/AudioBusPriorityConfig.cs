@@ -62,6 +62,16 @@ namespace LastSignal.CoopZombies.Domain
         public const float ThreatMaxDistanceMeters = 35.0f;
         public const float DuckHoldSeconds = 0.90f;
 
+        // S032A transient kill-confirm ducking and dedicated combat-feedback voice constants.
+        public const float KillDuckWeaponsDb = -3.5f;
+        public const float KillDuckAmbienceDb = -7.0f;
+        public const float KillDuckHoldSeconds = 0.075f;
+        public const float KillDuckAttackSeconds = 0.010f;
+        public const float KillDuckReleaseSeconds = 0.140f;
+        public const int CombatFeedbackDedicatedVoiceCount = 4;
+        public const int CombatFeedbackDedicatedUnityPriority = 16;
+        public const float CombatFeedbackSafetyCeilingDb = -1.0f;
+
         public const string BusThreatCritical = "BUS_THREAT_CRITICAL";
         public const string BusCombatFeedback = "BUS_COMBAT_FEEDBACK";
         public const string BusWeaponsPlayer = "BUS_WEAPONS_PLAYER";
@@ -223,7 +233,69 @@ namespace LastSignal.CoopZombies.Domain
             int offset = _config.GetTierOffset(tier);
             int maxVoices = spec.MaxVoices;
 
-            if (maxVoices <= 0)
+            return TryAcquireInRange(
+                tier,
+                tierIndex,
+                offset,
+                maxVoices,
+                cueKey,
+                nowSeconds,
+                durationSeconds,
+                out slotIndex,
+                out stoleExistingVoice);
+        }
+
+        /// <summary>
+        /// Acquires a voice slot strictly within a reserved subrange of <paramref name="tier"/>'s partition.
+        /// Steals only the oldest active voice within that reserved subrange when saturated.
+        /// </summary>
+        public bool TryAcquireReservedVoice(
+            AudioPriorityTier tier,
+            int firstReservedSlot,
+            int reservedCount,
+            string cueKey,
+            float nowSeconds,
+            float durationSeconds,
+            out int slotIndex,
+            out bool stoleExistingVoice)
+        {
+            int tierIndex = AudioBusPriorityConfig.ToTierIndex(tier);
+            AudioBusTierSpec spec = _config.GetSpec(tier);
+            int offset = _config.GetTierOffset(tier);
+            int tierEnd = offset + spec.MaxVoices;
+
+            if (reservedCount <= 0 || firstReservedSlot < offset || firstReservedSlot + reservedCount > tierEnd)
+            {
+                slotIndex = -1;
+                stoleExistingVoice = false;
+                _droppedCounts[tierIndex]++;
+                return false;
+            }
+
+            return TryAcquireInRange(
+                tier,
+                tierIndex,
+                firstReservedSlot,
+                reservedCount,
+                cueKey,
+                nowSeconds,
+                durationSeconds,
+                out slotIndex,
+                out stoleExistingVoice);
+        }
+
+        private bool TryAcquireInRange(
+            AudioPriorityTier tier,
+            int tierIndex,
+            int rangeOffset,
+            int rangeCount,
+            string cueKey,
+            float nowSeconds,
+            float durationSeconds,
+            out int slotIndex,
+            out bool stoleExistingVoice)
+        {
+            if (rangeCount <= 0)
             {
                 slotIndex = -1;
                 stoleExistingVoice = false;
@@ -237,9 +309,9 @@ namespace LastSignal.CoopZombies.Domain
                 : Math.Max(0.01f, durationSeconds);
 
             int chosen = -1;
-            for (int i = 0; i < maxVoices; i++)
+            for (int i = 0; i < rangeCount; i++)
             {
-                int idx = offset + i;
+                int idx = rangeOffset + i;
                 if (!_slotActive[idx])
                 {
                     chosen = idx;
@@ -254,14 +326,14 @@ namespace LastSignal.CoopZombies.Domain
             }
             else
             {
-                // Partition is full: steal only the oldest started voice inside this same tier's partition.
-                int oldestIdx = offset;
-                float oldestStart = _slotStartTimes[offset];
-                ulong oldestSeq = _slotSequences[offset];
+                // Partition/subrange is full: steal only the oldest started voice inside this range.
+                int oldestIdx = rangeOffset;
+                float oldestStart = _slotStartTimes[rangeOffset];
+                ulong oldestSeq = _slotSequences[rangeOffset];
 
-                for (int i = 1; i < maxVoices; i++)
+                for (int i = 1; i < rangeCount; i++)
                 {
-                    int idx = offset + i;
+                    int idx = rangeOffset + i;
                     float start = _slotStartTimes[idx];
                     ulong seq = _slotSequences[idx];
                     if (start < oldestStart || (start == oldestStart && seq < oldestSeq))

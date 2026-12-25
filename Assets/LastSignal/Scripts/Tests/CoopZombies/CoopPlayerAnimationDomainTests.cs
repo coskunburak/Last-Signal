@@ -6,7 +6,7 @@ namespace LastSignal.CoopZombies.Tests
     [TestFixture]
     public sealed class CoopPlayerAnimationDomainTests
     {
-        private const string ExpectedChecksum = "219584014da2dc587b17fa50c609156c03da33a2e28ee814218f9d573c94c52a";
+        private const string ExpectedChecksum = "8a158b5d99b212ca25129b05069b9568fe6c63c88035484b6fbaf9303096adf7";
 
         [Test]
         public void WeaponIdMapping_CoversAll7BaseWeaponsAndFutureHeavy()

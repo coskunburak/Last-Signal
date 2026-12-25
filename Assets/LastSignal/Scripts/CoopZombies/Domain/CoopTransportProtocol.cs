@@ -21,6 +21,8 @@ namespace LastSignal.CoopZombies.Domain
         public const int EconomyLedgerEntryBytes = 24;
         public const int EconomyLedgerSyncHeaderBytes = 8;
         public const int MaxEconomyLedgerSyncBodyBytes = EconomyLedgerSyncHeaderBytes + (CoopSnapshotCodec.MaxPlayers * EconomyLedgerEntryBytes);
+        public const int ArcChainVfxHeaderBytes = 7;
+        public const int ArcChainVfxMaxBodyBytes = ArcChainVfxHeaderBytes + (ArcDisruptorChainPacket.MaxEndpoints * 6);
 
         private const byte HeartbeatMagic0 = (byte)'L';
         private const byte HeartbeatMagic1 = (byte)'H';
@@ -571,6 +573,100 @@ namespace LastSignal.CoopZombies.Domain
 
             entryCount = rawCount;
             return true;
+        }
+
+        public static void EncodeArcChainVfxBody(
+            in ArcDisruptorChainPacket packet,
+            Span<byte> destination,
+            out int bytesWritten)
+        {
+            byte count = packet.PointCount > ArcDisruptorChainPacket.MaxEndpoints
+                ? (byte)ArcDisruptorChainPacket.MaxEndpoints
+                : packet.PointCount;
+            int requiredBytes = ArcChainVfxHeaderBytes + (count * 6);
+            if (destination.Length < requiredBytes)
+                throw new ArgumentException($"Destination must be at least {requiredBytes} bytes.", nameof(destination));
+
+            destination[0] = packet.ShooterSlot;
+            destination[1] = (byte)packet.OverclockTier;
+            WriteUInt32(destination, 2, packet.ShotSeed);
+            destination[6] = count;
+
+            int offset = ArcChainVfxHeaderBytes;
+            for (int i = 0; i < count; i++)
+            {
+                Vec3 pt = packet.GetPoint(i);
+                WriteInt16(destination, offset + 0, CoopSnapshotCodec.QuantizeHorizontal(pt.X));
+                WriteInt16(destination, offset + 2, CoopSnapshotCodec.QuantizeVertical(pt.Y));
+                WriteInt16(destination, offset + 4, CoopSnapshotCodec.QuantizeHorizontal(pt.Z));
+                offset += 6;
+            }
+
+            bytesWritten = requiredBytes;
+        }
+
+        public static bool TryDecodeArcChainVfxBody(
+            ReadOnlySpan<byte> body,
+            out ArcDisruptorChainPacket packet)
+        {
+            packet = default;
+            if (body.Length < ArcChainVfxHeaderBytes + 12)
+                return false;
+
+            byte shooterSlot = body[0];
+            byte rawTier = body[1];
+            uint shotSeed = ReadUInt32(body, 2);
+            byte count = body[6];
+            if (count < 2 || count > ArcDisruptorChainPacket.MaxEndpoints)
+                return false;
+
+            int requiredBytes = ArcChainVfxHeaderBytes + (count * 6);
+            if (body.Length < requiredBytes)
+                return false;
+
+            OverclockTier tier = rawTier <= (byte)OverclockTier.Tier3
+                ? (OverclockTier)rawTier
+                : OverclockTier.Tier0;
+
+            Vec3 p0 = default, p1 = default, p2 = default, p3 = default, p4 = default, p5 = default, p6 = default;
+            int offset = ArcChainVfxHeaderBytes;
+            for (int i = 0; i < count; i++)
+            {
+                float x = CoopSnapshotCodec.DequantizeHorizontal(ReadInt16(body, offset + 0));
+                float y = CoopSnapshotCodec.DequantizeVertical(ReadInt16(body, offset + 2));
+                float z = CoopSnapshotCodec.DequantizeHorizontal(ReadInt16(body, offset + 4));
+                var v = new Vec3(x, y, z);
+                switch (i)
+                {
+                    case 0: p0 = v; break;
+                    case 1: p1 = v; break;
+                    case 2: p2 = v; break;
+                    case 3: p3 = v; break;
+                    case 4: p4 = v; break;
+                    case 5: p5 = v; break;
+                    case 6: p6 = v; break;
+                }
+                offset += 6;
+            }
+
+            packet = new ArcDisruptorChainPacket(
+                shooterSlot,
+                tier,
+                shotSeed,
+                count,
+                p0, p1, p2, p3, p4, p5, p6);
+            return true;
+        }
+
+        private static void WriteInt16(Span<byte> dst, int offset, short value)
+        {
+            dst[offset] = (byte)(value & 0xFF);
+            dst[offset + 1] = (byte)((value >> 8) & 0xFF);
+        }
+
+        private static short ReadInt16(ReadOnlySpan<byte> src, int offset)
+        {
+            return (short)(src[offset] | (src[offset + 1] << 8));
         }
 
         private static void WriteSingle(Span<byte> dst, int offset, float value)
