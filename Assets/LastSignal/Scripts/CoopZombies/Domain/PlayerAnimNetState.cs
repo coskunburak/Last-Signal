@@ -6,14 +6,22 @@ namespace LastSignal.CoopZombies.Domain
     [Flags]
     public enum PlayerAnimFlags : ushort
     {
-        None      = 0,
-        Sprinting = 1 << 0,
-        Crouching = 1 << 1,
-        Grounded  = 1 << 2,
-        Ads       = 1 << 3,
-        Downed    = 1 << 4,
-        Reviving  = 1 << 5,
-        Reloading = 1 << 6
+        None        = 0,
+        Sprinting   = 1 << 0,
+        Crouching   = 1 << 1,
+        Grounded    = 1 << 2,
+        Ads         = 1 << 3,
+        Downed      = 1 << 4,
+        Reviving    = 1 << 5,
+        Reloading   = 1 << 6,
+        Prone       = 1 << 7,
+        Sliding     = 1 << 8,
+        Dead        = 1 << 9,
+        Bleeding    = 1 << 10,
+        Rolling     = 1 << 11,
+        RelaxedIdle = 1 << 12,
+        TurnLeft    = 1 << 13,
+        TurnRight   = 1 << 14
     }
 
     /// <summary>
@@ -27,6 +35,16 @@ namespace LastSignal.CoopZombies.Domain
         public const byte ActionFire = 1;
         public const byte ActionReload = 2;
         public const byte ActionMelee = 3;
+        public const byte ActionThrowGrenade = 4;
+        public const byte ActionRoll = 5;
+        public const byte ActionJump = 6;
+        public const byte ActionHitReact = 7;
+        public const byte ActionDeath = 8;
+        public const byte ActionRevive = 9;
+        public const byte ActionEquip = 10;
+        public const byte ActionMisc = 11;
+        public const byte ActionSocial = 12;
+        public const byte ActionIdleBreak = 13;
 
         public sbyte MoveXQuantized;     // [-100..100] -> [-1.0..1.0]
         public sbyte MoveYQuantized;     // [-100..100] -> [-1.0..1.0]

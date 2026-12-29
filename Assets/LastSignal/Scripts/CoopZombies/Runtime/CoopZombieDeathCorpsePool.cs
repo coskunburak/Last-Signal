@@ -57,8 +57,10 @@ namespace LastSignal.CoopZombies.Runtime
         private sealed class CorpseSlot
         {
             public bool Active;
+            public bool IsRagdollDriven;
             public PooledCorpsePhase Phase;
             public CoopZombieAgent Agent;
+            public CoopRegionalRagdollController RagdollController;
             public CoopZombiePoolManager PoolManager;
             public CoopZombieHitReactionPresenter Presenter;
             public Animator Animator;
@@ -78,6 +80,7 @@ namespace LastSignal.CoopZombies.Runtime
             public bool WasWallClamped;
             public float GroundY;
             public bool HasGroundSnap;
+            public float LastSinkOffset;
 
             public float HitStopRemaining;
             public float Elapsed;
@@ -342,6 +345,76 @@ namespace LastSignal.CoopZombies.Runtime
             _fifoOrder[_activeCount++] = freeIdx;
         }
 
+        public void TrackActiveRagdollCorpse(
+            CoopZombieAgent agent,
+            CoopRegionalRagdollController ragdollController,
+            CoopZombiePoolManager poolManager,
+            CoopZombieHitReactionPresenter presenter,
+            float holdDurationSeconds = 5.5f,
+            float sinkDurationSeconds = 1.6f)
+        {
+            if (agent == null || ragdollController == null)
+                return;
+
+            EnsureSlotsAllocated();
+            ReleaseAgentIfTracked(agent);
+
+            if (_activeCount >= MaxCorpsePoolCap)
+            {
+                EvictionCount++;
+                RecycleSlotAtFifoIndex(0);
+            }
+
+            int freeIdx = FindFreeSlotIndex();
+            if (freeIdx < 0)
+                return;
+
+            CorpseSlot slot = _slots[freeIdx];
+            ClearSlotFields(slot);
+
+            float safeHold = float.IsNaN(holdDurationSeconds) || float.IsInfinity(holdDurationSeconds) || holdDurationSeconds < 0.5f
+                ? 5.5f
+                : holdDurationSeconds;
+            float safeSink = float.IsNaN(sinkDurationSeconds) || float.IsInfinity(sinkDurationSeconds) || sinkDurationSeconds < 0.2f
+                ? 1.6f
+                : sinkDurationSeconds;
+
+            slot.Active = true;
+            slot.IsRagdollDriven = true;
+            slot.Agent = agent;
+            slot.RagdollController = ragdollController;
+            slot.PoolManager = poolManager;
+            slot.Presenter = presenter;
+            slot.StartPos = agent.transform.position;
+            slot.StartRot = agent.transform.rotation;
+            slot.GroundY = agent.transform.position.y;
+            slot.LastSinkOffset = 0f;
+            slot.AnimatorPauseTime = safeHold;
+            slot.TotalLifetime = safeHold + safeSink;
+            slot.Phase = PooledCorpsePhase.KnockbackCollapse;
+            _fifoOrder[_activeCount++] = freeIdx;
+        }
+
+        public int ApplyBlastToActiveRagdolls(Vector3 blastCenter, float blastRadiusMeters, float maxLaunchSpeedMps)
+        {
+            int blasted = 0;
+            for (int i = 0; i < _activeCount; i++)
+            {
+                CorpseSlot slot = _slots[_fifoOrder[i]];
+                if (slot == null || !slot.Active || !slot.IsRagdollDriven || slot.RagdollController == null)
+                    continue;
+
+                if (slot.RagdollController.ApplyBlastImpulseToActiveRagdoll(blastCenter, blastRadiusMeters, maxLaunchSpeedMps))
+                {
+                    slot.Elapsed = 0f;
+                    slot.LastSinkOffset = 0f;
+                    slot.Phase = PooledCorpsePhase.KnockbackCollapse;
+                    blasted++;
+                }
+            }
+            return blasted;
+        }
+
         public bool TryGetAgentPhase(CoopZombieAgent agent, out PooledCorpsePhase phase, out bool animatorPaused)
         {
             for (int i = 0; i < _activeCount; i++)
@@ -371,6 +444,7 @@ namespace LastSignal.CoopZombies.Runtime
                 if (slot != null && slot.Active && ReferenceEquals(slot.Agent, agent))
                 {
                     RestoreSlotAnimator(slot);
+                    slot.RagdollController?.ResetForPool();
                     ClearSlotFields(slot);
                     RemoveFifoEntryAt(i);
                     return;
@@ -386,6 +460,7 @@ namespace LastSignal.CoopZombies.Runtime
                 if (slot != null && slot.Active)
                 {
                     RestoreSlotAnimator(slot);
+                    slot.RagdollController?.ResetForPool();
                     slot.Presenter?.ResetVisualState();
                     ClearSlotFields(slot);
                 }
@@ -428,6 +503,39 @@ namespace LastSignal.CoopZombies.Runtime
                 }
 
                 float remainingDt = dt;
+                if (slot.IsRagdollDriven)
+                {
+                    slot.Elapsed += remainingDt;
+                    float sinkStart = slot.AnimatorPauseTime;
+                    if (slot.Elapsed < sinkStart)
+                    {
+                        bool stillFalling = slot.RagdollController != null &&
+                                            slot.RagdollController.IsRagdollActive &&
+                                            !slot.RagdollController.IsAutoSlept;
+                        slot.Phase = stillFalling ? PooledCorpsePhase.KnockbackCollapse : PooledCorpsePhase.GroundHold;
+                        i++;
+                    }
+                    else if (slot.Elapsed < slot.TotalLifetime)
+                    {
+                        slot.RagdollController?.FreezeForSink();
+                        float sinkDuration = Mathf.Max(0.05f, slot.TotalLifetime - sinkStart);
+                        float sinkU = Mathf.Clamp01((slot.Elapsed - sinkStart) / sinkDuration);
+                        float sinkSmooth = sinkU * sinkU * (3.0f - 2.0f * sinkU);
+                        float targetOffset = -CorpseSinkDistanceMeters * sinkSmooth;
+                        float deltaY = targetOffset - slot.LastSinkOffset;
+                        slot.LastSinkOffset = targetOffset;
+                        if (Mathf.Abs(deltaY) > 0.00001f)
+                            slot.Agent.transform.position += new Vector3(0f, deltaY, 0f);
+                        slot.Phase = PooledCorpsePhase.GroundSink;
+                        i++;
+                    }
+                    else
+                    {
+                        RecycleSlotAtFifoIndex(i);
+                    }
+                    continue;
+                }
+
                 if (slot.HitStopRemaining > 0f)
                 {
                     if (remainingDt < slot.HitStopRemaining)
@@ -521,8 +629,10 @@ namespace LastSignal.CoopZombies.Runtime
             CoopZombieAgent agent = slot.Agent;
             CoopZombiePoolManager pool = slot.PoolManager;
             CoopZombieHitReactionPresenter presenter = slot.Presenter;
+            CoopRegionalRagdollController ragdoll = slot.RagdollController;
 
             RestoreSlotAnimator(slot);
+            ragdoll?.ResetForPool();
             ClearSlotFields(slot);
 
             presenter?.ResetVisualState();
@@ -601,13 +711,16 @@ namespace LastSignal.CoopZombies.Runtime
         private static void ClearSlotFields(CorpseSlot slot)
         {
             slot.Active = false;
+            slot.IsRagdollDriven = false;
             slot.Phase = PooledCorpsePhase.Inactive;
             slot.Agent = null;
+            slot.RagdollController = null;
             slot.PoolManager = null;
             slot.Presenter = null;
             slot.Animator = null;
             slot.HasAnimator = false;
             slot.UsingAnimatorDeathState = false;
+            slot.LastSinkOffset = 0f;
             slot.HitStopRemaining = 0f;
             slot.Elapsed = 0f;
         }

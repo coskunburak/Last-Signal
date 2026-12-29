@@ -27,6 +27,7 @@ namespace LastSignal.CoopZombies.Bridge
         private CoopPolygonThemeCatalog _themeCatalog;
         private CoopSeveredLimbPool _severedLimbPool;
         private CoopVfxPoolManager _vfxPool;
+        private CoopOrganicDismembermentController _organicController;
 
         private ZombieArchetype _archetype = ZombieArchetype.Shambler;
 
@@ -66,6 +67,9 @@ namespace LastSignal.CoopZombies.Bridge
         private GameObject _leftLegStumpCap;
         private GameObject _rightLegStumpCap;
         private Material _ownedStumpMaterial;
+        private Material _ownedBoneMaterial;
+        private Material[] _stumpSharedMaterials;
+        private Mesh _ownedFallbackStumpMesh;
 
         private bool _cachesInitialized;
         private bool _stumpsCreated;
@@ -84,7 +88,8 @@ namespace LastSignal.CoopZombies.Bridge
             || (_leftArmStumpCap != null && _leftArmStumpCap.activeSelf)
             || (_rightArmStumpCap != null && _rightArmStumpCap.activeSelf)
             || (_leftLegStumpCap != null && _leftLegStumpCap.activeSelf)
-            || (_rightLegStumpCap != null && _rightLegStumpCap.activeSelf);
+            || (_rightLegStumpCap != null && _rightLegStumpCap.activeSelf)
+            || (!IsReducedGoreActive() && _organicController != null && _organicController.ActiveAttachedStumpCount > 0);
 
         public bool AreSeveredBonesCollapsed
         {
@@ -132,14 +137,21 @@ namespace LastSignal.CoopZombies.Bridge
         private void OnDestroy()
         {
             UnsubscribeGoreEvents();
-            if (_ownedStumpMaterial != null)
-            {
-                if (Application.isPlaying)
-                    Destroy(_ownedStumpMaterial);
-                else
-                    DestroyImmediate(_ownedStumpMaterial);
-                _ownedStumpMaterial = null;
-            }
+            DestroyOwnedStumpAsset(ref _ownedStumpMaterial);
+            DestroyOwnedStumpAsset(ref _ownedBoneMaterial);
+            DestroyOwnedStumpAsset(ref _ownedFallbackStumpMesh);
+            _stumpSharedMaterials = null;
+        }
+
+        private static void DestroyOwnedStumpAsset<T>(ref T asset) where T : UnityEngine.Object
+        {
+            if (asset == null)
+                return;
+            if (Application.isPlaying)
+                Destroy(asset);
+            else
+                DestroyImmediate(asset);
+            asset = null;
         }
 
         private void LateUpdate()
@@ -158,6 +170,8 @@ namespace LastSignal.CoopZombies.Bridge
             else
             {
                 ApplyBoneScalesForMask(masked, collapse: true);
+                if (_organicController != null)
+                    UpdateStumpCapsForMask(masked, visible: true);
                 _bonesCollapsedState = true;
             }
         }
@@ -298,6 +312,8 @@ namespace LastSignal.CoopZombies.Bridge
                 _legacyDismemberment = GetComponent<ZombieDismemberment>();
             if (_animator == null)
                 _animator = GetComponentInChildren<Animator>(true);
+            if (_organicController == null)
+                _organicController = GetComponent<CoopOrganicDismembermentController>();
             if (_match == null)
                 _match = CoopZombieMatchController.Instance;
             if (_themeCatalog == null && _match != null)
@@ -414,19 +430,19 @@ namespace LastSignal.CoopZombies.Bridge
             ResolveStumpMaterial();
 
             Transform headAnchor = ResolveHeadStumpAnchor(out Vector3 headLocalPos);
-            _headStumpCap = CreateGoreStumpCap("GoreStump_Head", PrimitiveType.Cylinder, headAnchor, headLocalPos, new Vector3(0.13f, 0.05f, 0.13f));
+            _headStumpCap = CreateGoreStumpCap("GoreStump_Head", 0, headAnchor, headLocalPos, new Vector3(1.10f, 1.10f, 1.10f));
 
             Transform lArmAnchor = ResolveLimbStumpAnchor(_leftArmBone, null, new Vector3(-0.30f, 1.28f, 0f), out Vector3 lArmLocalPos);
-            _leftArmStumpCap = CreateGoreStumpCap("GoreStump_LArm", PrimitiveType.Sphere, lArmAnchor, lArmLocalPos, new Vector3(0.10f, 0.10f, 0.10f));
+            _leftArmStumpCap = CreateGoreStumpCap("GoreStump_LArm", 1, lArmAnchor, lArmLocalPos, new Vector3(0.80f, 0.80f, 0.80f));
 
             Transform rArmAnchor = ResolveLimbStumpAnchor(_rightArmBone, null, new Vector3(0.30f, 1.28f, 0f), out Vector3 rArmLocalPos);
-            _rightArmStumpCap = CreateGoreStumpCap("GoreStump_RArm", PrimitiveType.Sphere, rArmAnchor, rArmLocalPos, new Vector3(0.10f, 0.10f, 0.10f));
+            _rightArmStumpCap = CreateGoreStumpCap("GoreStump_RArm", 2, rArmAnchor, rArmLocalPos, new Vector3(0.80f, 0.80f, 0.80f));
 
             Transform lLegAnchor = ResolveLimbStumpAnchor(_leftLegBone, _leftThighBone, new Vector3(-0.14f, 0.56f, 0f), out Vector3 lLegLocalPos);
-            _leftLegStumpCap = CreateGoreStumpCap("GoreStump_LLeg", PrimitiveType.Sphere, lLegAnchor, lLegLocalPos, new Vector3(0.12f, 0.12f, 0.12f));
+            _leftLegStumpCap = CreateGoreStumpCap("GoreStump_LLeg", 0, lLegAnchor, lLegLocalPos, new Vector3(0.95f, 0.95f, 0.95f));
 
             Transform rLegAnchor = ResolveLimbStumpAnchor(_rightLegBone, _rightThighBone, new Vector3(0.14f, 0.56f, 0f), out Vector3 rLegLocalPos);
-            _rightLegStumpCap = CreateGoreStumpCap("GoreStump_RLeg", PrimitiveType.Sphere, rLegAnchor, rLegLocalPos, new Vector3(0.12f, 0.12f, 0.12f));
+            _rightLegStumpCap = CreateGoreStumpCap("GoreStump_RLeg", 1, rLegAnchor, rLegLocalPos, new Vector3(0.95f, 0.95f, 0.95f));
 
             _stumpsCreated = true;
         }
@@ -479,31 +495,38 @@ namespace LastSignal.CoopZombies.Bridge
 
         private GameObject CreateGoreStumpCap(
             string capName,
-            PrimitiveType primitiveType,
+            int variantIndex,
             Transform parent,
             Vector3 localPos,
             Vector3 localScale)
         {
-            GameObject cap = GameObject.CreatePrimitive(primitiveType);
-            cap.name = capName;
+            var cap = new GameObject(capName);
             cap.layer = GoreStumpLayer;
-
-            Collider col = cap.GetComponent<Collider>();
-            if (col != null)
-                DestroyImmediate(col);
 
             cap.transform.SetParent(parent != null ? parent : transform, false);
             cap.transform.localPosition = localPos;
             cap.transform.localRotation = Quaternion.identity;
             cap.transform.localScale = localScale;
 
-            MeshRenderer mr = cap.GetComponent<MeshRenderer>();
-            if (mr != null)
+            MeshFilter mf = cap.AddComponent<MeshFilter>();
+            if (CoopJaggedStumpPool.Instance != null)
             {
-                mr.sharedMaterial = _ownedStumpMaterial;
-                mr.shadowCastingMode = ShadowCastingMode.Off;
-                mr.receiveShadows = false;
+                mf.sharedMesh = CoopJaggedStumpPool.Instance.GetVariantMesh(variantIndex);
             }
+            else
+            {
+                if (_ownedFallbackStumpMesh == null)
+                    _ownedFallbackStumpMesh = CoopProductionMeshFactory.BuildSeveredHeadFragmentMesh();
+                mf.sharedMesh = _ownedFallbackStumpMesh;
+            }
+
+            MeshRenderer mr = cap.AddComponent<MeshRenderer>();
+            if (_stumpSharedMaterials != null)
+                mr.sharedMaterials = _stumpSharedMaterials;
+            else
+                mr.sharedMaterial = _ownedStumpMaterial;
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+            mr.receiveShadows = false;
 
             cap.SetActive(false);
             return cap;
@@ -514,10 +537,14 @@ namespace LastSignal.CoopZombies.Bridge
             if (_ownedStumpMaterial != null)
                 return;
 
-            Color crimsonFlesh = new Color(0.46f, 0.05f, 0.07f, 1f);
+            Color crimsonFlesh = new Color(0.28f, 0.02f, 0.025f, 1f);
+            Color boneColor = new Color(0.84f, 0.80f, 0.70f, 1f);
+
             if (_themeCatalog != null)
             {
-                _ownedStumpMaterial = _themeCatalog.CreateRuntimeLitMaterial(crimsonFlesh, 0.35f);
+                _ownedStumpMaterial = _themeCatalog.CreateRuntimeLitMaterial(crimsonFlesh, 0.82f);
+                _ownedBoneMaterial = _themeCatalog.CreateRuntimeLitMaterial(boneColor, 0.40f);
+                _stumpSharedMaterials = new[] { _ownedStumpMaterial, _ownedBoneMaterial };
                 return;
             }
 
@@ -529,7 +556,14 @@ namespace LastSignal.CoopZombies.Bridge
             _ownedStumpMaterial = new Material(shader);
             _ownedStumpMaterial.SetColor(BaseColorId, crimsonFlesh);
             if (_ownedStumpMaterial.HasProperty(SmoothnessId))
-                _ownedStumpMaterial.SetFloat(SmoothnessId, 0.35f);
+                _ownedStumpMaterial.SetFloat(SmoothnessId, 0.82f);
+
+            _ownedBoneMaterial = new Material(shader);
+            _ownedBoneMaterial.SetColor(BaseColorId, boneColor);
+            if (_ownedBoneMaterial.HasProperty(SmoothnessId))
+                _ownedBoneMaterial.SetFloat(SmoothnessId, 0.40f);
+
+            _stumpSharedMaterials = new[] { _ownedStumpMaterial, _ownedBoneMaterial };
         }
 
         private void SpawnDetachedLimbChunks(byte severMask, Vector3 sharedPos, Vector3 hitDir, bool usePerLimbAnchor = false)
@@ -562,12 +596,15 @@ namespace LastSignal.CoopZombies.Bridge
                 return;
 
             Vector3 spawnPos = usePerLimbAnchor ? GetAnchorWorldPosition(flag) : sharedPos;
+            Color resolvedTint = flag == DismemberFlags.Head
+                ? new Color(0.32f, 0.08f, 0.07f, 1f)
+                : tint;
             if (pool.TrySpawnSeveredLimb(
                 flag,
                 spawnPos,
                 transform.rotation,
                 hitDir,
-                tint,
+                resolvedTint,
                 BalanceCatalog.SeveredLimbLifetimeSeconds,
                 out GameObject limbRoot))
             {
@@ -694,16 +731,46 @@ namespace LastSignal.CoopZombies.Bridge
 
         private void UpdateStumpCapsForMask(byte mask, bool visible)
         {
+            bool hasOrg = _organicController != null;
             if (_headStumpCap != null)
-                _headStumpCap.SetActive(visible && (mask & DismemberFlags.Head) != 0);
+            {
+                bool organicHandlesHead = hasOrg && _organicController.GetAttachedStumpHandle(LimbZone.Head) >= 0;
+                bool show = visible && (mask & DismemberFlags.Head) != 0 && !organicHandlesHead;
+                if (_headStumpCap.activeSelf != show)
+                    _headStumpCap.SetActive(show);
+            }
             if (_leftArmStumpCap != null)
-                _leftArmStumpCap.SetActive(visible && (mask & DismemberFlags.LArm) != 0);
+            {
+                bool organicHandlesLArm = hasOrg &&
+                    (_organicController.GetAttachedStumpHandle(LimbZone.LeftUpperArm) >= 0 ||
+                     _organicController.GetAttachedStumpHandle(LimbZone.LeftForearm) >= 0);
+                bool show = visible && (mask & DismemberFlags.LArm) != 0 && !organicHandlesLArm;
+                if (_leftArmStumpCap.activeSelf != show)
+                    _leftArmStumpCap.SetActive(show);
+            }
             if (_rightArmStumpCap != null)
-                _rightArmStumpCap.SetActive(visible && (mask & DismemberFlags.RArm) != 0);
+            {
+                bool organicHandlesRArm = hasOrg &&
+                    (_organicController.GetAttachedStumpHandle(LimbZone.RightUpperArm) >= 0 ||
+                     _organicController.GetAttachedStumpHandle(LimbZone.RightForearm) >= 0);
+                bool show = visible && (mask & DismemberFlags.RArm) != 0 && !organicHandlesRArm;
+                if (_rightArmStumpCap.activeSelf != show)
+                    _rightArmStumpCap.SetActive(show);
+            }
             if (_leftLegStumpCap != null)
-                _leftLegStumpCap.SetActive(visible && (mask & DismemberFlags.LLeg) != 0);
+            {
+                bool organicHandlesLLeg = hasOrg && _organicController.GetAttachedStumpHandle(LimbZone.LeftLeg) >= 0;
+                bool show = visible && (mask & DismemberFlags.LLeg) != 0 && !organicHandlesLLeg;
+                if (_leftLegStumpCap.activeSelf != show)
+                    _leftLegStumpCap.SetActive(show);
+            }
             if (_rightLegStumpCap != null)
-                _rightLegStumpCap.SetActive(visible && (mask & DismemberFlags.RLeg) != 0);
+            {
+                bool organicHandlesRLeg = hasOrg && _organicController.GetAttachedStumpHandle(LimbZone.RightLeg) >= 0;
+                bool show = visible && (mask & DismemberFlags.RLeg) != 0 && !organicHandlesRLeg;
+                if (_rightLegStumpCap.activeSelf != show)
+                    _rightLegStumpCap.SetActive(show);
+            }
         }
 
         private void SetAllStumpCapsActive(bool active)

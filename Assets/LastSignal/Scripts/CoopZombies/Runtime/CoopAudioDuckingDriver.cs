@@ -70,11 +70,14 @@ namespace LastSignal.CoopZombies.Runtime
         private void OnEnable()
         {
             EnsureLowPassFilter();
+            AudioSettings.OnAudioConfigurationChanged -= HandleAudioConfigurationChanged;
+            AudioSettings.OnAudioConfigurationChanged += HandleAudioConfigurationChanged;
             if (_subscribedBridge != null)
             {
                 _subscribedBridge.OnLocalPlayerDamaged -= HandleLocalPlayerDamaged;
                 _subscribedBridge.OnLocalPlayerDamaged += HandleLocalPlayerDamaged;
             }
+            ApplyCutoff(CurrentCutoffHz, force: true);
         }
 
         private void Update()
@@ -88,6 +91,7 @@ namespace LastSignal.CoopZombies.Runtime
 
         private void OnDisable()
         {
+            AudioSettings.OnAudioConfigurationChanged -= HandleAudioConfigurationChanged;
             UnsubscribeBridge();
             ResetDucking();
         }
@@ -170,16 +174,40 @@ namespace LastSignal.CoopZombies.Runtime
         private void ApplyCutoff(float cutoffHz, bool force)
         {
             float clamped = Mathf.Clamp(cutoffHz, AudioDuckingState.HeavyHitCutoffHz, AudioDuckingState.NormalCutoffHz);
-            if (!force && Mathf.Abs(clamped - _lastAppliedCutoffHz) <= 0.5f)
+            bool shouldEnable = clamped < AudioDuckingState.NormalCutoffHz - 10f;
+            if (!force &&
+                Mathf.Abs(clamped - _lastAppliedCutoffHz) <= 0.5f &&
+                (_lowPassFilter == null || _lowPassFilter.enabled == shouldEnable))
+            {
                 return;
+            }
 
             _lastAppliedCutoffHz = clamped;
 
+            float safeCutoff = shouldEnable ? ClampNyquistCutoff(clamped) : AudioDuckingState.NormalCutoffHz;
             if (_lowPassFilter != null)
-                _lowPassFilter.cutoffFrequency = clamped;
+            {
+                _lowPassFilter.enabled = shouldEnable;
+                _lowPassFilter.cutoffFrequency = safeCutoff;
+            }
 
             if (_targetMixer != null && !string.IsNullOrEmpty(_cutoffMixerParameter))
                 _targetMixer.SetFloat(_cutoffMixerParameter, clamped);
+        }
+
+        private void HandleAudioConfigurationChanged(bool deviceWasChanged)
+        {
+            ApplyCutoff(_lastAppliedCutoffHz, force: true);
+        }
+
+        private static float ClampNyquistCutoff(float requestedCutoffHz)
+        {
+            int sampleRate = AudioSettings.outputSampleRate;
+            if (sampleRate <= 0)
+                return requestedCutoffHz;
+
+            float nyquistSafeMax = Mathf.Max(AudioDuckingState.HeavyHitCutoffHz, sampleRate * 0.45f);
+            return Mathf.Min(requestedCutoffHz, nyquistSafeMax);
         }
 
         private void EnsureLowPassFilter()
@@ -204,6 +232,7 @@ namespace LastSignal.CoopZombies.Runtime
             {
                 _lowPassFilter.cutoffFrequency = AudioDuckingState.NormalCutoffHz;
                 _lowPassFilter.lowpassResonanceQ = 1.0f;
+                _lowPassFilter.enabled = false;
             }
         }
 

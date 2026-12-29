@@ -217,13 +217,18 @@ namespace LastSignal.CoopZombies.Runtime
             bool canSprintStamina,
             bool externalQuickMeleeInputActive,
             bool isAutoWeapon,
-            float currentFireCooldown)
+            float currentFireCooldown,
+            bool allowOmnidirectionalSprint = false)
         {
             Keyboard kb = Keyboard.current;
             Mouse mouse = Mouse.current;
             Gamepad gp = Gamepad.current;
 
+            float moveX = kb != null ? ((kb.dKey.isPressed ? 1f : 0f) - (kb.aKey.isPressed ? 1f : 0f)) : 0f;
             float moveZ = kb != null ? ((kb.wKey.isPressed ? 1f : 0f) - (kb.sKey.isPressed ? 1f : 0f)) : 0f;
+            bool wantsSprintMove = allowOmnidirectionalSprint
+                ? ((moveX * moveX + moveZ * moveZ) > 0.04f)
+                : (moveZ > 0.2f);
             bool sprintHeld = kb != null && kb.leftShiftKey.isPressed;
             bool firePressed = mouse != null && mouse.leftButton.wasPressedThisFrame;
             bool fireHeld = mouse != null && mouse.leftButton.isPressed;
@@ -231,7 +236,7 @@ namespace LastSignal.CoopZombies.Runtime
             bool adsHeld = mouse != null && mouse.rightButton.isPressed;
             bool reloadPressed = kb != null && kb.rKey.wasPressedThisFrame;
             bool quickMeleePressed = !externalQuickMeleeInputActive
-                && ((kb != null && kb.vKey.wasPressedThisFrame)
+                && ((kb != null && kb.cKey.wasPressedThisFrame)
                     || (gp != null && gp.rightStickButton.wasPressedThisFrame));
             bool swap0 = kb != null && kb.digit1Key.wasPressedThisFrame;
             bool swap1 = kb != null && kb.digit2Key.wasPressedThisFrame;
@@ -245,7 +250,7 @@ namespace LastSignal.CoopZombies.Runtime
                 isQuickMeleeSwinging,
                 canSwapWeapon,
                 canSprintStamina,
-                moveZ > 0.2f,
+                wantsSprintMove,
                 sprintHeld,
                 firePressed,
                 fireHeld,
@@ -264,7 +269,9 @@ namespace LastSignal.CoopZombies.Runtime
             in CombatActionFrameInput input,
             CoopWeaponLoadout loadout,
             CoopFirstPersonWeaponGrip weaponGrip,
-            ICoopWeaponDriver weaponDriver = null)
+            ICoopWeaponDriver weaponDriver = null,
+            bool isRolling = false,
+            bool isSwapping = false)
         {
             float dt = input.DeltaTime > 0f ? input.DeltaTime : 0f;
             _simTime += dt;
@@ -272,6 +279,15 @@ namespace LastSignal.CoopZombies.Runtime
             if (input.IsBlocked || !input.CursorLocked)
             {
                 ResetForInterruption();
+                return default;
+            }
+
+            if (isRolling)
+            {
+                _inputBuffer.ClearAll();
+                _adsToggleActive = false;
+                _isAdsFromSprintTransition = false;
+                _wasSprintingLastFrame = false;
                 return default;
             }
 
@@ -450,6 +466,7 @@ namespace LastSignal.CoopZombies.Runtime
 
             bool executeFire = false;
             bool fireEligible = !input.IsQuickMeleeSwinging
+                && !isSwapping
                 && !isReloading
                 && _sprintOutRemainingSeconds <= 0f
                 && !shouldSprint
@@ -464,7 +481,7 @@ namespace LastSignal.CoopZombies.Runtime
                     executeFire = true;
             }
 
-            bool canAim = !input.IsQuickMeleeSwinging && !isReloading && !shouldSprint;
+            bool canAim = !input.IsQuickMeleeSwinging && !isSwapping && !isReloading && !shouldSprint;
             bool shouldAim = false;
             if (canAim && (wantsAdsInput || _inputBuffer.HasBuffered(BufferedCombatAction.AimDownSights, _simTime)))
             {

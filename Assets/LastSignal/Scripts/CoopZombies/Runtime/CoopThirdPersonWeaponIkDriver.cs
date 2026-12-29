@@ -277,7 +277,7 @@ namespace LastSignal.CoopZombies.Runtime
 
             if (_tacticalRigDriver != null)
             {
-                if (_tacticalRigDriver.LastTickFrame != Time.frameCount)
+                if (_tacticalRigDriver.LastTickFrame != Time.frameCount || _tacticalRigDriver.IsPostureDirty)
                     _tacticalRigDriver.TickRigImmediate(Time.deltaTime);
                 TacticalRigKinematicsResult rigRes = _tacticalRigDriver.CurrentKinematics;
                 CurrentAppliedSpinePitchDeg = rigRes.ClampedPitchDeg * TacticalRigKinematicsDomain.SpineAimWeight;

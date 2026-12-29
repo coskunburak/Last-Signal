@@ -25,6 +25,7 @@ namespace LastSignal.CoopZombies.Editor
         private const string MenuPath = "Last Signal/Coop Zombies/11. Build S018 Supply Box, Power-Ups, Audio & Validate";
         private const string PowerUpsPrefabsDir = "Assets/LastSignal/Prefabs/CoopZombies/PowerUps";
         private const string MaterialsDir = "Assets/LastSignal/Art/LowPolyArena/Materials";
+        private const string MeshesDir = "Assets/LastSignal/Art/LowPolyArena/Meshes";
         private const string ThemeCatalogPath = "Assets/LastSignal/Config/CoopPolygonThemeCatalog.asset";
         private const string AudioCatalogPath = "Assets/LastSignal/Audio/Config/CoopAudioCatalog.asset";
         private const string ArenaScenePath = "Assets/LastSignal/Scenes/Arena/CZ_Arena_AshCreek.unity";
@@ -92,6 +93,7 @@ namespace LastSignal.CoopZombies.Editor
             EnsureFolder("Assets/LastSignal/Prefabs/CoopZombies");
             EnsureFolder(PowerUpsPrefabsDir);
             EnsureFolder(MaterialsDir);
+            EnsureFolder(MeshesDir);
             EnsureFolder("Assets/LastSignal/Config");
             EnsureFolder("Assets/LastSignal/Audio");
             EnsureFolder(AudioOutputDir);
@@ -117,11 +119,21 @@ namespace LastSignal.CoopZombies.Editor
             Material carpenterMat = CreateOrUpdateLitMaterial("LP_PowerUp_Carpenter", urpLitShader, carpenterColor, 0.70f, carpenterColor * 1.55f, ref errorCount);
             Material powerSurgeMat = CreateOrUpdateLitMaterial("LP_PowerUp_PowerSurge", urpLitShader, powerSurgeColor, 0.70f, new Color(0.36f, 0.86f, 1.00f, 1f) * 1.55f, ref errorCount);
 
-            GameObject maxAmmoPrefab = BuildPowerUpOrbPrefab("PF_PowerUp_MaxAmmo", MaxAmmoPrefabPath, maxAmmoMat, maxAmmoColor);
-            GameObject doubleSignalPrefab = BuildPowerUpOrbPrefab("PF_PowerUp_DoubleSignal", DoubleSignalPrefabPath, doubleSignalMat, doubleSignalColor);
-            GameObject instaDismemberPrefab = BuildPowerUpOrbPrefab("PF_PowerUp_InstaDismember", InstaDismemberPrefabPath, instaDismemberMat, instaDismemberColor);
-            GameObject carpenterPrefab = BuildPowerUpOrbPrefab("PF_PowerUp_Carpenter", CarpenterPrefabPath, carpenterMat, carpenterColor);
-            GameObject powerSurgePrefab = BuildPowerUpOrbPrefab("PF_PowerUp_PowerSurge", PowerSurgePrefabPath, powerSurgeMat, powerSurgeColor);
+            Material maxAmmoBeamMat = CreateOrUpdateTransparentLitMaterial("LP_PowerUp_MaxAmmo_Beam", urpLitShader, maxAmmoColor, ref errorCount);
+            Material doubleSignalBeamMat = CreateOrUpdateTransparentLitMaterial("LP_PowerUp_DoubleSignal_Beam", urpLitShader, doubleSignalColor, ref errorCount);
+            Material instaDismemberBeamMat = CreateOrUpdateTransparentLitMaterial("LP_PowerUp_InstaDismember_Beam", urpLitShader, instaDismemberColor, ref errorCount);
+            Material carpenterBeamMat = CreateOrUpdateTransparentLitMaterial("LP_PowerUp_Carpenter_Beam", urpLitShader, carpenterColor, ref errorCount);
+            Material powerSurgeBeamMat = CreateOrUpdateTransparentLitMaterial("LP_PowerUp_PowerSurge_Beam", urpLitShader, new Color(0.36f, 0.86f, 1.00f, 1f), ref errorCount);
+
+            Mesh coreMesh = SaveOrUpdateMeshAsset($"{MeshesDir}/M_PowerUp_Core.asset", CoopProductionMeshFactory.BuildPowerUpCoreMesh());
+            Mesh ringMesh = SaveOrUpdateMeshAsset($"{MeshesDir}/M_PowerUp_Ring.asset", CoopProductionMeshFactory.BuildPowerUpRingMesh());
+            Mesh beamMesh = SaveOrUpdateMeshAsset($"{MeshesDir}/M_PowerUp_Beam.asset", CoopProductionMeshFactory.BuildPowerUpBeamMesh());
+
+            GameObject maxAmmoPrefab = BuildPowerUpOrbPrefab("PF_PowerUp_MaxAmmo", MaxAmmoPrefabPath, coreMesh, ringMesh, beamMesh, maxAmmoMat, maxAmmoBeamMat, maxAmmoColor);
+            GameObject doubleSignalPrefab = BuildPowerUpOrbPrefab("PF_PowerUp_DoubleSignal", DoubleSignalPrefabPath, coreMesh, ringMesh, beamMesh, doubleSignalMat, doubleSignalBeamMat, doubleSignalColor);
+            GameObject instaDismemberPrefab = BuildPowerUpOrbPrefab("PF_PowerUp_InstaDismember", InstaDismemberPrefabPath, coreMesh, ringMesh, beamMesh, instaDismemberMat, instaDismemberBeamMat, instaDismemberColor);
+            GameObject carpenterPrefab = BuildPowerUpOrbPrefab("PF_PowerUp_Carpenter", CarpenterPrefabPath, coreMesh, ringMesh, beamMesh, carpenterMat, carpenterBeamMat, carpenterColor);
+            GameObject powerSurgePrefab = BuildPowerUpOrbPrefab("PF_PowerUp_PowerSurge", PowerSurgePrefabPath, coreMesh, ringMesh, beamMesh, powerSurgeMat, powerSurgeBeamMat, powerSurgeColor);
 
             if (maxAmmoPrefab == null || doubleSignalPrefab == null || instaDismemberPrefab == null ||
                 carpenterPrefab == null || powerSurgePrefab == null)
@@ -202,43 +214,48 @@ namespace LastSignal.CoopZombies.Editor
             audioCatalog.ElectricTrapClips = LoadClips(ElectricTrapHumWavPath);
         }
 
-        private static GameObject BuildPowerUpOrbPrefab(string prefabName, string prefabPath, Material orbMat, Color lightColor)
+        private static GameObject BuildPowerUpOrbPrefab(
+            string prefabName,
+            string prefabPath,
+            Mesh coreMesh,
+            Mesh ringMesh,
+            Mesh beamMesh,
+            Material orbMat,
+            Material beamMat,
+            Color lightColor)
         {
             var root = new GameObject(prefabName);
             root.layer = 2;
 
             try
             {
-                // Low-poly orb core
-                GameObject core = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-                core.name = "OrbCore";
+                // Sculpted faceted octahedral energy core
+                var core = new GameObject("OrbCore");
                 core.layer = 2;
-                StripCollider(core);
                 core.transform.SetParent(root.transform, false);
                 core.transform.localPosition = Vector3.zero;
-                core.transform.localScale = new Vector3(0.46f, 0.46f, 0.46f);
+                core.transform.localScale = Vector3.one;
+                core.AddComponent<MeshFilter>().sharedMesh = coreMesh;
                 ConfigureRenderer(core, orbMat);
 
-                // Tilted geometric inner diamond silhouette
-                GameObject diamond = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                diamond.name = "OrbDiamond";
+                // Sculpted octagonal orbital containment ring
+                var diamond = new GameObject("OrbDiamond");
                 diamond.layer = 2;
-                StripCollider(diamond);
                 diamond.transform.SetParent(root.transform, false);
                 diamond.transform.localPosition = Vector3.zero;
-                diamond.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
-                diamond.transform.localScale = new Vector3(0.36f, 0.36f, 0.36f);
+                diamond.transform.localRotation = Quaternion.Euler(22f, 0f, 18f);
+                diamond.transform.localScale = Vector3.one;
+                diamond.AddComponent<MeshFilter>().sharedMesh = ringMesh;
                 ConfigureRenderer(diamond, orbMat);
 
-                // 1.8m vertical light pillar child (Unity cylinder height = 2.0 * scale.y)
-                GameObject pillar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                pillar.name = "LightPillar";
+                // 1.8m sleek translucent vertical light beam (scale.y=0.90 * height 2.0m = 1.8m)
+                var pillar = new GameObject("LightPillar");
                 pillar.layer = 2;
-                StripCollider(pillar);
                 pillar.transform.SetParent(root.transform, false);
                 pillar.transform.localPosition = new Vector3(0f, 0.25f, 0f);
-                pillar.transform.localScale = new Vector3(0.11f, 0.90f, 0.11f);
-                ConfigureRenderer(pillar, orbMat);
+                pillar.transform.localScale = new Vector3(0.075f, 0.90f, 0.075f);
+                pillar.AddComponent<MeshFilter>().sharedMesh = beamMesh;
+                ConfigureRenderer(pillar, beamMat != null ? beamMat : orbMat);
 
                 var lightGo = new GameObject("OrbPointLight");
                 lightGo.layer = 2;
@@ -259,11 +276,59 @@ namespace LastSignal.CoopZombies.Editor
             }
         }
 
+        private static Material CreateOrUpdateTransparentLitMaterial(
+            string matName,
+            Shader urpLitShader,
+            Color color,
+            ref int errorCount)
+        {
+            Material mat = CreateOrUpdateLitMaterial(
+                matName,
+                urpLitShader,
+                new Color(color.r, color.g, color.b, 0.22f),
+                0.20f,
+                color * 0.65f,
+                ref errorCount);
+            if (mat == null)
+                return null;
+
+            mat.SetFloat("_Surface", 1f);
+            mat.SetFloat("_Blend", 0f);
+            mat.SetFloat("_ZWrite", 0f);
+            mat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            mat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.renderQueue = (int)RenderQueue.Transparent;
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static Mesh SaveOrUpdateMeshAsset(string assetPath, Mesh sourceMesh)
+        {
+            Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(assetPath);
+            if (existing == null)
+            {
+                AssetDatabase.CreateAsset(sourceMesh, assetPath);
+                return sourceMesh;
+            }
+
+            existing.Clear(keepVertexLayout: false);
+            existing.name = sourceMesh.name;
+            existing.SetVertices(sourceMesh.vertices);
+            existing.subMeshCount = sourceMesh.subMeshCount;
+            for (int s = 0; s < sourceMesh.subMeshCount; s++)
+                existing.SetTriangles(sourceMesh.GetTriangles(s), s);
+            existing.SetNormals(sourceMesh.normals);
+            existing.bounds = sourceMesh.bounds;
+            EditorUtility.SetDirty(existing);
+            Object.DestroyImmediate(sourceMesh);
+            return existing;
+        }
+
         private static void ConfigureRenderer(GameObject go, Material mat)
         {
-            Renderer rend = go.GetComponent<Renderer>();
-            if (rend == null)
-                return;
+            Renderer rend = go.GetComponent<Renderer>() ?? go.AddComponent<MeshRenderer>();
             rend.shadowCastingMode = ShadowCastingMode.Off;
             if (mat != null)
                 rend.sharedMaterial = mat;

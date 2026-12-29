@@ -269,7 +269,11 @@ namespace LastSignal.CoopZombies.Runtime
             if (_lowPassFilter == null)
                 _lowPassFilter = gameObject.AddComponent<AudioLowPassFilter>();
 
-            _lowPassFilter.cutoffFrequency = AcousticOcclusionAndRoutingDomain.ClearCutoffHz;
+            if (_lowPassFilter != null)
+            {
+                _lowPassFilter.cutoffFrequency = AcousticOcclusionAndRoutingDomain.ClearCutoffHz;
+                _lowPassFilter.enabled = false;
+            }
         }
 
         private void SampleOcclusion(Vector3 listenerPosition)
@@ -330,7 +334,15 @@ namespace LastSignal.CoopZombies.Runtime
             }
 #endif
             if (_lowPassFilter != null)
-                _lowPassFilter.cutoffFrequency = _currentCutoffHz;
+            {
+                bool shouldEnable = _currentCutoffHz < AcousticOcclusionAndRoutingDomain.ClearCutoffHz - 10f;
+                int sampleRate = AudioSettings.outputSampleRate;
+                float nyquistSafeMax = sampleRate > 0 ? Mathf.Max(800f, sampleRate * 0.45f) : AcousticOcclusionAndRoutingDomain.ClearCutoffHz;
+                _lowPassFilter.enabled = shouldEnable;
+                _lowPassFilter.cutoffFrequency = shouldEnable
+                    ? Mathf.Min(_currentCutoffHz, nyquistSafeMax)
+                    : AcousticOcclusionAndRoutingDomain.ClearCutoffHz;
+            }
         }
 
         private static Vector3 ResolveListenerPosition()

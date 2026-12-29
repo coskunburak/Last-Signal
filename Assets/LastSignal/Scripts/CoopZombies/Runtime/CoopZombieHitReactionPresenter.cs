@@ -158,6 +158,8 @@ namespace LastSignal.CoopZombies.Runtime
 
             if (!isLethal)
                 ApplyHitReaction(in plan, bulletDirectionWorld);
+            else
+                CancelFlinchForDeath();
 
             CoopPriorityAudioDirector.Instance?.PlaySpatialFleshImpact(hitPoint, hitZone, isLethal);
 
@@ -233,8 +235,9 @@ namespace LastSignal.CoopZombies.Runtime
 
             for (int i = 0; i < _allColliders.Length; i++)
             {
-                if (_allColliders[i] != null)
-                    _allColliders[i].enabled = false;
+                Collider col = _allColliders[i];
+                if (col != null && !CoopZombieRagdollBuilder.IsRagdollCollider(col))
+                    col.enabled = false;
             }
         }
 
@@ -245,8 +248,14 @@ namespace LastSignal.CoopZombies.Runtime
 
             for (int i = 0; i < _allColliders.Length; i++)
             {
-                if (_allColliders[i] != null)
-                    _allColliders[i].enabled = true;
+                Collider col = _allColliders[i];
+                if (col == null)
+                    continue;
+
+                if (CoopZombieRagdollBuilder.IsRagdollCollider(col))
+                    col.enabled = false;
+                else
+                    col.enabled = true;
             }
         }
 
@@ -274,6 +283,17 @@ namespace LastSignal.CoopZombies.Runtime
 
             ReleaseMicroHitStop();
             _reactionDomain.Reset();
+        }
+
+        public void CancelFlinchForDeath()
+        {
+            _flinchActive = false;
+            _currentSpinePitch = 0f;
+            _currentSpineYaw = 0f;
+            _currentHeadPitch = 0f;
+            _currentLeftArmYaw = 0f;
+            _currentRightArmYaw = 0f;
+            ReleaseMicroHitStop();
         }
 
         private void Update()

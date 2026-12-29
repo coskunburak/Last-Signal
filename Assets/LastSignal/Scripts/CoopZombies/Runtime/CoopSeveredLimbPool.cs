@@ -18,13 +18,29 @@ namespace LastSignal.CoopZombies.Runtime
 
         private const int LimbLayer = 2; // Ignore Raycast
         private const int FloorProbeMask = ~((1 << 2) | (1 << 29));
-        private const float GravityMps2 = 18.0f;
+        private const float LimbSleepSpeedSq = 0.04f;
+        private const float LimbMinSettleDelaySec = 0.45f;
 
         private static readonly ProfilerMarker StepMarker = new ProfilerMarker("LastSignal.Combat.SeveredLimbPoolStep");
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
 
         public static CoopSeveredLimbPool Instance { get; private set; }
+
+        public static CoopSeveredLimbPool EnsureInstance()
+        {
+            if (Instance != null)
+                return Instance;
+
+            Instance = FindAnyObjectByType<CoopSeveredLimbPool>();
+            if (Instance == null)
+            {
+                var go = new GameObject("CoopSeveredLimbPool");
+                Instance = go.AddComponent<CoopSeveredLimbPool>();
+            }
+            Instance.Initialize(Instance._themeCatalog);
+            return Instance;
+        }
 
         [SerializeField] private CoopPolygonThemeCatalog _themeCatalog;
 
@@ -35,10 +51,12 @@ namespace LastSignal.CoopZombies.Runtime
             public MeshFilter MeshFilter;
             public MeshRenderer Renderer;
             public BoxCollider Collider;
+            public Rigidbody Body;
             public MaterialPropertyBlock Block;
             public Vector3 Velocity;
             public Vector3 AngularVelocity;
             public float HalfHeight;
+            public float AgeSec;
             public bool Settled;
         }
 
@@ -51,6 +69,9 @@ namespace LastSignal.CoopZombies.Runtime
         private Mesh _legMesh;
         private Material _sharedMaterial;
         private Material _ownedMaterial;
+        private Material _wetFleshCapMaterial;
+        private Material[] _sharedSubmeshMaterials;
+        private PhysicsMaterial _limbPhysMaterial;
 
         private bool _isInitialized;
         private bool _isSubscribed;
@@ -120,12 +141,25 @@ namespace LastSignal.CoopZombies.Runtime
 
             BuildFacetedFractureMeshes();
             ResolveSharedMaterial(_themeCatalog);
+            EnsureLimbLayerAndMaterial();
 
             _onSlotExpired = slot =>
             {
                 slot.Velocity = Vector3.zero;
                 slot.AngularVelocity = Vector3.zero;
+                slot.AgeSec = 0f;
                 slot.Settled = false;
+                if (slot.Body != null)
+                {
+                    if (!slot.Body.isKinematic)
+                    {
+                        slot.Body.linearVelocity = Vector3.zero;
+                        slot.Body.angularVelocity = Vector3.zero;
+                    }
+                    slot.Body.isKinematic = true;
+                    slot.Body.useGravity = false;
+                    slot.Body.Sleep();
+                }
                 if (slot.Collider != null)
                     slot.Collider.enabled = false;
                 if (slot.Root != null)
@@ -216,13 +250,6 @@ namespace LastSignal.CoopZombies.Runtime
             Mesh chunkMesh = SelectChunkMesh(dismemberFlag, out float halfHeight, out Vector3 colliderSize);
             slot.MeshFilter.sharedMesh = chunkMesh;
             slot.HalfHeight = halfHeight;
-            if (slot.Collider != null)
-            {
-                slot.Collider.center = Vector3.zero;
-                slot.Collider.size = colliderSize;
-                slot.Collider.isTrigger = true;
-                slot.Collider.enabled = false;
-            }
 
             slot.Transform.SetPositionAndRotation(worldPos, worldRot);
 
@@ -235,30 +262,111 @@ namespace LastSignal.CoopZombies.Runtime
                 3.0f);
             bool isLegSever = (dismemberFlag & DismemberFlags.AllLegs) != 0;
             float speedScale = isLegSever
-                ? Mathf.Clamp((3.5f + 1.5f * DeterministicBallisticsPrng.NextUnitFloat(ref seed)) * clampedImpulse, 3.5f, 5.5f)
-                : (2.6f + 0.6f * DeterministicBallisticsPrng.NextUnitFloat(ref seed)) * clampedImpulse;
-            float upwardBoost = 2.1f * Mathf.Lerp(1.0f, clampedImpulse, 0.55f);
+                ? Mathf.Clamp((3.5f + 1.5f * DeterministicBallisticsPrng.NextUnitFloat(ref seed)) * clampedImpulse, 3.5f, 8.5f)
+                : (2.6f + 0.8f * DeterministicBallisticsPrng.NextUnitFloat(ref seed)) * clampedImpulse;
+            float upwardBoost = 2.4f * Mathf.Lerp(1.0f, clampedImpulse, 0.55f);
             Vector3 lateral = Vector3.Cross(Vector3.up, dir);
             if (lateral.sqrMagnitude < 0.0001f)
                 lateral = Vector3.right;
             else
                 lateral.Normalize();
 
-            slot.Velocity = dir * speedScale + lateral * (0.45f * lateralSign * clampedImpulse) + Vector3.up * upwardBoost;
+            slot.Velocity = dir * speedScale + lateral * (0.55f * lateralSign * clampedImpulse) + Vector3.up * upwardBoost;
             slot.AngularVelocity = new Vector3(
-                260f * lateralSign * clampedImpulse,
-                340f * clampedImpulse,
-                -210f * lateralSign * clampedImpulse);
+                280f * lateralSign * clampedImpulse,
+                360f * clampedImpulse,
+                -220f * lateralSign * clampedImpulse);
+            slot.AgeSec = 0f;
             slot.Settled = false;
             LastSpawnedVelocity = slot.Velocity;
 
-            slot.Block.SetColor(BaseColorId, archetypeTint);
-            slot.Block.SetColor(ColorId, archetypeTint);
-            slot.Renderer.SetPropertyBlock(slot.Block);
+            var necroticSlate = new Color(0.24f, 0.25f, 0.22f, 1f);
+            Color blended = Color.Lerp(archetypeTint, necroticSlate, 0.55f);
+            var safeTint = new Color(
+                Mathf.Clamp(blended.r, 0f, 0.42f),
+                Mathf.Clamp(blended.g, 0f, 0.42f),
+                Mathf.Clamp(blended.b, 0f, 0.42f),
+                1f);
+            slot.Block.SetColor(BaseColorId, safeTint);
+            slot.Block.SetColor(ColorId, safeTint);
+            slot.Renderer.SetPropertyBlock(slot.Block, 0);
             slot.Root.SetActive(true);
+
+            if (slot.Collider != null)
+            {
+                slot.Collider.center = Vector3.zero;
+                slot.Collider.size = colliderSize;
+                slot.Collider.isTrigger = false;
+                slot.Collider.enabled = true;
+            }
+
+            if (slot.Body != null)
+            {
+                slot.Body.isKinematic = false;
+                slot.Body.useGravity = true;
+                slot.Body.linearVelocity = slot.Velocity;
+                slot.Body.angularVelocity = slot.AngularVelocity * Mathf.Deg2Rad;
+                slot.Body.WakeUp();
+            }
 
             spawnedRoot = slot.Root;
             return true;
+        }
+
+        public int ApplyExplosionImpulse(Vector3 blastCenter, float blastRadiusMeters, float maxLaunchSpeedMps)
+        {
+            if (!_isInitialized || _pool == null || _pool.ActiveCount == 0)
+                return 0;
+
+            int blastedCount = 0;
+            Float3 centerDomain = new Float3(blastCenter.x, blastCenter.y, blastCenter.z);
+            for (int i = 0; i < MaxSeveredLimbs; i++)
+            {
+                if (!_pool.IsSlotActive(i))
+                    continue;
+
+                LimbChunkSlot slot = _pool.GetItem(i);
+                if (slot == null || slot.Root == null || !slot.Root.activeSelf)
+                    continue;
+
+                Vector3 pos = slot.Transform.position;
+                Float3 velDomain = ExplosivePhysicsDomain.ComputeCorpseOrLimbBlastVelocity(
+                    new Float3(pos.x, pos.y, pos.z),
+                    in centerDomain,
+                    blastRadiusMeters,
+                    maxLaunchSpeedMps,
+                    ExplosivePhysicsDomain.DefaultFragUpwardLiftMps * 0.9f,
+                    multiplier: 1.15f);
+
+                if (velDomain.MagnitudeSquared <= 0.01f)
+                    continue;
+
+                Vector3 launchVel = new Vector3(velDomain.X, velDomain.Y, velDomain.Z);
+                Vector3 angularVelDeg = new Vector3(launchVel.z * 90f, 380f, -launchVel.x * 90f);
+                slot.Velocity = launchVel;
+                slot.AngularVelocity = angularVelDeg;
+                slot.AgeSec = 0f;
+                slot.Settled = false;
+
+                if (slot.Collider != null)
+                {
+                    slot.Collider.isTrigger = false;
+                    slot.Collider.enabled = true;
+                }
+
+                if (slot.Body != null)
+                {
+                    slot.Body.isKinematic = false;
+                    slot.Body.useGravity = true;
+                    slot.Body.linearVelocity = launchVel;
+                    slot.Body.angularVelocity = angularVelDeg * Mathf.Deg2Rad;
+                    slot.Body.WakeUp();
+                }
+
+                blastedCount++;
+            }
+
+            return blastedCount;
         }
 
         public void StepSimulation(float dt)
@@ -299,46 +407,25 @@ namespace LastSignal.CoopZombies.Runtime
                     if (slot.Settled)
                         continue;
 
-                    slot.Velocity.y -= GravityMps2 * clampedDt;
-                    Vector3 motion = slot.Velocity * clampedDt;
-                    float dist = motion.magnitude;
-
-                    if (dist > 0.0001f && slot.Velocity.y <= 0.25f)
+                    slot.AgeSec += clampedDt;
+                    if (slot.Body != null && !slot.Body.isKinematic)
                     {
-                        Vector3 probeOrigin = slot.Transform.position + Vector3.up * 0.05f;
-                        int hitCount = Physics.RaycastNonAlloc(
-                            probeOrigin,
-                            motion / dist,
-                            _floorHits,
-                            dist + slot.HalfHeight + 0.06f,
-                            FloorProbeMask,
-                            QueryTriggerInteraction.Ignore);
-
-                        if (TrySelectClosestWorldFloorHit(hitCount, out RaycastHit hit))
+                        if (slot.AgeSec >= LimbMinSettleDelaySec &&
+                            slot.Body.linearVelocity.sqrMagnitude < LimbSleepSpeedSq &&
+                            slot.Body.angularVelocity.sqrMagnitude < LimbSleepSpeedSq)
                         {
-                            Vector3 landedPos = hit.point + hit.normal * slot.HalfHeight;
-                            if (Mathf.Abs(slot.Velocity.y) > 2.0f)
-                            {
-                                slot.Transform.position = landedPos;
-                                slot.Velocity = new Vector3(
-                                    slot.Velocity.x * 0.35f,
-                                    Mathf.Abs(slot.Velocity.y) * 0.28f,
-                                    slot.Velocity.z * 0.35f);
-                                slot.AngularVelocity *= 0.45f;
-                            }
-                            else
-                            {
-                                slot.Transform.position = landedPos;
-                                slot.Velocity = Vector3.zero;
-                                slot.AngularVelocity = Vector3.zero;
-                                slot.Settled = true;
-                            }
-                            continue;
+                            slot.Body.linearVelocity = Vector3.zero;
+                            slot.Body.angularVelocity = Vector3.zero;
+                            slot.Body.isKinematic = true;
+                            slot.Body.useGravity = false;
+                            slot.Body.Sleep();
+                            slot.Settled = true;
                         }
                     }
-
-                    slot.Transform.position += motion;
-                    slot.Transform.Rotate(slot.AngularVelocity * clampedDt, Space.Self);
+                    else
+                    {
+                        slot.Settled = true;
+                    }
                 }
             }
         }
@@ -416,13 +503,26 @@ namespace LastSignal.CoopZombies.Runtime
             mf.sharedMesh = _armMesh;
 
             var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = _sharedMaterial;
+            if (_sharedSubmeshMaterials != null)
+                mr.sharedMaterials = _sharedSubmeshMaterials;
+            else
+                mr.sharedMaterial = _sharedMaterial;
             mr.shadowCastingMode = ShadowCastingMode.Off;
             mr.receiveShadows = false;
 
             var box = go.AddComponent<BoxCollider>();
-            box.isTrigger = true;
+            box.isTrigger = false;
+            box.sharedMaterial = _limbPhysMaterial;
             box.enabled = false;
+
+            var rb = go.AddComponent<Rigidbody>();
+            rb.mass = 2.6f;
+            rb.linearDamping = 0.28f;
+            rb.angularDamping = 0.45f;
+            rb.useGravity = false;
+            rb.isKinematic = true;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+            rb.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
 
             go.SetActive(false);
 
@@ -433,148 +533,80 @@ namespace LastSignal.CoopZombies.Runtime
                 MeshFilter = mf,
                 Renderer = mr,
                 Collider = box,
+                Body = rb,
                 Block = new MaterialPropertyBlock(),
                 HalfHeight = 0.10f
             };
         }
 
+        private void EnsureLimbLayerAndMaterial()
+        {
+            Physics.IgnoreLayerCollision(LimbLayer, LimbLayer, true);
+            Physics.IgnoreLayerCollision(LimbLayer, CoopZombieRagdollBuilder.EnemyHitRegionLayer, true);
+            Physics.IgnoreLayerCollision(LimbLayer, CoopZombieRagdollBuilder.ZombieRagdollLayer, true);
+            Physics.IgnoreLayerCollision(LimbLayer, CoopZombieRagdollBuilder.ViewModelLayer, true);
+            Physics.IgnoreLayerCollision(LimbLayer, CoopZombieRagdollBuilder.FirstPersonViewModelLayer, true);
+            Physics.IgnoreLayerCollision(LimbLayer, CoopZombieRagdollBuilder.ThirdPersonLocalBodyLayer, true);
+
+            if (_limbPhysMaterial == null)
+            {
+                _limbPhysMaterial = new PhysicsMaterial("SeveredLimbPhysMat")
+                {
+                    dynamicFriction = 0.50f,
+                    staticFriction = 0.58f,
+                    bounciness = 0.36f,
+                    frictionCombine = PhysicsMaterialCombine.Average,
+                    bounceCombine = PhysicsMaterialCombine.Average
+                };
+            }
+        }
+
         private void ResolveSharedMaterial(CoopPolygonThemeCatalog catalog)
         {
-            if (_sharedMaterial != null)
-                return;
-
-            if (catalog != null)
-            {
-                _ownedMaterial = catalog.CreateRuntimeLitMaterial(Color.white, 0.18f);
-                _sharedMaterial = _ownedMaterial;
-                return;
-            }
-
             Shader shader = Shader.Find("Universal Render Pipeline/Lit")
                 ?? (GraphicsSettings.currentRenderPipeline != null ? GraphicsSettings.currentRenderPipeline.defaultShader : null)
                 ?? Shader.Find("Universal Render Pipeline/Unlit")
                 ?? Shader.Find("Standard");
 
-            _ownedMaterial = new Material(shader);
-            _ownedMaterial.SetColor(BaseColorId, Color.white);
-            if (_ownedMaterial.HasProperty("_Smoothness"))
-                _ownedMaterial.SetFloat("_Smoothness", 0.18f);
-            _sharedMaterial = _ownedMaterial;
+            if (_sharedMaterial == null)
+            {
+                if (catalog != null)
+                {
+                    _ownedMaterial = catalog.CreateRuntimeLitMaterial(Color.white, 0.18f);
+                    _sharedMaterial = _ownedMaterial;
+                }
+                else
+                {
+                    _ownedMaterial = new Material(shader);
+                    _ownedMaterial.SetColor(BaseColorId, Color.white);
+                    if (_ownedMaterial.HasProperty("_Smoothness"))
+                        _ownedMaterial.SetFloat("_Smoothness", 0.18f);
+                    _sharedMaterial = _ownedMaterial;
+                }
+            }
+
+            if (_wetFleshCapMaterial == null)
+            {
+                Color crimsonFlesh = new Color(0.38f, 0.025f, 0.025f, 1f);
+                _wetFleshCapMaterial = catalog != null
+                    ? catalog.CreateRuntimeLitMaterial(crimsonFlesh, 0.85f)
+                    : new Material(shader);
+                _wetFleshCapMaterial.SetColor(BaseColorId, crimsonFlesh);
+                if (_wetFleshCapMaterial.HasProperty(ColorId))
+                    _wetFleshCapMaterial.SetColor(ColorId, crimsonFlesh);
+                if (_wetFleshCapMaterial.HasProperty("_Smoothness"))
+                    _wetFleshCapMaterial.SetFloat("_Smoothness", 0.85f);
+                _wetFleshCapMaterial.hideFlags = HideFlags.HideAndDontSave;
+            }
+
+            _sharedSubmeshMaterials = new[] { _sharedMaterial, _wetFleshCapMaterial };
         }
 
         private void BuildFacetedFractureMeshes()
         {
-            // Head chunk: faceted cranium + jagged neck fracture bevel (~0.26 x 0.28 x 0.28 m)
-            _headMesh = BuildFacetedChunkMesh(
-                "CoopSeveredHeadChunkMesh",
-                sides: 6,
-                yLevels: new[] { -0.14f, -0.05f, 0.08f, 0.14f },
-                radiiX: new[] { 0.085f, 0.125f, 0.130f, 0.075f },
-                radiiZ: new[] { 0.095f, 0.135f, 0.140f, 0.080f },
-                midBendZ: 0.015f,
-                bottomSlantY: 0.025f);
-
-            // Arm chunk: slender tapered forearm/bicep fracture prism (~0.14 x 0.42 x 0.14 m)
-            _armMesh = BuildFacetedChunkMesh(
-                "CoopSeveredArmChunkMesh",
-                sides: 5,
-                yLevels: new[] { -0.21f, -0.04f, 0.12f, 0.21f },
-                radiiX: new[] { 0.045f, 0.062f, 0.070f, 0.052f },
-                radiiZ: new[] { 0.045f, 0.060f, 0.068f, 0.050f },
-                midBendZ: 0.020f,
-                bottomSlantY: 0.032f);
-
-            // Leg chunk: thicker bent thigh/shin fracture chunk (~0.18 x 0.52 x 0.19 m)
-            _legMesh = BuildFacetedChunkMesh(
-                "CoopSeveredLegChunkMesh",
-                sides: 6,
-                yLevels: new[] { -0.26f, -0.06f, 0.11f, 0.26f },
-                radiiX: new[] { 0.058f, 0.082f, 0.092f, 0.072f },
-                radiiZ: new[] { 0.065f, 0.088f, 0.098f, 0.076f },
-                midBendZ: -0.035f,
-                bottomSlantY: 0.040f);
-        }
-
-        private static Mesh BuildFacetedChunkMesh(
-            string meshName,
-            int sides,
-            float[] yLevels,
-            float[] radiiX,
-            float[] radiiZ,
-            float midBendZ,
-            float bottomSlantY)
-        {
-            int ringCount = yLevels.Length;
-            Vector3[,] rings = new Vector3[ringCount, sides];
-
-            for (int r = 0; r < ringCount; r++)
-            {
-                float bendZ = (r == 1 || r == 2) ? midBendZ : 0f;
-                for (int s = 0; s < sides; s++)
-                {
-                    float angle = (s / (float)sides) * Mathf.PI * 2f;
-                    float cos = Mathf.Cos(angle);
-                    float sin = Mathf.Sin(angle);
-                    float slant = (r == 0) ? cos * bottomSlantY : 0f;
-                    rings[r, s] = new Vector3(
-                        cos * radiiX[r],
-                        yLevels[r] + slant,
-                        sin * radiiZ[r] + bendZ);
-                }
-            }
-
-            // Flat-shaded triangles: side quads + bottom cap + top cap
-            int sideTriCount = (ringCount - 1) * sides * 2;
-            int capTriCount = sides * 2;
-            int totalTris = sideTriCount + capTriCount;
-            Vector3[] vertices = new Vector3[totalTris * 3];
-            int[] triangles = new int[totalTris * 3];
-            int v = 0;
-
-            for (int r = 0; r < ringCount - 1; r++)
-            {
-                for (int s = 0; s < sides; s++)
-                {
-                    int next = (s + 1) % sides;
-                    Vector3 b0 = rings[r, s];
-                    Vector3 b1 = rings[r, next];
-                    Vector3 t0 = rings[r + 1, s];
-                    Vector3 t1 = rings[r + 1, next];
-
-                    AddTri(vertices, triangles, ref v, b0, b1, t1);
-                    AddTri(vertices, triangles, ref v, b0, t1, t0);
-                }
-            }
-
-            Vector3 bottomCenter = new Vector3(0f, yLevels[0], 0f);
-            Vector3 topCenter = new Vector3(0f, yLevels[ringCount - 1], 0f);
-
-            for (int s = 0; s < sides; s++)
-            {
-                int next = (s + 1) % sides;
-                AddTri(vertices, triangles, ref v, bottomCenter, rings[0, s], rings[0, next]);
-                AddTri(vertices, triangles, ref v, topCenter, rings[ringCount - 1, next], rings[ringCount - 1, s]);
-            }
-
-            var mesh = new Mesh { name = meshName };
-            mesh.SetVertices(vertices);
-            mesh.SetTriangles(triangles, 0);
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            return mesh;
-        }
-
-        private static void AddTri(Vector3[] vertices, int[] triangles, ref int v, Vector3 a, Vector3 b, Vector3 c)
-        {
-            vertices[v] = a;
-            triangles[v] = v;
-            v++;
-            vertices[v] = b;
-            triangles[v] = v;
-            v++;
-            vertices[v] = c;
-            triangles[v] = v;
-            v++;
+            _headMesh = CoopProductionMeshFactory.BuildSeveredHeadFragmentMesh();
+            _armMesh = CoopProductionMeshFactory.BuildSeveredArmLimbMesh();
+            _legMesh = CoopProductionMeshFactory.BuildSeveredLegLimbMesh();
         }
 
         private void OnReducedGoreChanged(bool reducedGore)
@@ -614,7 +646,9 @@ namespace LastSignal.CoopZombies.Runtime
             DestroyUnityObject(ref _armMesh);
             DestroyUnityObject(ref _legMesh);
             DestroyUnityObject(ref _ownedMaterial);
+            DestroyUnityObject(ref _wetFleshCapMaterial);
             _sharedMaterial = null;
+            _sharedSubmeshMaterials = null;
         }
 
         private static void DestroyUnityObject<T>(ref T obj) where T : UnityEngine.Object

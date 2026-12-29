@@ -7,7 +7,9 @@ namespace LastSignal.CoopZombies.Domain
         SignalHuskRoar = 2,
         HowlerScream = 3,
         ZombieHeavyHit = 4,
-        ExfilArrivalRumble = 5
+        ExfilArrivalRumble = 5,
+        BarricadePlankSlam = 6,
+        BarricadePlankTear = 7
     }
 
     public readonly struct SpatialImpulseSpec
@@ -43,7 +45,7 @@ namespace LastSignal.CoopZombies.Domain
         public const float MaxRotationDegrees = 4.5f;
         public const float AdsAttenuationMultiplier = 0.55f;
         public const float AdsAttenuationThreshold = 0.5f;
-        public const int KindCount = 6;
+        public const int KindCount = 8;
 
         private readonly float[] _lastTriggerTimes = new float[KindCount];
 
@@ -68,6 +70,10 @@ namespace LastSignal.CoopZombies.Domain
                     return new SpatialImpulseSpec(kind, 0.65f, 4f, 0.18f, 0.12f);
                 case SpatialImpulseKind.ExfilArrivalRumble:
                     return new SpatialImpulseSpec(kind, 0.50f, 50f, 0.85f, 0.40f);
+                case SpatialImpulseKind.BarricadePlankSlam:
+                    return new SpatialImpulseSpec(kind, 0.42f, 5.5f, 0.16f, 0.07f);
+                case SpatialImpulseKind.BarricadePlankTear:
+                    return new SpatialImpulseSpec(kind, 0.56f, 7.5f, 0.20f, 0.10f);
                 default:
                     return default;
             }

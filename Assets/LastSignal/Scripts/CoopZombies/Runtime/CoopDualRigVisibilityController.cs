@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using LastSignal.CoopZombies.Domain;
 using UnityEngine;
@@ -41,14 +42,23 @@ namespace LastSignal.CoopZombies.Runtime
         private DualRigVisibilityPlan _currentPlan;
         private bool _isLocalOwner = true;
         private bool _isThirdPersonDebugActive;
+        private bool _isFirstPersonAdsOverride;
+        private bool _isCameraTooCloseHideBody;
         private bool _isDeadOrSpectating;
         private bool _isFlashlightEnabled;
         private bool _hasAppliedState;
+        private bool _isRenderPipelineSubscribed;
+        private bool _temporarilyVisibleForSceneView;
+        private Action<ScriptableRenderContext, Camera> _onBeginCameraRendering;
+        private Action<ScriptableRenderContext, Camera> _onEndCameraRendering;
 
         public DualRigPresentationMode CurrentMode => _currentMode;
         public DualRigVisibilityPlan CurrentPlan => _currentPlan;
         public bool IsLocalOwner => _isLocalOwner;
         public bool IsThirdPersonDebugActive => _isThirdPersonDebugActive;
+        public bool IsFirstPersonAdsOverrideActive => _isFirstPersonAdsOverride;
+        public bool IsCameraTooCloseHideBody => _isCameraTooCloseHideBody;
+        public bool IsThirdPersonPresentationActive => _isThirdPersonDebugActive && !_isFirstPersonAdsOverride;
         public bool IsDeadOrSpectating => _isDeadOrSpectating;
         public bool IsFlashlightEnabled => _isFlashlightEnabled;
         public Transform FpRoot => _fpRoot;
@@ -61,6 +71,7 @@ namespace LastSignal.CoopZombies.Runtime
         private void Awake()
         {
             CoopDualRigLayers.EnsureInitialized();
+            EnsureRenderPipelineDelegates();
             if (_overclockOverlay == null)
                 TryGetComponent(out _overclockOverlay);
             _currentPlan = DualRigVisibilityDomain.Resolve(
@@ -70,33 +81,123 @@ namespace LastSignal.CoopZombies.Runtime
                 _isFlashlightEnabled);
         }
 
+        private void OnEnable()
+        {
+            SubscribeRenderPipelineCallbacks();
+        }
+
         private void Update()
         {
+            if (!_isLocalOwner || _isDeadOrSpectating)
+                return;
+
+            Keyboard kb = Keyboard.current;
+            if (kb == null)
+                return;
+
+            bool overlayBlocked = _overclockOverlay != null && _overclockOverlay.IsOpen;
+            bool togglePressed = !overlayBlocked && kb.vKey.wasPressedThisFrame;
+
 #if UNITY_EDITOR || DEVELOPMENT_BUILD
-            if (_enableF5DebugToggle && _isLocalOwner && !_isDeadOrSpectating)
+            if (!togglePressed && _enableF5DebugToggle)
             {
-                Keyboard kb = Keyboard.current;
-                if (kb != null)
-                {
-                    bool togglePressed = kb.f5Key.wasPressedThisFrame
-                        || (kb.digit5Key.wasPressedThisFrame && (_overclockOverlay == null || !_overclockOverlay.IsOpen));
-                    if (togglePressed)
-                        ToggleThirdPersonDebug();
-                }
+                togglePressed = kb.f5Key.wasPressedThisFrame
+                    || (kb.digit5Key.wasPressedThisFrame && !overlayBlocked);
             }
 #endif
+
+            if (togglePressed)
+                ToggleThirdPersonDebug();
         }
 
         private void OnDisable()
         {
+            UnsubscribeRenderPipelineCallbacks();
+            RestoreVisibilityAfterCamera();
             _isThirdPersonDebugActive = false;
+            _isFirstPersonAdsOverride = false;
+            _isCameraTooCloseHideBody = false;
         }
 
         private void OnDestroy()
         {
+            UnsubscribeRenderPipelineCallbacks();
+            RestoreVisibilityAfterCamera();
             _fpRenderers.Clear();
             _fpSecondaryScratch.Clear();
             _tpRenderers.Clear();
+        }
+
+        /// <summary>
+        /// Temporarily switches 3P ShadowsOnly renderers to ShadowCastingMode.On when rendering Unity Scene View,
+        /// so the full 3D survivor remains visible in the Scene viewport while 1P Game camera keeps ShadowsOnly.
+        /// Zero steady-state GC allocations.
+        /// </summary>
+        public void PrepareVisibilityForCamera(Camera cam)
+        {
+            if (cam == null
+                || cam.cameraType != CameraType.SceneView
+                || !_hasAppliedState
+                || !_currentPlan.TpRigActive
+                || _currentPlan.TpShadowPolicy != RigShadowPolicy.ShadowsOnly)
+            {
+                return;
+            }
+
+            _temporarilyVisibleForSceneView = true;
+            ApplyShadowPolicy(_tpRenderers, ShadowCastingMode.On, receiveShadows: true);
+        }
+
+        /// <summary>
+        /// Restores the Game camera shadow policy immediately after Scene View rendering completes.
+        /// </summary>
+        public void RestoreVisibilityAfterCamera()
+        {
+            if (!_temporarilyVisibleForSceneView)
+                return;
+
+            _temporarilyVisibleForSceneView = false;
+            bool hideTpRenderersForCloseWall = _isCameraTooCloseHideBody
+                && _currentPlan.TpShadowPolicy == RigShadowPolicy.On
+                && !_isFirstPersonAdsOverride;
+            ShadowCastingMode tpShadow = hideTpRenderersForCloseWall
+                ? ShadowCastingMode.ShadowsOnly
+                : ToUnityShadowMode(_currentPlan.TpShadowPolicy);
+            bool tpReceiveShadows = !hideTpRenderersForCloseWall && _currentPlan.TpShadowPolicy == RigShadowPolicy.On;
+            ApplyShadowPolicy(_tpRenderers, tpShadow, tpReceiveShadows);
+        }
+
+        private void EnsureRenderPipelineDelegates()
+        {
+            if (_onBeginCameraRendering == null)
+                _onBeginCameraRendering = (_, cam) => PrepareVisibilityForCamera(cam);
+            if (_onEndCameraRendering == null)
+                _onEndCameraRendering = (_, _) => RestoreVisibilityAfterCamera();
+        }
+
+        private void SubscribeRenderPipelineCallbacks()
+        {
+#if UNITY_EDITOR
+            if (_isRenderPipelineSubscribed)
+                return;
+
+            EnsureRenderPipelineDelegates();
+            RenderPipelineManager.beginCameraRendering += _onBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering += _onEndCameraRendering;
+            _isRenderPipelineSubscribed = true;
+#endif
+        }
+
+        private void UnsubscribeRenderPipelineCallbacks()
+        {
+            if (!_isRenderPipelineSubscribed)
+                return;
+
+            if (_onBeginCameraRendering != null)
+                RenderPipelineManager.beginCameraRendering -= _onBeginCameraRendering;
+            if (_onEndCameraRendering != null)
+                RenderPipelineManager.endCameraRendering -= _onEndCameraRendering;
+            _isRenderPipelineSubscribed = false;
         }
 
         /// <summary>
@@ -190,19 +291,65 @@ namespace LastSignal.CoopZombies.Runtime
             _isDeadOrSpectating = isDeadOrSpectating;
             _isFlashlightEnabled = isFlashlightEnabled;
 
+            if (!_isThirdPersonDebugActive)
+            {
+                _isFirstPersonAdsOverride = false;
+                _isCameraTooCloseHideBody = false;
+            }
+            if (_isFirstPersonAdsOverride)
+                _isCameraTooCloseHideBody = false;
+
+            bool effectiveTp = _isThirdPersonDebugActive && !_isFirstPersonAdsOverride;
             _currentMode = DualRigVisibilityDomain.ResolvePresentationMode(
                 _isLocalOwner,
-                _isThirdPersonDebugActive,
+                effectiveTp,
                 _isDeadOrSpectating);
             _currentPlan = DualRigVisibilityDomain.Resolve(
                 _isLocalOwner,
-                _isThirdPersonDebugActive,
+                effectiveTp,
                 _isDeadOrSpectating,
                 _isFlashlightEnabled);
             _hasAppliedState = true;
 
             ApplyResolvedPlan();
             return _currentPlan;
+        }
+
+        public DualRigVisibilityPlan SetFirstPersonAdsOverride(bool active)
+        {
+            bool target = active && _isLocalOwner && !_isDeadOrSpectating && _isThirdPersonDebugActive;
+            if (_isFirstPersonAdsOverride == target && _hasAppliedState)
+                return _currentPlan;
+
+            _isFirstPersonAdsOverride = target;
+            if (_isFirstPersonAdsOverride)
+                _isCameraTooCloseHideBody = false;
+
+            bool effectiveTp = _isThirdPersonDebugActive && !_isFirstPersonAdsOverride;
+            _currentMode = DualRigVisibilityDomain.ResolvePresentationMode(
+                _isLocalOwner,
+                effectiveTp,
+                _isDeadOrSpectating);
+            _currentPlan = DualRigVisibilityDomain.Resolve(
+                _isLocalOwner,
+                effectiveTp,
+                _isDeadOrSpectating,
+                _isFlashlightEnabled);
+            _hasAppliedState = true;
+
+            ApplyResolvedPlan();
+            return _currentPlan;
+        }
+
+        public void SetCameraTooCloseHideBody(bool hide)
+        {
+            bool target = hide && _isLocalOwner && !_isDeadOrSpectating && _isThirdPersonDebugActive && !_isFirstPersonAdsOverride;
+            if (_isCameraTooCloseHideBody == target)
+                return;
+
+            _isCameraTooCloseHideBody = target;
+            if (_hasAppliedState)
+                ApplyResolvedPlan();
         }
 
         public bool ToggleThirdPersonDebug()
@@ -265,8 +412,13 @@ namespace LastSignal.CoopZombies.Runtime
                 CoopDualRigLayers.ApplyLayerRecursive(_tpRoot, tpLayer);
             }
 
-            ShadowCastingMode tpShadow = ToUnityShadowMode(_currentPlan.TpShadowPolicy);
-            bool tpReceiveShadows = _currentPlan.TpShadowPolicy == RigShadowPolicy.On;
+            bool hideTpRenderersForCloseWall = _isCameraTooCloseHideBody
+                && _currentPlan.TpShadowPolicy == RigShadowPolicy.On
+                && !_isFirstPersonAdsOverride;
+            ShadowCastingMode tpShadow = hideTpRenderersForCloseWall
+                ? ShadowCastingMode.ShadowsOnly
+                : ToUnityShadowMode(_currentPlan.TpShadowPolicy);
+            bool tpReceiveShadows = !hideTpRenderersForCloseWall && _currentPlan.TpShadowPolicy == RigShadowPolicy.On;
             ApplyShadowPolicy(_tpRenderers, tpShadow, tpReceiveShadows);
 
             if (_tpLocalShadowOffsetTarget != null)

@@ -72,6 +72,31 @@ namespace LastSignal.CoopZombies.Domain
         public const string TrigDeath = "TrigDeath";
         public const string TrigRevive = "TrigRevive";
         public const string TrigJump = "TrigJump";
+
+        // Full Human Soldier 3P suite parameters
+        public const string Speed = "Speed";
+        public const string Stance = "Stance";
+        public const string IsProne = "IsProne";
+        public const string IsRolling = "IsRolling";
+        public const string IsWounded = "IsWounded";
+        public const string IsRelaxedIdle = "IsRelaxedIdle";
+        public const string VerticalVelocity = "VerticalVelocity";
+        public const string WeaponType = "WeaponType";
+        public const string TurnAngle = "TurnAngle";
+        public const string FireVariant = "FireVariant";
+        public const string MeleeVariant = "MeleeVariant";
+        public const string ThrowVariant = "ThrowVariant";
+        public const string DamageDir = "DamageDir";
+        public const string EquipActionId = "EquipActionId";
+        public const string MiscActionId = "MiscActionId";
+        public const string SocialId = "SocialId";
+        public const string TrigJumpInPlace = "TrigJumpInPlace";
+        public const string TrigRoll = "TrigRoll";
+        public const string TrigEquip = "TrigEquip";
+        public const string TrigMisc = "TrigMisc";
+        public const string TrigSocial = "TrigSocial";
+        public const string TrigSocialFullBody = "TrigSocialFullBody";
+        public const string TrigIdleBreak = "TrigIdleBreak";
     }
 
     /// <summary>

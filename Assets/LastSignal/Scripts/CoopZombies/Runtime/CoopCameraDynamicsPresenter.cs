@@ -54,6 +54,8 @@ namespace LastSignal.CoopZombies.Runtime
         private float _killFovPulseElapsedSec;
         private float _killFovPulsePeakDeg;
         private float _currentKillFovPulseDeg;
+        private float _adsSettlePitchDeg;
+        private float _adsSettleRollDeg;
 
         public float CurrentFovDegrees => _currentFov;
         public float CurrentKillFovPulseDegrees => _currentKillFovPulseDeg;
@@ -191,11 +193,36 @@ namespace LastSignal.CoopZombies.Runtime
             _currentRoll = 0f;
             _headbobPhase = 0f;
             _fovVelocity = 0f;
+            _adsSettlePitchDeg = 0f;
+            _adsSettleRollDeg = 0f;
             if (_playerController != null)
                 _currentFov = _playerController.BaseFovDegrees;
             if (_playerCamera != null)
                 _playerCamera.fieldOfView = _currentFov;
             LastTarget = default;
+        }
+
+        public void SyncCurrentFovFromExternal(
+            float currentFovDegrees,
+            float cheekWeldRollDeg = 0f,
+            float cheekWeldPitchDeg = 0f)
+        {
+            float safeFov = (float.IsNaN(currentFovDegrees) || float.IsInfinity(currentFovDegrees))
+                ? (_playerController != null ? _playerController.BaseFovDegrees : 78f)
+                : currentFovDegrees;
+            _currentFov = Mathf.Clamp(safeFov, CameraDynamicsDomain.MinFovDegrees, CameraDynamicsDomain.MaxFovDegrees);
+            _fovVelocity = 0f;
+            _fovInitialized = true;
+            _adsSettleRollDeg = Mathf.Clamp(
+                (float.IsNaN(cheekWeldRollDeg) || float.IsInfinity(cheekWeldRollDeg)) ? 0f : cheekWeldRollDeg,
+                -2.5f,
+                2.5f);
+            _adsSettlePitchDeg = Mathf.Clamp(
+                (float.IsNaN(cheekWeldPitchDeg) || float.IsInfinity(cheekWeldPitchDeg)) ? 0f : cheekWeldPitchDeg,
+                -2.5f,
+                2.5f);
+            if (_playerCamera != null)
+                _playerCamera.fieldOfView = _currentFov;
         }
 
         public void TickDynamics(float dt)
@@ -220,6 +247,9 @@ namespace LastSignal.CoopZombies.Runtime
                 ApplyCameraOffsets(0f, _landingDipY, _lastImpulseLocalPos, _lastImpulseEulerDegrees, applyFallbackRotation: true);
                 return;
             }
+
+            if (_playerController.IsThirdPersonCameraActive)
+                return;
 
             float safeDt = (float.IsNaN(dt) || float.IsInfinity(dt) || dt < 0f) ? 0f : dt;
             float baseFov = _playerController.BaseFovDegrees;
@@ -296,8 +326,11 @@ namespace LastSignal.CoopZombies.Runtime
                 _currentKillFovPulseDeg = 0f;
             }
 
+            float rollFovBoost = _playerController.IsRolling
+                ? (5.5f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(_playerController.RollProgress01)))
+                : 0f;
             float finalFov = Mathf.Clamp(
-                _currentFov + _currentKillFovPulseDeg,
+                _currentFov + _currentKillFovPulseDeg + rollFovBoost,
                 CameraDynamicsDomain.MinFovDegrees,
                 CameraDynamicsDomain.MaxFovDegrees);
 
@@ -309,24 +342,35 @@ namespace LastSignal.CoopZombies.Runtime
                 && (_playerCamera == null || _visualCameraRoot != _playerCamera.transform)
                 && (lookPitchTr == null || _visualCameraRoot != lookPitchTr);
 
+            if (safeDt > 0f && (Mathf.Abs(_adsSettleRollDeg) > 0.0001f || Mathf.Abs(_adsSettlePitchDeg) > 0.0001f))
+            {
+                float settleDecay = Mathf.Exp(-14f * safeDt);
+                _adsSettleRollDeg *= settleDecay;
+                _adsSettlePitchDeg *= settleDecay;
+                if (Mathf.Abs(_adsSettleRollDeg) < 0.001f) _adsSettleRollDeg = 0f;
+                if (Mathf.Abs(_adsSettlePitchDeg) < 0.001f) _adsSettlePitchDeg = 0f;
+            }
+
             if (_playerCamera != null)
                 _playerCamera.fieldOfView = finalFov;
 
             if (lookPitchTr != null)
             {
+                float rollTilt = _playerController.RollCameraTiltDegrees;
+                float rollPitchNod = _playerController.RollCameraPitchNodDegrees;
                 if (hasDistinctVisualRoot)
                 {
                     lookPitchTr.localRotation = Quaternion.Euler(
-                        _playerController.LookPitchDeg + _playerController.CameraPunchPitch,
+                        _playerController.LookPitchDeg + _playerController.CameraPunchPitch + rollPitchNod + _adsSettlePitchDeg,
                         0f,
-                        _playerController.CameraPunchRoll + _currentRoll);
+                        _playerController.CameraPunchRoll + _currentRoll + rollTilt + _adsSettleRollDeg);
                 }
                 else
                 {
                     lookPitchTr.localRotation = Quaternion.Euler(
-                        _playerController.LookPitchDeg + _playerController.CameraPunchPitch + _lastImpulseEulerDegrees.x,
+                        _playerController.LookPitchDeg + _playerController.CameraPunchPitch + rollPitchNod + _adsSettlePitchDeg + _lastImpulseEulerDegrees.x,
                         _lastImpulseEulerDegrees.y,
-                        _playerController.CameraPunchRoll + _currentRoll + _lastImpulseEulerDegrees.z);
+                        _playerController.CameraPunchRoll + _currentRoll + rollTilt + _adsSettleRollDeg + _lastImpulseEulerDegrees.z);
                 }
             }
 

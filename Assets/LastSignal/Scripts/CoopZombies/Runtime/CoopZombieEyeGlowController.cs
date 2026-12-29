@@ -396,6 +396,7 @@ namespace LastSignal.CoopZombies.Runtime
             float effectiveFactor = _isHeadPopped ? 0f : Mathf.Clamp01(CurrentGlowFactor01);
             float hdrIntensity = effectiveFactor > 0.0001f ? _baseHdrIntensity * _intensityMultiplier * effectiveFactor : 0f;
             CurrentAppliedHdrIntensity = hdrIntensity;
+            bool showRenderers = !_isHeadPopped && (IsAliveGlowActive || effectiveFactor > 0.0001f);
 
             Color linearColor = QualitySettings.activeColorSpace == ColorSpace.Linear
                 ? _activeBaseColor.linear
@@ -415,6 +416,9 @@ namespace LastSignal.CoopZombies.Runtime
                     continue;
 
                 bool eyeExtinguished = i < 8 && ((_extinguishedEyeMask & (1 << i)) != 0);
+                if (r.enabled != showRenderers)
+                    r.enabled = showRenderers;
+
                 Color appliedBase = eyeExtinguished
                     ? darkSocket
                     : (_usesUnlitShader ? hdrValue : litBaseColor);

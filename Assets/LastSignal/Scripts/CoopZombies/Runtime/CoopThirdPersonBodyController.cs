@@ -10,6 +10,44 @@ using Unity.Netcode;
 namespace LastSignal.CoopZombies.Runtime
 {
 #if LS_HAS_NGO
+    public struct ThirdPersonExtendedAnimNetPayload : INetworkSerializable, IEquatable<ThirdPersonExtendedAnimNetPayload>
+    {
+        public byte WeaponType;
+        public sbyte TurnAngleQuant;
+        public sbyte VerticalVelocityQuant;
+        public byte ExtendedFlags;
+
+        public void NetworkSerialize<T>(BufferSerializer<T> serializer) where T : IReaderWriter
+        {
+            serializer.SerializeValue(ref WeaponType);
+            serializer.SerializeValue(ref TurnAngleQuant);
+            serializer.SerializeValue(ref VerticalVelocityQuant);
+            serializer.SerializeValue(ref ExtendedFlags);
+        }
+
+        public bool Equals(ThirdPersonExtendedAnimNetPayload other)
+        {
+            return WeaponType == other.WeaponType
+                && TurnAngleQuant == other.TurnAngleQuant
+                && VerticalVelocityQuant == other.VerticalVelocityQuant
+                && ExtendedFlags == other.ExtendedFlags;
+        }
+
+        public override bool Equals(object obj) => obj is ThirdPersonExtendedAnimNetPayload other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int hash = WeaponType.GetHashCode();
+                hash = (hash * 397) ^ TurnAngleQuant.GetHashCode();
+                hash = (hash * 397) ^ VerticalVelocityQuant.GetHashCode();
+                hash = (hash * 397) ^ ExtendedFlags.GetHashCode();
+                return hash;
+            }
+        }
+    }
+
     /// <summary>
     /// NGO 2.x INetworkSerializable wrapper around <see cref="QuantizedThirdPersonPosture"/> (4 bytes on the wire).
     /// </summary>
@@ -93,18 +131,53 @@ namespace LastSignal.CoopZombies.Runtime
         private static readonly int HashMoveX = Animator.StringToHash("MoveX");
         private static readonly int HashMoveY = Animator.StringToHash("MoveY");
         private static readonly int HashMoveSpeed = Animator.StringToHash("MoveSpeed");
+        private static readonly int HashSpeed = Animator.StringToHash(CoopPlayerAnimatorParams.Speed);
+        private static readonly int HashStance = Animator.StringToHash(CoopPlayerAnimatorParams.Stance);
         private static readonly int HashCrouch = Animator.StringToHash("Crouch");
         private static readonly int HashIsCrouching = Animator.StringToHash("IsCrouching");
         private static readonly int HashIsSprinting = Animator.StringToHash("IsSprinting");
         private static readonly int HashIsAds = Animator.StringToHash("IsAds");
+        private static readonly int HashIsAiming = Animator.StringToHash(CoopPlayerAnimatorParams.IsAiming);
+        private static readonly int HashIsReloading = Animator.StringToHash(CoopPlayerAnimatorParams.IsReloading);
+        private static readonly int HashReloadSpeed = Animator.StringToHash("ReloadSpeed");
+        private static readonly int HashIsProne = Animator.StringToHash(CoopPlayerAnimatorParams.IsProne);
+        private static readonly int HashIsSliding = Animator.StringToHash(CoopPlayerAnimatorParams.IsSliding);
+        private static readonly int HashIsRolling = Animator.StringToHash(CoopPlayerAnimatorParams.IsRolling);
         private static readonly int HashDowned = Animator.StringToHash("Downed");
         private static readonly int HashIsDowned = Animator.StringToHash("IsDowned");
+        private static readonly int HashIsDead = Animator.StringToHash(CoopPlayerAnimatorParams.IsDead);
+        private static readonly int HashIsReviving = Animator.StringToHash("IsReviving");
+        private static readonly int HashIsWounded = Animator.StringToHash(CoopPlayerAnimatorParams.IsWounded);
+        private static readonly int HashIsRelaxedIdle = Animator.StringToHash(CoopPlayerAnimatorParams.IsRelaxedIdle);
         private static readonly int HashIsGrounded = Animator.StringToHash("IsGrounded");
+        private static readonly int HashVerticalVelocity = Animator.StringToHash(CoopPlayerAnimatorParams.VerticalVelocity);
         private static readonly int HashAimPitch = Animator.StringToHash("AimPitch");
         private static readonly int HashWeaponArchetype = Animator.StringToHash("WeaponArchetype");
+        private static readonly int HashWeaponType = Animator.StringToHash(CoopPlayerAnimatorParams.WeaponType);
+        private static readonly int HashTurnAngle = Animator.StringToHash(CoopPlayerAnimatorParams.TurnAngle);
+        private static readonly int HashFireVariant = Animator.StringToHash(CoopPlayerAnimatorParams.FireVariant);
+        private static readonly int HashMeleeVariant = Animator.StringToHash(CoopPlayerAnimatorParams.MeleeVariant);
+        private static readonly int HashThrowVariant = Animator.StringToHash(CoopPlayerAnimatorParams.ThrowVariant);
+        private static readonly int HashDamageDir = Animator.StringToHash(CoopPlayerAnimatorParams.DamageDir);
+        private static readonly int HashDeathVariant = Animator.StringToHash(CoopPlayerAnimatorParams.DeathVariant);
+        private static readonly int HashEquipActionId = Animator.StringToHash(CoopPlayerAnimatorParams.EquipActionId);
+        private static readonly int HashMiscActionId = Animator.StringToHash(CoopPlayerAnimatorParams.MiscActionId);
+        private static readonly int HashSocialId = Animator.StringToHash(CoopPlayerAnimatorParams.SocialId);
         private static readonly int HashTrigFire = Animator.StringToHash("TrigFire");
         private static readonly int HashTrigReload = Animator.StringToHash("TrigReload");
         private static readonly int HashTrigMelee = Animator.StringToHash("TrigMelee");
+        private static readonly int HashTrigThrowGrenade = Animator.StringToHash(CoopPlayerAnimatorParams.TrigThrowGrenade);
+        private static readonly int HashTrigJump = Animator.StringToHash(CoopPlayerAnimatorParams.TrigJump);
+        private static readonly int HashTrigJumpInPlace = Animator.StringToHash(CoopPlayerAnimatorParams.TrigJumpInPlace);
+        private static readonly int HashTrigRoll = Animator.StringToHash(CoopPlayerAnimatorParams.TrigRoll);
+        private static readonly int HashTrigHitReact = Animator.StringToHash(CoopPlayerAnimatorParams.TrigHitReact);
+        private static readonly int HashTrigDeath = Animator.StringToHash(CoopPlayerAnimatorParams.TrigDeath);
+        private static readonly int HashTrigRevive = Animator.StringToHash(CoopPlayerAnimatorParams.TrigRevive);
+        private static readonly int HashTrigEquip = Animator.StringToHash(CoopPlayerAnimatorParams.TrigEquip);
+        private static readonly int HashTrigMisc = Animator.StringToHash(CoopPlayerAnimatorParams.TrigMisc);
+        private static readonly int HashTrigSocial = Animator.StringToHash(CoopPlayerAnimatorParams.TrigSocial);
+        private static readonly int HashTrigSocialFullBody = Animator.StringToHash(CoopPlayerAnimatorParams.TrigSocialFullBody);
+        private static readonly int HashTrigIdleBreak = Animator.StringToHash(CoopPlayerAnimatorParams.TrigIdleBreak);
 
         private static readonly List<Collider> _colliderScratch = new List<Collider>(8);
         private static readonly List<Transform> _transformScratch = new List<Transform>(64);
@@ -135,6 +208,12 @@ namespace LastSignal.CoopZombies.Runtime
                 0,
                 NetworkVariableReadPermission.Everyone,
                 NetworkVariableWritePermission.Owner);
+
+        private readonly NetworkVariable<ThirdPersonExtendedAnimNetPayload> _netExtendedAnim =
+            new NetworkVariable<ThirdPersonExtendedAnimNetPayload>(
+                default,
+                NetworkVariableReadPermission.Everyone,
+                NetworkVariableWritePermission.Owner);
 #endif
 
         private CoopDualRigFlashlightRouter _cachedFlashlightRouter;
@@ -151,19 +230,76 @@ namespace LastSignal.CoopZombies.Runtime
         private bool _hasMoveX;
         private bool _hasMoveY;
         private bool _hasMoveSpeed;
+        private bool _hasSpeed;
+        private bool _hasStance;
         private bool _hasCrouchFloat;
         private bool _hasCrouchBool;
         private bool _hasIsCrouching;
         private bool _hasIsSprinting;
         private bool _hasIsAds;
+        private bool _hasIsAiming;
+        private bool _hasIsReloading;
+        private bool _hasReloadSpeed;
+        private bool _hasIsProne;
+        private bool _hasIsSliding;
+        private bool _hasIsRolling;
         private bool _hasDownedBool;
         private bool _hasIsDowned;
+        private bool _hasIsDead;
+        private bool _hasIsReviving;
+        private bool _hasIsWounded;
+        private bool _hasIsRelaxedIdle;
         private bool _hasIsGrounded;
+        private bool _hasVerticalVelocity;
         private bool _hasAimPitch;
         private bool _hasWeaponArchetype;
+        private bool _hasWeaponType;
+        private bool _hasTurnAngle;
+        private bool _hasFireVariant;
+        private bool _hasMeleeVariant;
+        private bool _hasThrowVariant;
+        private bool _hasDamageDir;
+        private bool _hasDeathVariant;
+        private bool _hasEquipActionId;
+        private bool _hasMiscActionId;
+        private bool _hasSocialId;
         private bool _hasTrigFire;
         private bool _hasTrigReload;
         private bool _hasTrigMelee;
+        private bool _hasTrigThrowGrenade;
+        private bool _hasTrigJump;
+        private bool _hasTrigJumpInPlace;
+        private bool _hasTrigRoll;
+        private bool _hasTrigHitReact;
+        private bool _hasTrigDeath;
+        private bool _hasTrigRevive;
+        private bool _hasTrigEquip;
+        private bool _hasTrigMisc;
+        private bool _hasTrigSocial;
+        private bool _hasTrigSocialFullBody;
+        private bool _hasTrigIdleBreak;
+
+        private int _upperBodyLayerIndex = -1;
+        private SoldierWeaponType _extendedWeaponType = SoldierWeaponType.Sidearm;
+        private float _extendedVerticalVelocity;
+        private float _extendedTurnAngleDeg;
+        private bool _extendedIsRolling;
+        private bool _extendedIsWounded;
+        private bool _extendedIsRelaxedIdle;
+        private bool _extendedIsDead;
+        private bool _extendedIsReviving;
+        private float _reloadSpeedScale = 1f;
+        private float _fullClipActionOverrideTimer;
+        private float _combatFireAimGraceTimer;
+        private float _upperBodyLayerWeight = 1f;
+        private bool _isThirdPersonFreeRoam;
+        private bool _isThirdPersonCombatStrafe;
+        private float _sprintAnimScale = 1f;
+        private bool _wasReloadingLastFrame;
+        private bool _wasGroundedLastFrame = true;
+#if LS_HAS_NGO
+        private ThirdPersonExtendedAnimNetPayload _lastSentExtended;
+#endif
 
         private ThirdPersonPostureState _postureState;
         private ThirdPersonPostureSnapshot _currentSnapshot;
@@ -208,6 +344,16 @@ namespace LastSignal.CoopZombies.Runtime
         public long TotalNetworkWrites { get; private set; }
         public long EstimatedWireBytesSent { get; private set; }
         public bool IsNetSubscribed => _isNetSubscribed;
+        public int RemoteActionRpcReceivedCount { get; private set; }
+        public SoldierActionKind LastRemoteActionKind { get; private set; }
+        public byte LastRemoteActionVariant { get; private set; }
+        public bool LastRemoteActionFlag { get; private set; }
+
+        public void ConfigureThemeCatalog(CoopPolygonThemeCatalog catalog)
+        {
+            if (catalog != null)
+                _themeCatalog = catalog;
+        }
 
         public bool ForceVisibleInLocalView
         {
@@ -310,14 +456,19 @@ namespace LastSignal.CoopZombies.Runtime
             {
                 _netPosture.OnValueChanged += HandleNetPostureChanged;
                 _netEquippedWeaponIndex.OnValueChanged += HandleNetEquippedWeaponChanged;
+                _netExtendedAnim.OnValueChanged += HandleNetExtendedAnimChanged;
                 _isNetSubscribed = true;
             }
+
+            if (_spawnedBodyInstance == null && _themeCatalog != null)
+                InitializeBody(_themeCatalog);
 
             ApplyOwnershipVisibility(IsOwner);
 
             if (!IsOwner)
             {
                 QuantizedThirdPersonPosture initial = _netPosture.Value.ToDomain();
+                ApplyRemoteExtendedPayload(_netExtendedAnim.Value);
                 ApplyRemoteQuantizedPosture(in initial, 0f);
                 EquipWorldWeapon(DecodeReplicatedWeaponIndex(_netEquippedWeaponIndex.Value));
                 _cachedFlashlightRouter?.UpdateWeaponSockets(null, ActiveWorldWeaponFlashlightSocket);
@@ -347,6 +498,41 @@ namespace LastSignal.CoopZombies.Runtime
 
             EquipWorldWeapon(DecodeReplicatedWeaponIndex(newValue));
             _cachedFlashlightRouter?.UpdateWeaponSockets(null, ActiveWorldWeaponFlashlightSocket);
+        }
+
+        private void HandleNetExtendedAnimChanged(ThirdPersonExtendedAnimNetPayload previousValue, ThirdPersonExtendedAnimNetPayload newValue)
+        {
+            if (IsOwner)
+                return;
+
+            ApplyRemoteExtendedPayload(in newValue);
+            if (_spawnedBodyInstance != null)
+                DriveBodyVisuals(in _currentSnapshot);
+        }
+
+        [Rpc(SendTo.Server, Delivery = RpcDelivery.Reliable)]
+        private void SubmitSoldierActionServerRpc(byte actionKind, byte variantId, byte extraFlag)
+        {
+            if (!IsServer)
+                return;
+
+            BroadcastSoldierActionClientRpc(actionKind, variantId, extraFlag);
+        }
+
+        [Rpc(SendTo.NotOwner, Delivery = RpcDelivery.Reliable)]
+        private void BroadcastSoldierActionClientRpc(byte actionKind, byte variantId, byte extraFlag)
+        {
+            if (IsOwner)
+                return;
+
+            var kind = (SoldierActionKind)actionKind;
+            bool flag = extraFlag != 0;
+            RemoteActionRpcReceivedCount++;
+            LastRemoteActionKind = kind;
+            LastRemoteActionVariant = variantId;
+            LastRemoteActionFlag = flag;
+
+            ExecuteSoldierActionLocal(kind, variantId, flag);
         }
 #endif
 
@@ -553,8 +739,48 @@ namespace LastSignal.CoopZombies.Runtime
                     : (string.Equals(weaponId.Value, "wpn_crowbar_melee", StringComparison.OrdinalIgnoreCase) ? 2 : 1);
                 _bodyAnimator.SetInteger(HashWeaponArchetype, archetype);
             }
+            if (_hasWeaponType && _bodyAnimator != null && _bodyAnimator.isActiveAndEnabled && _bodyAnimator.runtimeAnimatorController != null)
+            {
+                _extendedWeaponType = SoldierCombatVariantDomain.ResolveWeaponType(weaponId.Value);
+                _bodyAnimator.SetInteger(HashWeaponType, (int)_extendedWeaponType);
+            }
 
             return equipped;
+        }
+
+        public void SetExtendedAnimatorState(
+            SoldierWeaponType weaponType,
+            float verticalVelocity,
+            float turnAngleDeg,
+            bool isRolling,
+            bool isWounded,
+            bool isRelaxedIdle,
+            bool isDead,
+            bool isReviving,
+            float reloadDurationSeconds = 1.70f)
+        {
+            _extendedWeaponType = weaponType;
+            _extendedVerticalVelocity = verticalVelocity;
+            _extendedTurnAngleDeg = turnAngleDeg;
+            _extendedIsRolling = isRolling;
+            _extendedIsWounded = isWounded;
+            _extendedIsRelaxedIdle = isRelaxedIdle;
+            _extendedIsDead = isDead;
+            _extendedIsReviving = isReviving;
+            float safeReloadDur = float.IsNaN(reloadDurationSeconds) || float.IsInfinity(reloadDurationSeconds)
+                ? 1.70f
+                : Mathf.Max(0.45f, reloadDurationSeconds);
+            _reloadSpeedScale = Mathf.Clamp(1.70f / safeReloadDur, 0.55f, 2.20f);
+        }
+
+        public void CancelReloadAnimation()
+        {
+            _wasReloadingLastFrame = false;
+            if (!HasActiveAnimatorController())
+                return;
+
+            if (_hasTrigReload) _bodyAnimator.ResetTrigger(HashTrigReload);
+            if (_hasIsReloading) _bodyAnimator.SetBool(HashIsReloading, false);
         }
 
         /// <summary>
@@ -566,9 +792,38 @@ namespace LastSignal.CoopZombies.Runtime
             float aimPitchDeg,
             ThirdPersonStanceFlags flags,
             float dt,
-            bool isMeleeShoving = false)
+            bool isMeleeShoving = false,
+            bool isThirdPersonFreeRoam = false,
+            bool isThirdPersonCombatStrafe = false)
         {
-            var velXz = new Float3(worldVelocity.x, 0f, worldVelocity.z);
+            _isThirdPersonFreeRoam = isThirdPersonFreeRoam;
+            _isThirdPersonCombatStrafe = isThirdPersonCombatStrafe;
+            if (_fullClipActionOverrideTimer > 0f && dt > 0f)
+                _fullClipActionOverrideTimer = Mathf.Max(0f, _fullClipActionOverrideTimer - dt);
+            if (_combatFireAimGraceTimer > 0f && dt > 0f)
+                _combatFireAimGraceTimer = Mathf.Max(0f, _combatFireAimGraceTimer - dt);
+
+            float effectiveAimPitchDeg = (_isThirdPersonFreeRoam
+                && (flags & ThirdPersonStanceFlags.AimingAds) == 0
+                && _combatFireAimGraceTimer <= 0f)
+                ? 0f
+                : aimPitchDeg;
+
+            Float3 velXz;
+            if (_isThirdPersonFreeRoam
+                && (flags & (ThirdPersonStanceFlags.AimingAds | ThirdPersonStanceFlags.Downed | ThirdPersonStanceFlags.Sliding)) == 0
+                && _combatFireAimGraceTimer <= 0f)
+            {
+                // In SurrounDead Free-Roam the root transforms smoothly toward movement heading;
+                // drive the Blend Tree purely forward along root.forward so diagonal turns never double-rotate.
+                float planarSpeed = Mathf.Sqrt(worldVelocity.x * worldVelocity.x + worldVelocity.z * worldVelocity.z);
+                velXz = new Float3(transform.forward.x * planarSpeed, 0f, transform.forward.z * planarSpeed);
+            }
+            else
+            {
+                velXz = new Float3(worldVelocity.x, 0f, worldVelocity.z);
+            }
+
             var fwdUnit = new Float3(transform.forward.x, 0f, transform.forward.z);
             var rightUnit = new Float3(transform.right.x, 0f, transform.right.z);
 
@@ -577,11 +832,11 @@ namespace LastSignal.CoopZombies.Runtime
                 fwdUnit,
                 rightUnit,
                 maxSprintSpeed,
-                aimPitchDeg,
+                effectiveAimPitchDeg,
                 flags,
                 dt);
 
-            DriveBodyVisuals(in _currentSnapshot, isMeleeShoving);
+            DriveBodyVisuals(in _currentSnapshot, isMeleeShoving, dt);
 
 #if LS_HAS_NGO
             if (IsSpawned && IsOwner)
@@ -592,13 +847,26 @@ namespace LastSignal.CoopZombies.Runtime
 
                 bool flagsChanged = packed.StanceFlags != _lastSentPacked.StanceFlags;
                 bool payloadChanged = packed != _lastSentPacked;
-                if (flagsChanged || (payloadChanged && _sendAccumulatorSeconds >= minInterval))
+                ThirdPersonExtendedAnimNetPayload extPayload = BuildExtendedNetPayload();
+                bool extChanged = !extPayload.Equals(_lastSentExtended);
+
+                if (flagsChanged || ((payloadChanged || extChanged) && _sendAccumulatorSeconds >= minInterval))
                 {
                     _sendAccumulatorSeconds = 0f;
-                    _lastSentPacked = packed;
-                    _netPosture.Value = ThirdPersonPostureNetPayload.FromDomain(in packed);
-                    TotalNetworkWrites++;
-                    EstimatedWireBytesSent += ThirdPersonPostureNetPayload.WireSizeBytes;
+                    if (payloadChanged)
+                    {
+                        _lastSentPacked = packed;
+                        _netPosture.Value = ThirdPersonPostureNetPayload.FromDomain(in packed);
+                        TotalNetworkWrites++;
+                        EstimatedWireBytesSent += ThirdPersonPostureNetPayload.WireSizeBytes;
+                    }
+                    if (extChanged)
+                    {
+                        _lastSentExtended = extPayload;
+                        _netExtendedAnim.Value = extPayload;
+                        TotalNetworkWrites++;
+                        EstimatedWireBytesSent += 4;
+                    }
                 }
             }
 #endif
@@ -606,32 +874,104 @@ namespace LastSignal.CoopZombies.Runtime
             return _currentSnapshot;
         }
 
-        /// <summary>
-        /// Applies a received 4-byte quantized posture snapshot for remote co-op peers with 0 B/frame GC.
-        /// </summary>
+        public void TriggerFire() => TriggerFire(0);
+
+        public void TriggerFire(int fireVariant)
+        {
+            byte v = (byte)Mathf.Clamp(fireVariant, 0, 2);
+            ExecuteSoldierActionLocal(SoldierActionKind.Fire, v, false);
+            BroadcastSoldierActionIfOwner(SoldierActionKind.Fire, v, false);
+        }
+
+        public void TriggerReload()
+        {
+            ExecuteSoldierActionLocal(SoldierActionKind.Reload, 0, false);
+            BroadcastSoldierActionIfOwner(SoldierActionKind.Reload, 0, false);
+        }
+
+        public void TriggerMelee() => TriggerMelee(0);
+
+        public void TriggerMelee(int meleeVariant)
+        {
+            byte v = (byte)Mathf.Clamp(meleeVariant, 0, 4);
+            ExecuteSoldierActionLocal(SoldierActionKind.Melee, v, false);
+            BroadcastSoldierActionIfOwner(SoldierActionKind.Melee, v, false);
+        }
+
+        public void TriggerThrowGrenade(int throwVariant = 0)
+        {
+            byte v = (byte)Mathf.Clamp(throwVariant, 0, 3);
+            ExecuteSoldierActionLocal(SoldierActionKind.ThrowGrenade, v, false);
+            BroadcastSoldierActionIfOwner(SoldierActionKind.ThrowGrenade, v, false);
+        }
+
+        public void TriggerJump(bool isInPlaceHop = false)
+        {
+            ExecuteSoldierActionLocal(SoldierActionKind.Jump, 0, isInPlaceHop);
+            BroadcastSoldierActionIfOwner(SoldierActionKind.Jump, 0, isInPlaceHop);
+        }
+
+        public void TriggerRoll()
+        {
+            ExecuteSoldierActionLocal(SoldierActionKind.Roll, 0, false);
+            BroadcastSoldierActionIfOwner(SoldierActionKind.Roll, 0, false);
+        }
+
+        public void TriggerHitReact(int damageDir = 1)
+        {
+            byte v = (byte)Mathf.Clamp(damageDir, 0, 5);
+            ExecuteSoldierActionLocal(SoldierActionKind.HitReact, v, false);
+            BroadcastSoldierActionIfOwner(SoldierActionKind.HitReact, v, false);
+        }
+
+        public void TriggerEquip(int equipActionId)
+        {
+            byte v = (byte)Mathf.Clamp(equipActionId, 0, 12);
+            if (v == 0) return;
+            ExecuteSoldierActionLocal(SoldierActionKind.Equip, v, false);
+            BroadcastSoldierActionIfOwner(SoldierActionKind.Equip, v, false);
+        }
+
+        public void TriggerMisc(int miscActionId)
+        {
+            byte v = (byte)Mathf.Clamp(miscActionId, 0, 6);
+            if (v == 0) return;
+            ExecuteSoldierActionLocal(SoldierActionKind.Misc, v, false);
+            BroadcastSoldierActionIfOwner(SoldierActionKind.Misc, v, false);
+        }
+
+        public void TriggerSocial(int socialId, bool fullBody = false)
+        {
+            byte v = (byte)Mathf.Clamp(socialId, 0, 4);
+            if (v == 0) return;
+            ExecuteSoldierActionLocal(SoldierActionKind.Social, v, fullBody);
+            BroadcastSoldierActionIfOwner(SoldierActionKind.Social, v, fullBody);
+        }
+
+        public void TriggerDeath(int deathVariant = 0)
+        {
+            byte v = (byte)Mathf.Clamp(deathVariant, 0, 4);
+            ExecuteSoldierActionLocal(SoldierActionKind.Death, v, false);
+            BroadcastSoldierActionIfOwner(SoldierActionKind.Death, v, false);
+        }
+
+        public void TriggerRevive()
+        {
+            ExecuteSoldierActionLocal(SoldierActionKind.Revive, 0, false);
+            BroadcastSoldierActionIfOwner(SoldierActionKind.Revive, 0, false);
+        }
+
+        public void TriggerIdleBreak()
+        {
+            ExecuteSoldierActionLocal(SoldierActionKind.IdleBreak, 0, false);
+            BroadcastSoldierActionIfOwner(SoldierActionKind.IdleBreak, 0, false);
+        }
+
         public ThirdPersonPostureSnapshot ApplyRemoteQuantizedPosture(in QuantizedThirdPersonPosture packed, float dt)
         {
             _latestRemotePacked = packed;
             _hasRemotePosture = true;
             return StepRemoteSmoothing(dt);
-        }
-
-        public void TriggerFire()
-        {
-            if (_hasTrigFire && HasActiveAnimatorController())
-                _bodyAnimator.SetTrigger(HashTrigFire);
-        }
-
-        public void TriggerReload()
-        {
-            if (_hasTrigReload && HasActiveAnimatorController())
-                _bodyAnimator.SetTrigger(HashTrigReload);
-        }
-
-        public void TriggerMelee()
-        {
-            if (_hasTrigMelee && HasActiveAnimatorController())
-                _bodyAnimator.SetTrigger(HashTrigMelee);
         }
 
         /// <summary>
@@ -647,6 +987,30 @@ namespace LastSignal.CoopZombies.Runtime
             _hasRemotePosture = false;
             _sendAccumulatorSeconds = 0f;
             _lastRemoteStepFrame = -1;
+            _extendedWeaponType = SoldierWeaponType.Sidearm;
+            _extendedVerticalVelocity = 0f;
+            _extendedTurnAngleDeg = 0f;
+            _extendedIsRolling = false;
+            _extendedIsWounded = false;
+            _extendedIsRelaxedIdle = false;
+            _extendedIsDead = false;
+            _extendedIsReviving = false;
+            _fullClipActionOverrideTimer = 0f;
+            _combatFireAimGraceTimer = 0f;
+            _upperBodyLayerWeight = 1f;
+            _isThirdPersonFreeRoam = false;
+            _isThirdPersonCombatStrafe = false;
+            _sprintAnimScale = 1f;
+            _reloadSpeedScale = 1f;
+            _wasReloadingLastFrame = false;
+            _wasGroundedLastFrame = true;
+            RemoteActionRpcReceivedCount = 0;
+            LastRemoteActionKind = SoldierActionKind.None;
+            LastRemoteActionVariant = 0;
+            LastRemoteActionFlag = false;
+#if LS_HAS_NGO
+            _lastSentExtended = default;
+#endif
 
             _tacticalRigDriver?.ResetRigState();
             _weaponIkDriver?.ResetDriver();
@@ -656,6 +1020,10 @@ namespace LastSignal.CoopZombies.Runtime
         private ThirdPersonPostureSnapshot StepRemoteSmoothing(float dt)
         {
             _lastRemoteStepFrame = Time.frameCount;
+            if (_fullClipActionOverrideTimer > 0f && dt > 0f)
+                _fullClipActionOverrideTimer = Mathf.Max(0f, _fullClipActionOverrideTimer - dt);
+            if (_combatFireAimGraceTimer > 0f && dt > 0f)
+                _combatFireAimGraceTimer = Mathf.Max(0f, _combatFireAimGraceTimer - dt);
 
             if (dt <= 0f)
             {
@@ -705,18 +1073,40 @@ namespace LastSignal.CoopZombies.Runtime
                     flags);
             }
 
-            DriveBodyVisuals(in _currentSnapshot);
+            DriveBodyVisuals(in _currentSnapshot, isMeleeShoving: false, dt: dt);
             return _currentSnapshot;
         }
 
-        private void DriveBodyVisuals(in ThirdPersonPostureSnapshot snapshot, bool isMeleeShoving = false)
+        private void DriveBodyVisuals(in ThirdPersonPostureSnapshot snapshot, bool isMeleeShoving = false, float dt = 0f)
         {
-            ApplyAnimatorParameters(in snapshot);
-            _tacticalRigDriver?.ApplyPosture(in snapshot, isMeleeShoving);
+            ApplyAnimatorParameters(in snapshot, dt);
+            bool isProne = (snapshot.Flags & ThirdPersonStanceFlags.Prone) != 0;
+            bool isSliding = (snapshot.Flags & ThirdPersonStanceFlags.Sliding) != 0;
+            bool isDowned = (snapshot.Flags & ThirdPersonStanceFlags.Downed) != 0;
+            bool isSprinting = (snapshot.Flags & ThirdPersonStanceFlags.Sprinting) != 0;
+            bool isAds = (snapshot.Flags & ThirdPersonStanceFlags.AimingAds) != 0;
+            bool isReloading = (snapshot.Flags & ThirdPersonStanceFlags.Reloading) != 0;
+            bool hasActiveUpperAction = isReloading || _fullClipActionOverrideTimer > 0f || _combatFireAimGraceTimer > 0f;
+            bool isSprintingFree = isSprinting && !isAds && !hasActiveUpperAction;
+            float planarSpeed = Mathf.Sqrt(snapshot.SmoothedMoveX * snapshot.SmoothedMoveX + snapshot.SmoothedMoveY * snapshot.SmoothedMoveY);
+            bool isFreeRoamMoving = _isThirdPersonFreeRoam && !isAds && !hasActiveUpperAction && planarSpeed > 0.12f;
+            bool isLateralFreeLocomotion = !isAds && !hasActiveUpperAction && Mathf.Abs(snapshot.SmoothedMoveX) > 0.12f;
+            bool suppressIk = isProne
+                || isSliding
+                || isDowned
+                || isReloading
+                || _extendedIsRolling
+                || _extendedIsDead
+                || _fullClipActionOverrideTimer > 0f;
+            bool followChestLocomotion = !suppressIk && (isSprintingFree || isLateralFreeLocomotion || isFreeRoamMoving);
+            bool isSprintCarry = !suppressIk && isSprintingFree;
             _weaponIkDriver?.ApplyPosture(in snapshot);
+            _tacticalRigDriver?.ApplyPosture(in snapshot, isMeleeShoving, suppressIk, _extendedIsDead, followChestLocomotion, isSprintCarry);
+            if (_tacticalRigDriver != null && dt > 0f)
+                _tacticalRigDriver.TickRigImmediate(dt);
         }
 
-        private void ApplyAnimatorParameters(in ThirdPersonPostureSnapshot snapshot)
+        private void ApplyAnimatorParameters(in ThirdPersonPostureSnapshot snapshot, float dt = 0f)
         {
             if (!HasActiveAnimatorController())
                 return;
@@ -724,21 +1114,127 @@ namespace LastSignal.CoopZombies.Runtime
             bool isCrouching = (snapshot.Flags & ThirdPersonStanceFlags.Crouching) != 0;
             bool isSprinting = (snapshot.Flags & ThirdPersonStanceFlags.Sprinting) != 0;
             bool isAds = (snapshot.Flags & ThirdPersonStanceFlags.AimingAds) != 0;
+            bool isReloading = (snapshot.Flags & ThirdPersonStanceFlags.Reloading) != 0;
             bool isDowned = (snapshot.Flags & ThirdPersonStanceFlags.Downed) != 0;
+            bool isProne = (snapshot.Flags & ThirdPersonStanceFlags.Prone) != 0;
+            bool isSliding = (snapshot.Flags & ThirdPersonStanceFlags.Sliding) != 0;
+            bool isGrounded = (snapshot.Flags & ThirdPersonStanceFlags.Airborne) == 0;
             float speed = Mathf.Clamp01(Mathf.Sqrt(snapshot.SmoothedMoveX * snapshot.SmoothedMoveX + snapshot.SmoothedMoveY * snapshot.SmoothedMoveY));
 
-            if (_hasMoveX) _bodyAnimator.SetFloat(HashMoveX, snapshot.SmoothedMoveX);
-            if (_hasMoveY) _bodyAnimator.SetFloat(HashMoveY, snapshot.SmoothedMoveY);
+            bool reachSprintRing = isSprinting && !isAds && !isCrouching && !isProne && !isDowned;
+            bool useStrafeLocomotion = (isAds || _isThirdPersonCombatStrafe || _combatFireAimGraceTimer > 0f)
+                && !isDowned
+                && !isSprinting;
+
+            float targetLocoScale = 1.0f;
+            if (speed > 0.005f)
+            {
+                if (reachSprintRing)
+                {
+                    targetLocoScale = 1.45f;
+                }
+                else if (isCrouching)
+                {
+                    float targetCrouchMag = Mathf.Clamp01(speed / 0.345f) * 0.60f;
+                    targetLocoScale = targetCrouchMag / speed;
+                }
+                else if (!isProne && !isDowned)
+                {
+                    float targetStandMag = speed <= 0.35f
+                        ? speed * (0.50f / 0.35f)
+                        : 0.50f + Mathf.Clamp01((speed - 0.35f) / 0.34f) * 0.50f;
+                    targetLocoScale = targetStandMag / speed;
+                }
+            }
+
+            _sprintAnimScale = dt > 0f
+                ? Mathf.MoveTowards(_sprintAnimScale, targetLocoScale, dt * 10f)
+                : targetLocoScale;
+
+            if (_hasMoveX) _bodyAnimator.SetFloat(HashMoveX, snapshot.SmoothedMoveX * _sprintAnimScale);
+            if (_hasMoveY) _bodyAnimator.SetFloat(HashMoveY, snapshot.SmoothedMoveY * _sprintAnimScale);
             if (_hasMoveSpeed) _bodyAnimator.SetFloat(HashMoveSpeed, speed);
+            if (_hasSpeed) _bodyAnimator.SetFloat(HashSpeed, speed);
             if (_hasCrouchFloat) _bodyAnimator.SetFloat(HashCrouch, snapshot.CrouchWeight);
             if (_hasCrouchBool) _bodyAnimator.SetBool(HashCrouch, isCrouching);
             if (_hasIsCrouching) _bodyAnimator.SetBool(HashIsCrouching, isCrouching);
             if (_hasIsSprinting) _bodyAnimator.SetBool(HashIsSprinting, isSprinting);
             if (_hasIsAds) _bodyAnimator.SetBool(HashIsAds, isAds && !isDowned);
+            if (_hasIsAiming) _bodyAnimator.SetBool(HashIsAiming, useStrafeLocomotion);
+            if (_hasIsReloading) _bodyAnimator.SetBool(HashIsReloading, isReloading);
+            if (_hasReloadSpeed) _bodyAnimator.SetFloat(HashReloadSpeed, _reloadSpeedScale);
+            if (_hasIsProne) _bodyAnimator.SetBool(HashIsProne, isProne);
+            if (_hasIsSliding) _bodyAnimator.SetBool(HashIsSliding, isSliding);
+            if (_hasIsRolling) _bodyAnimator.SetBool(HashIsRolling, _extendedIsRolling);
             if (_hasDownedBool) _bodyAnimator.SetBool(HashDowned, isDowned);
             if (_hasIsDowned) _bodyAnimator.SetBool(HashIsDowned, isDowned);
-            if (_hasIsGrounded) _bodyAnimator.SetBool(HashIsGrounded, true);
+            if (_hasIsDead) _bodyAnimator.SetBool(HashIsDead, _extendedIsDead);
+            if (_hasIsReviving) _bodyAnimator.SetBool(HashIsReviving, _extendedIsReviving);
+            if (_hasIsWounded) _bodyAnimator.SetBool(HashIsWounded, _extendedIsWounded);
+            if (_hasIsRelaxedIdle) _bodyAnimator.SetBool(HashIsRelaxedIdle, _extendedIsRelaxedIdle);
+            if (_hasIsGrounded) _bodyAnimator.SetBool(HashIsGrounded, isGrounded);
+            if (_hasVerticalVelocity) _bodyAnimator.SetFloat(HashVerticalVelocity, _extendedVerticalVelocity);
             if (_hasAimPitch) _bodyAnimator.SetFloat(HashAimPitch, snapshot.TotalAimPitchDeg / ThirdPersonPostureState.MaxAimPitchDegrees);
+            if (_hasWeaponType) _bodyAnimator.SetInteger(HashWeaponType, (int)_extendedWeaponType);
+            if (_hasTurnAngle) _bodyAnimator.SetFloat(HashTurnAngle, _extendedTurnAngleDeg);
+
+            if (!isReloading && _wasReloadingLastFrame && _hasTrigReload)
+                _bodyAnimator.ResetTrigger(HashTrigReload);
+            _wasReloadingLastFrame = isReloading;
+
+            if (!_wasGroundedLastFrame && isGrounded)
+            {
+                if (_hasTrigJump) _bodyAnimator.ResetTrigger(HashTrigJump);
+                if (_hasTrigJumpInPlace) _bodyAnimator.ResetTrigger(HashTrigJumpInPlace);
+            }
+            _wasGroundedLastFrame = isGrounded;
+
+            if ((speed > 0.10f || isAimingState(isAds, isReloading, isSprinting, isCrouching, isProne)) && _hasTrigIdleBreak)
+                _bodyAnimator.ResetTrigger(HashTrigIdleBreak);
+
+            if (_hasStance)
+            {
+                int stanceInt = _extendedIsDead
+                    ? (int)SoldierStanceKind.Dead
+                    : (isDowned ? (int)SoldierStanceKind.Downed
+                    : (_extendedIsRolling ? (int)SoldierStanceKind.Rolling
+                    : (isSliding ? (int)SoldierStanceKind.Sliding
+                    : (!isGrounded ? (int)SoldierStanceKind.Airborne
+                    : (isProne ? (int)SoldierStanceKind.Prone
+                    : (isCrouching ? (int)SoldierStanceKind.Crouching : (int)SoldierStanceKind.Standing))))));
+                _bodyAnimator.SetInteger(HashStance, stanceInt);
+            }
+
+            if (_upperBodyLayerIndex >= 0 && _upperBodyLayerIndex < _bodyAnimator.layerCount)
+            {
+                bool hasActiveUpperAction = isReloading || _fullClipActionOverrideTimer > 0f || _combatFireAimGraceTimer > 0f;
+                bool isSprintingFree = isSprinting && !isAds && !hasActiveUpperAction;
+                bool isFreeRoamMoving = _isThirdPersonFreeRoam && !isAds && !hasActiveUpperAction && speed > 0.12f;
+                bool isLateralFreeLocomotion = !isAds && !hasActiveUpperAction && Mathf.Abs(snapshot.SmoothedMoveX) > 0.12f;
+                bool hasProneUpperClips = _extendedWeaponType == SoldierWeaponType.Sidearm
+                    || _extendedWeaponType == SoldierWeaponType.SidearmAlt
+                    || _extendedWeaponType == SoldierWeaponType.DualSidearm
+                    || _extendedWeaponType == SoldierWeaponType.AssaultRifle
+                    || _extendedWeaponType == SoldierWeaponType.Rifle
+                    || _extendedWeaponType == SoldierWeaponType.Heavy;
+                bool suppressUpperLayer = _extendedIsDead
+                    || _extendedIsRolling
+                    || isSliding
+                    || isSprintingFree
+                    || isLateralFreeLocomotion
+                    || isFreeRoamMoving
+                    || ((isProne || isDowned) && !hasProneUpperClips);
+                float targetUpperWeight = suppressUpperLayer ? 0f : 1f;
+                _upperBodyLayerWeight = dt > 0f
+                    ? Mathf.MoveTowards(_upperBodyLayerWeight, targetUpperWeight, dt * 12f)
+                    : targetUpperWeight;
+                _bodyAnimator.SetLayerWeight(_upperBodyLayerIndex, _upperBodyLayerWeight);
+            }
+        }
+
+        private static bool isAimingState(bool isAds, bool isReloading, bool isSprinting, bool isCrouching, bool isProne)
+        {
+            return isAds || isReloading || isSprinting || isCrouching || isProne;
         }
 
         private void EnsureBodyRootTransform()
@@ -920,22 +1416,62 @@ namespace LastSignal.CoopZombies.Runtime
             _hasMoveX = false;
             _hasMoveY = false;
             _hasMoveSpeed = false;
+            _hasSpeed = false;
+            _hasStance = false;
             _hasCrouchFloat = false;
             _hasCrouchBool = false;
             _hasIsCrouching = false;
             _hasIsSprinting = false;
             _hasIsAds = false;
+            _hasIsAiming = false;
+            _hasIsReloading = false;
+            _hasReloadSpeed = false;
+            _hasIsProne = false;
+            _hasIsSliding = false;
+            _hasIsRolling = false;
             _hasDownedBool = false;
             _hasIsDowned = false;
+            _hasIsDead = false;
+            _hasIsReviving = false;
+            _hasIsWounded = false;
+            _hasIsRelaxedIdle = false;
             _hasIsGrounded = false;
+            _hasVerticalVelocity = false;
             _hasAimPitch = false;
             _hasWeaponArchetype = false;
+            _hasWeaponType = false;
+            _hasTurnAngle = false;
+            _hasFireVariant = false;
+            _hasMeleeVariant = false;
+            _hasThrowVariant = false;
+            _hasDamageDir = false;
+            _hasDeathVariant = false;
+            _hasEquipActionId = false;
+            _hasMiscActionId = false;
+            _hasSocialId = false;
             _hasTrigFire = false;
             _hasTrigReload = false;
             _hasTrigMelee = false;
+            _hasTrigThrowGrenade = false;
+            _hasTrigJump = false;
+            _hasTrigJumpInPlace = false;
+            _hasTrigRoll = false;
+            _hasTrigHitReact = false;
+            _hasTrigDeath = false;
+            _hasTrigRevive = false;
+            _hasTrigEquip = false;
+            _hasTrigMisc = false;
+            _hasTrigSocial = false;
+            _hasTrigSocialFullBody = false;
+            _hasTrigIdleBreak = false;
+            _upperBodyLayerIndex = -1;
 
             if (_bodyAnimator == null || _bodyAnimator.runtimeAnimatorController == null)
                 return;
+
+            int upperIdx = _bodyAnimator.GetLayerIndex("UpperBody");
+            if (upperIdx < 0) upperIdx = _bodyAnimator.GetLayerIndex("UpperBodyWeapon");
+            _upperBodyLayerIndex = upperIdx;
 
             AnimatorControllerParameter[] parameters = _bodyAnimator.parameters;
             for (int i = 0; i < parameters.Length; i++)
@@ -946,19 +1482,54 @@ namespace LastSignal.CoopZombies.Runtime
                 if (hash == HashMoveX && type == AnimatorControllerParameterType.Float) _hasMoveX = true;
                 else if (hash == HashMoveY && type == AnimatorControllerParameterType.Float) _hasMoveY = true;
                 else if (hash == HashMoveSpeed && type == AnimatorControllerParameterType.Float) _hasMoveSpeed = true;
+                else if (hash == HashSpeed && type == AnimatorControllerParameterType.Float) _hasSpeed = true;
+                else if (hash == HashStance && type == AnimatorControllerParameterType.Int) _hasStance = true;
                 else if (hash == HashCrouch && type == AnimatorControllerParameterType.Float) _hasCrouchFloat = true;
                 else if (hash == HashCrouch && type == AnimatorControllerParameterType.Bool) _hasCrouchBool = true;
                 else if (hash == HashIsCrouching && type == AnimatorControllerParameterType.Bool) _hasIsCrouching = true;
                 else if (hash == HashIsSprinting && type == AnimatorControllerParameterType.Bool) _hasIsSprinting = true;
                 else if (hash == HashIsAds && type == AnimatorControllerParameterType.Bool) _hasIsAds = true;
+                else if (hash == HashIsAiming && type == AnimatorControllerParameterType.Bool) _hasIsAiming = true;
+                else if (hash == HashIsReloading && type == AnimatorControllerParameterType.Bool) _hasIsReloading = true;
+                else if (hash == HashReloadSpeed && type == AnimatorControllerParameterType.Float) _hasReloadSpeed = true;
+                else if (hash == HashIsProne && type == AnimatorControllerParameterType.Bool) _hasIsProne = true;
+                else if (hash == HashIsSliding && type == AnimatorControllerParameterType.Bool) _hasIsSliding = true;
+                else if (hash == HashIsRolling && type == AnimatorControllerParameterType.Bool) _hasIsRolling = true;
                 else if (hash == HashDowned && type == AnimatorControllerParameterType.Bool) _hasDownedBool = true;
                 else if (hash == HashIsDowned && type == AnimatorControllerParameterType.Bool) _hasIsDowned = true;
+                else if (hash == HashIsDead && type == AnimatorControllerParameterType.Bool) _hasIsDead = true;
+                else if (hash == HashIsReviving && type == AnimatorControllerParameterType.Bool) _hasIsReviving = true;
+                else if (hash == HashIsWounded && type == AnimatorControllerParameterType.Bool) _hasIsWounded = true;
+                else if (hash == HashIsRelaxedIdle && type == AnimatorControllerParameterType.Bool) _hasIsRelaxedIdle = true;
                 else if (hash == HashIsGrounded && type == AnimatorControllerParameterType.Bool) _hasIsGrounded = true;
+                else if (hash == HashVerticalVelocity && type == AnimatorControllerParameterType.Float) _hasVerticalVelocity = true;
                 else if (hash == HashAimPitch && type == AnimatorControllerParameterType.Float) _hasAimPitch = true;
                 else if (hash == HashWeaponArchetype && type == AnimatorControllerParameterType.Int) _hasWeaponArchetype = true;
+                else if (hash == HashWeaponType && type == AnimatorControllerParameterType.Int) _hasWeaponType = true;
+                else if (hash == HashTurnAngle && type == AnimatorControllerParameterType.Float) _hasTurnAngle = true;
+                else if (hash == HashFireVariant && type == AnimatorControllerParameterType.Int) _hasFireVariant = true;
+                else if (hash == HashMeleeVariant && type == AnimatorControllerParameterType.Int) _hasMeleeVariant = true;
+                else if (hash == HashThrowVariant && type == AnimatorControllerParameterType.Int) _hasThrowVariant = true;
+                else if (hash == HashDamageDir && type == AnimatorControllerParameterType.Int) _hasDamageDir = true;
+                else if (hash == HashDeathVariant && type == AnimatorControllerParameterType.Int) _hasDeathVariant = true;
+                else if (hash == HashEquipActionId && type == AnimatorControllerParameterType.Int) _hasEquipActionId = true;
+                else if (hash == HashMiscActionId && type == AnimatorControllerParameterType.Int) _hasMiscActionId = true;
+                else if (hash == HashSocialId && type == AnimatorControllerParameterType.Int) _hasSocialId = true;
                 else if (hash == HashTrigFire && type == AnimatorControllerParameterType.Trigger) _hasTrigFire = true;
                 else if (hash == HashTrigReload && type == AnimatorControllerParameterType.Trigger) _hasTrigReload = true;
                 else if (hash == HashTrigMelee && type == AnimatorControllerParameterType.Trigger) _hasTrigMelee = true;
+                else if (hash == HashTrigThrowGrenade && type == AnimatorControllerParameterType.Trigger) _hasTrigThrowGrenade = true;
+                else if (hash == HashTrigJump && type == AnimatorControllerParameterType.Trigger) _hasTrigJump = true;
+                else if (hash == HashTrigJumpInPlace && type == AnimatorControllerParameterType.Trigger) _hasTrigJumpInPlace = true;
+                else if (hash == HashTrigRoll && type == AnimatorControllerParameterType.Trigger) _hasTrigRoll = true;
+                else if (hash == HashTrigHitReact && type == AnimatorControllerParameterType.Trigger) _hasTrigHitReact = true;
+                else if (hash == HashTrigDeath && type == AnimatorControllerParameterType.Trigger) _hasTrigDeath = true;
+                else if (hash == HashTrigRevive && type == AnimatorControllerParameterType.Trigger) _hasTrigRevive = true;
+                else if (hash == HashTrigEquip && type == AnimatorControllerParameterType.Trigger) _hasTrigEquip = true;
+                else if (hash == HashTrigMisc && type == AnimatorControllerParameterType.Trigger) _hasTrigMisc = true;
+                else if (hash == HashTrigSocial && type == AnimatorControllerParameterType.Trigger) _hasTrigSocial = true;
+                else if (hash == HashTrigSocialFullBody && type == AnimatorControllerParameterType.Trigger) _hasTrigSocialFullBody = true;
+                else if (hash == HashTrigIdleBreak && type == AnimatorControllerParameterType.Trigger) _hasTrigIdleBreak = true;
             }
         }
 
@@ -1083,7 +1654,8 @@ namespace LastSignal.CoopZombies.Runtime
         private bool EvaluateLocalOwnership()
         {
 #if LS_HAS_NGO
-            bool isListening = NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
+            NetworkManager nm = NetworkManager != null ? NetworkManager : NetworkManager.Singleton;
+            bool isListening = nm != null && nm.IsListening;
             if (!isListening)
                 return true;
             return TacticalRigKinematicsDomain.ResolveIsLocalOwner(isListening, !IsSpawned || IsOwner);
@@ -1099,10 +1671,152 @@ namespace LastSignal.CoopZombies.Runtime
             {
                 _netPosture.OnValueChanged -= HandleNetPostureChanged;
                 _netEquippedWeaponIndex.OnValueChanged -= HandleNetEquippedWeaponChanged;
+                _netExtendedAnim.OnValueChanged -= HandleNetExtendedAnimChanged;
                 _isNetSubscribed = false;
             }
 #endif
         }
+
+        private void ResetTransientUpperBodyTriggers()
+        {
+            if (_bodyAnimator == null) return;
+            if (_hasTrigFire) _bodyAnimator.ResetTrigger(HashTrigFire);
+            if (_hasTrigReload) _bodyAnimator.ResetTrigger(HashTrigReload);
+            if (_hasTrigMelee) _bodyAnimator.ResetTrigger(HashTrigMelee);
+            if (_hasTrigThrowGrenade) _bodyAnimator.ResetTrigger(HashTrigThrowGrenade);
+            if (_hasTrigEquip) _bodyAnimator.ResetTrigger(HashTrigEquip);
+            if (_hasTrigMisc) _bodyAnimator.ResetTrigger(HashTrigMisc);
+            if (_hasTrigSocial) _bodyAnimator.ResetTrigger(HashTrigSocial);
+        }
+
+        private void ExecuteSoldierActionLocal(SoldierActionKind kind, byte variantId, bool flag)
+        {
+            if (!HasActiveAnimatorController())
+                return;
+
+            switch (kind)
+            {
+                case SoldierActionKind.Fire:
+                    _combatFireAimGraceTimer = Mathf.Max(_combatFireAimGraceTimer, 0.58f);
+                    if (_hasFireVariant) _bodyAnimator.SetInteger(HashFireVariant, variantId);
+                    if (_hasTrigFire) _bodyAnimator.SetTrigger(HashTrigFire);
+                    break;
+                case SoldierActionKind.Reload:
+                    ResetTransientUpperBodyTriggers();
+                    if (_hasIsReloading) _bodyAnimator.SetBool(HashIsReloading, true);
+                    if (_hasTrigReload) _bodyAnimator.SetTrigger(HashTrigReload);
+                    break;
+                case SoldierActionKind.Melee:
+                    ResetTransientUpperBodyTriggers();
+                    _fullClipActionOverrideTimer = Mathf.Max(_fullClipActionOverrideTimer, 0.50f);
+                    if (_hasMeleeVariant) _bodyAnimator.SetInteger(HashMeleeVariant, variantId);
+                    if (_hasTrigMelee) _bodyAnimator.SetTrigger(HashTrigMelee);
+                    break;
+                case SoldierActionKind.ThrowGrenade:
+                    ResetTransientUpperBodyTriggers();
+                    _fullClipActionOverrideTimer = Mathf.Max(_fullClipActionOverrideTimer, 0.60f);
+                    if (_hasThrowVariant) _bodyAnimator.SetInteger(HashThrowVariant, variantId);
+                    if (_hasTrigThrowGrenade) _bodyAnimator.SetTrigger(HashTrigThrowGrenade);
+                    break;
+                case SoldierActionKind.Jump:
+                    if (flag && _hasTrigJumpInPlace) _bodyAnimator.SetTrigger(HashTrigJumpInPlace);
+                    else if (_hasTrigJump) _bodyAnimator.SetTrigger(HashTrigJump);
+                    break;
+                case SoldierActionKind.Roll:
+                    ResetTransientUpperBodyTriggers();
+                    _fullClipActionOverrideTimer = Mathf.Max(_fullClipActionOverrideTimer, TacticalRollDomain.RollDurationSeconds);
+                    if (_hasTrigRoll) _bodyAnimator.SetTrigger(HashTrigRoll);
+                    break;
+                case SoldierActionKind.HitReact:
+                    if (_hasDamageDir) _bodyAnimator.SetInteger(HashDamageDir, variantId);
+                    if (_hasTrigHitReact) _bodyAnimator.SetTrigger(HashTrigHitReact);
+                    break;
+                case SoldierActionKind.Equip:
+                    ResetTransientUpperBodyTriggers();
+                    _fullClipActionOverrideTimer = Mathf.Max(_fullClipActionOverrideTimer, 0.38f);
+                    if (_hasEquipActionId) _bodyAnimator.SetInteger(HashEquipActionId, variantId);
+                    if (_hasTrigEquip) _bodyAnimator.SetTrigger(HashTrigEquip);
+                    break;
+                case SoldierActionKind.Misc:
+                    ResetTransientUpperBodyTriggers();
+                    _fullClipActionOverrideTimer = Mathf.Max(_fullClipActionOverrideTimer, 0.60f);
+                    if (_hasMiscActionId) _bodyAnimator.SetInteger(HashMiscActionId, variantId);
+                    if (_hasTrigMisc) _bodyAnimator.SetTrigger(HashTrigMisc);
+                    break;
+                case SoldierActionKind.Social:
+                    ResetTransientUpperBodyTriggers();
+                    _fullClipActionOverrideTimer = Mathf.Max(_fullClipActionOverrideTimer, 1.60f);
+                    if (_hasSocialId) _bodyAnimator.SetInteger(HashSocialId, variantId);
+                    if (flag && _hasTrigSocialFullBody) _bodyAnimator.SetTrigger(HashTrigSocialFullBody);
+                    else if (_hasTrigSocial) _bodyAnimator.SetTrigger(HashTrigSocial);
+                    break;
+                case SoldierActionKind.Death:
+                    ResetTransientUpperBodyTriggers();
+                    _extendedIsDead = true;
+                    _fullClipActionOverrideTimer = 2.0f;
+                    if (_hasIsDead) _bodyAnimator.SetBool(HashIsDead, true);
+                    if (_hasDeathVariant) _bodyAnimator.SetInteger(HashDeathVariant, variantId);
+                    if (_hasTrigDeath) _bodyAnimator.SetTrigger(HashTrigDeath);
+                    break;
+                case SoldierActionKind.Revive:
+                    _extendedIsDead = false;
+                    if (_hasIsDead) _bodyAnimator.SetBool(HashIsDead, false);
+                    if (_hasTrigRevive) _bodyAnimator.SetTrigger(HashTrigRevive);
+                    break;
+                case SoldierActionKind.IdleBreak:
+                    if (_hasTrigIdleBreak) _bodyAnimator.SetTrigger(HashTrigIdleBreak);
+                    break;
+            }
+        }
+
+        private void BroadcastSoldierActionIfOwner(SoldierActionKind kind, byte variantId, bool flag)
+        {
+#if LS_HAS_NGO
+            if (!IsSpawned || !IsOwner)
+                return;
+
+            byte flagByte = flag ? (byte)1 : (byte)0;
+            if (IsServer)
+                BroadcastSoldierActionClientRpc((byte)kind, variantId, flagByte);
+            else
+                SubmitSoldierActionServerRpc((byte)kind, variantId, flagByte);
+#endif
+        }
+
+#if LS_HAS_NGO
+        private ThirdPersonExtendedAnimNetPayload BuildExtendedNetPayload()
+        {
+            byte extFlags = 0;
+            if (_extendedIsRolling) extFlags |= 1 << 0;
+            if (_extendedIsWounded) extFlags |= 1 << 1;
+            if (_extendedIsRelaxedIdle) extFlags |= 1 << 2;
+            if (_extendedIsDead) extFlags |= 1 << 3;
+            if (_extendedIsReviving) extFlags |= 1 << 4;
+
+            float clampedTurn = Mathf.Clamp(_extendedTurnAngleDeg, -90f, 90f);
+            float clampedVelY = Mathf.Clamp(_extendedVerticalVelocity, -20f, 20f);
+
+            return new ThirdPersonExtendedAnimNetPayload
+            {
+                WeaponType = (byte)_extendedWeaponType,
+                TurnAngleQuant = (sbyte)Mathf.RoundToInt(clampedTurn),
+                VerticalVelocityQuant = (sbyte)Mathf.RoundToInt(clampedVelY * 6f),
+                ExtendedFlags = extFlags
+            };
+        }
+
+        private void ApplyRemoteExtendedPayload(in ThirdPersonExtendedAnimNetPayload payload)
+        {
+            _extendedWeaponType = (SoldierWeaponType)payload.WeaponType;
+            _extendedTurnAngleDeg = payload.TurnAngleQuant;
+            _extendedVerticalVelocity = payload.VerticalVelocityQuant / 6f;
+            _extendedIsRolling = (payload.ExtendedFlags & (1 << 0)) != 0;
+            _extendedIsWounded = (payload.ExtendedFlags & (1 << 1)) != 0;
+            _extendedIsRelaxedIdle = (payload.ExtendedFlags & (1 << 2)) != 0;
+            _extendedIsDead = (payload.ExtendedFlags & (1 << 3)) != 0;
+            _extendedIsReviving = (payload.ExtendedFlags & (1 << 4)) != 0;
+        }
+#endif
 
         private static byte EncodeReplicatedWeaponIndex(WeaponId weaponId)
         {

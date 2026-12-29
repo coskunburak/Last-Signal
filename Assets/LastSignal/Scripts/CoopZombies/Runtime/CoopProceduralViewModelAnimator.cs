@@ -89,6 +89,11 @@ namespace LastSignal.CoopZombies.Runtime
 
         private bool _hasGripCalibrationOverride;
         private WeaponGripProfileData _gripCalibrationOverride;
+        private Vector3 _externalSprintPosDelta;
+        private Vector3 _externalSprintEulerDelta;
+        private string _activeWeaponIdForSprint;
+        private float _tpsAdsEntranceRemaining;
+        private float _tpsAdsEntranceDuration = 0.16f;
 
         public ViewModelMotionProfile ActiveProfile => _activeProfile;
         public WeaponSocketAuthoring ActiveSockets => _activeSockets;
@@ -101,6 +106,7 @@ namespace LastSignal.CoopZombies.Runtime
         public int ActiveReloadStage => _reloadStage;
         public float ReloadStageProgress01 => _reloadStageProgress01;
         public bool IsMeleeActive => _isMeleeActive;
+        public bool IsThirdPersonAdsEntranceActive => _tpsAdsEntranceRemaining > 0f;
         public bool IsMicroHitstopActive => _microHitstopRemainingSec > 0f;
         public float MicroHitstopRemainingSec => _microHitstopRemainingSec;
         public float LeftHandOverrideWeight01 { get; private set; }
@@ -377,6 +383,26 @@ namespace LastSignal.CoopZombies.Runtime
                 rollSign * _activeProfile.RecoilRollRandomVelocity * scale));
         }
 
+        public void SetExternalHumanSprintMotion(Vector3 localPosDelta, Vector3 localEulerDelta, string weaponId = null)
+        {
+            _externalSprintPosDelta = localPosDelta;
+            _externalSprintEulerDelta = localEulerDelta;
+            if (!string.IsNullOrEmpty(weaponId))
+                _activeWeaponIdForSprint = weaponId;
+        }
+
+        public void TriggerThirdPersonAdsEntrance(float durationSeconds = 0.16f)
+        {
+            if (float.IsNaN(durationSeconds) || float.IsInfinity(durationSeconds) || durationSeconds <= 0.005f)
+            {
+                _tpsAdsEntranceRemaining = 0f;
+                return;
+            }
+
+            _tpsAdsEntranceDuration = Mathf.Clamp(durationSeconds, 0.04f, 0.50f);
+            _tpsAdsEntranceRemaining = _tpsAdsEntranceDuration;
+        }
+
         public void TriggerMeleeStrike()
         {
             if (_activeProfile == null)
@@ -467,6 +493,33 @@ namespace LastSignal.CoopZombies.Runtime
             }
         }
 
+        public void TriggerBarricadeGrabPullImpulse(float sideSign)
+        {
+            if (_activeProfile == null || EffectiveMotionScale <= 0.0001f)
+                return;
+
+            float adsAtten = 1f - (0.65f * AdsBlend01);
+            float scale = EffectiveMotionScale * adsAtten;
+            float dir = sideSign < 0f ? -1f : 1f;
+
+            _gaitImpulsePosSpring.Impulse(new Float3(-0.004f * dir, 0.009f, -0.009f) * scale);
+            _gaitImpulseRotSpring.Impulse(new Float3(-1.1f, 0.6f * dir, 0.9f * dir) * scale);
+        }
+
+        public void TriggerBarricadePlankSlamImpulse(int plankIndex, bool isFinalSeal)
+        {
+            if (_activeProfile == null || EffectiveMotionScale <= 0.0001f)
+                return;
+
+            float adsAtten = 1f - (0.65f * AdsBlend01);
+            float sealMult = isFinalSeal ? 1.30f : 1.0f;
+            float scale = EffectiveMotionScale * adsAtten * sealMult;
+            float sideSign = (plankIndex & 1) == 0 ? 1f : -1f;
+
+            _gaitImpulsePosSpring.Impulse(new Float3(0.010f * sideSign, -0.022f, 0.026f) * scale);
+            _gaitImpulseRotSpring.Impulse(new Float3(2.8f, -1.4f * sideSign, -2.6f * sideSign) * scale);
+        }
+
         public void ResetDamageFlinch()
         {
             _damageFlinchPosSpring.Reset();
@@ -493,6 +546,9 @@ namespace LastSignal.CoopZombies.Runtime
             _weaponGaitPosSpring.Reset();
             _weaponGaitRotSpring.Reset();
             ResetDamageFlinch();
+            _externalSprintPosDelta = Vector3.zero;
+            _externalSprintEulerDelta = Vector3.zero;
+            _tpsAdsEntranceRemaining = 0f;
             _latestGaitOutput = default;
             _hasExternalGaitOutput = false;
             _lastHeelStrikeFrame = -1;
@@ -793,13 +849,28 @@ namespace LastSignal.CoopZombies.Runtime
 
             if (sprintBlend > 0.0001f)
             {
-                Vector3 sprintPos = hipPos + _activeProfile.SprintPositionOffset;
-                Quaternion sprintRot = Quaternion.Euler(_activeProfile.SprintRotationEuler);
+                TacticalSprintCarryPose carryPose = TacticalSprintCarryDomain.ResolveForWeaponId(_activeWeaponIdForSprint);
+                Vector3 sprintPos = hipPos
+                    + new Vector3(
+                        carryPose.FirstPersonPosOffset.X,
+                        carryPose.FirstPersonPosOffset.Y,
+                        carryPose.FirstPersonPosOffset.Z)
+                    + (_externalSprintPosDelta * sprintBlend);
+                Quaternion sprintRot = Quaternion.Euler(
+                    carryPose.CarryRotationEuler.X + (_externalSprintEulerDelta.x * sprintBlend),
+                    carryPose.CarryRotationEuler.Y + (_externalSprintEulerDelta.y * sprintBlend),
+                    carryPose.CarryRotationEuler.Z + (_externalSprintEulerDelta.z * sprintBlend));
                 basePos = Vector3.Lerp(basePos, sprintPos, sprintBlend);
                 baseRot = Quaternion.Slerp(baseRot, sprintRot, sprintBlend);
             }
 
             float dipPitch = -verticalDip * (_activeProfile.LandPitchDegrees / Mathf.Max(0.01f, _activeProfile.MaxLandDipMeters)) * 2.5f;
+            CoopFirstPersonWeaponGrip.StepThirdPersonAdsEntranceOffsets(
+                ref _tpsAdsEntranceRemaining,
+                _tpsAdsEntranceDuration,
+                clampedDt,
+                out Vector3 entrancePosOffset,
+                out Vector3 entranceEulerOffset);
             bool coupleArmsAndWeapon = _unifiedMotionPivot != null && _weaponPivot.parent == _unifiedMotionPivot;
 
             if (coupleArmsAndWeapon)
@@ -819,14 +890,14 @@ namespace LastSignal.CoopZombies.Runtime
                 _unifiedMotionPivot.localPosition = sharedMotionPos;
                 _unifiedMotionPivot.localRotation = sharedMotionRot;
 
-                Vector3 weaponLocalPos = basePos + new Vector3(
+                Vector3 weaponLocalPos = basePos + entrancePosOffset + new Vector3(
                     reloadPos.X + meleePos.X,
                     reloadPos.Y + meleePos.Y,
                     reloadPos.Z + meleePos.Z);
                 Quaternion weaponLocalRot = baseRot * Quaternion.Euler(
-                    reloadRot.X + meleeRot.X,
-                    reloadRot.Y + meleeRot.Y,
-                    reloadRot.Z + meleeRot.Z);
+                    entranceEulerOffset.x + reloadRot.X + meleeRot.X,
+                    entranceEulerOffset.y + reloadRot.Y + meleeRot.Y,
+                    entranceEulerOffset.z + reloadRot.Z + meleeRot.Z);
 
                 _weaponPivot.localPosition = weaponLocalPos;
                 _weaponPivot.localRotation = weaponLocalRot;
@@ -835,15 +906,15 @@ namespace LastSignal.CoopZombies.Runtime
             }
             else
             {
-                Vector3 additivePos = new Vector3(
+                Vector3 additivePos = entrancePosOffset + new Vector3(
                     bobX + sprintSwayX + swayPos.X + gaitImpulsePos.X + recoilPos.X + reloadPos.X + meleePos.X + _currentDamageFlinchPos.x,
                     bobY + sprintSwayY + breathY + verticalDip + swayPos.Y + gaitImpulsePos.Y + recoilPos.Y + reloadPos.Y + meleePos.Y + _currentDamageFlinchPos.y,
                     bobZ + swayPos.Z + gaitImpulsePos.Z + recoilPos.Z + reloadPos.Z + meleePos.Z + _currentDamageFlinchPos.z);
 
                 Quaternion additiveRot = Quaternion.Euler(
-                    swayRot.X + gaitPitch + gaitImpulseRot.X + recoilRot.X + reloadRot.X + meleeRot.X + dipPitch + _currentDamageFlinchRot.x,
-                    swayRot.Y + gaitImpulseRot.Y + recoilRot.Y + reloadRot.Y + meleeRot.Y + _currentDamageFlinchRot.y,
-                    breathRoll + bobRoll + swayRot.Z + gaitImpulseRot.Z + recoilRot.Z + reloadRot.Z + meleeRot.Z + _currentDamageFlinchRot.z);
+                    entranceEulerOffset.x + swayRot.X + gaitPitch + gaitImpulseRot.X + recoilRot.X + reloadRot.X + meleeRot.X + dipPitch + _currentDamageFlinchRot.x,
+                    entranceEulerOffset.y + swayRot.Y + gaitImpulseRot.Y + recoilRot.Y + reloadRot.Y + meleeRot.Y + _currentDamageFlinchRot.y,
+                    entranceEulerOffset.z + breathRoll + bobRoll + swayRot.Z + gaitImpulseRot.Z + recoilRot.Z + reloadRot.Z + meleeRot.Z + _currentDamageFlinchRot.z);
 
                 Vector3 finalPos = basePos + additivePos;
                 Quaternion finalRot = baseRot * additiveRot;

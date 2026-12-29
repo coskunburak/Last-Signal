@@ -30,6 +30,9 @@ namespace LastSignal.CoopZombies.Runtime
         private MaterialPropertyBlock _propBlock;
         private Material _orbMaterial;
         private Material _pillarMaterial;
+        private Mesh _ownedCoreMesh;
+        private Mesh _ownedRingMesh;
+        private Mesh _ownedBeamMesh;
 
         private readonly Renderer[] _renderers = new Renderer[16];
         private int _rendererCount;
@@ -63,6 +66,9 @@ namespace LastSignal.CoopZombies.Runtime
         {
             DestroyRuntimeMaterial(ref _orbMaterial);
             DestroyRuntimeMaterial(ref _pillarMaterial);
+            DestroyRuntimeObject(ref _ownedCoreMesh);
+            DestroyRuntimeObject(ref _ownedRingMesh);
+            DestroyRuntimeObject(ref _ownedBeamMesh);
         }
 
         public void Spawn(PowerUpType type, Vector3 worldPos, CoopPowerUpManager manager, CoopPolygonThemeCatalog catalog)
@@ -240,54 +246,49 @@ namespace LastSignal.CoopZombies.Runtime
 
             EnsureProceduralMaterials(catalog);
 
-            // Core glowing orb
-            GameObject orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            orb.name = "OrbCore";
+            if (_ownedCoreMesh == null) _ownedCoreMesh = CoopProductionMeshFactory.BuildPowerUpCoreMesh();
+            if (_ownedRingMesh == null) _ownedRingMesh = CoopProductionMeshFactory.BuildPowerUpRingMesh();
+            if (_ownedBeamMesh == null) _ownedBeamMesh = CoopProductionMeshFactory.BuildPowerUpBeamMesh();
+
+            // Sculpted faceted octahedral energy core
+            var orb = new GameObject("OrbCore");
             orb.layer = 2;
             orb.transform.SetParent(_visualRoot, false);
             orb.transform.localPosition = Vector3.zero;
-            orb.transform.localScale = new Vector3(0.46f, 0.46f, 0.46f);
-            StripCollider(orb);
-            Renderer orbRenderer = orb.GetComponent<Renderer>();
-            if (orbRenderer != null)
-            {
-                if (_orbMaterial != null)
-                    orbRenderer.sharedMaterial = _orbMaterial;
-                AddCachedRenderer(orbRenderer);
-            }
+            orb.transform.localScale = Vector3.one;
+            orb.AddComponent<MeshFilter>().sharedMesh = _ownedCoreMesh;
+            MeshRenderer orbRenderer = orb.AddComponent<MeshRenderer>();
+            orbRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            if (_orbMaterial != null)
+                orbRenderer.sharedMaterial = _orbMaterial;
+            AddCachedRenderer(orbRenderer);
 
-            // Inner tilted diamond ring silhouette
-            GameObject diamond = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            diamond.name = "OrbDiamond";
+            // Sculpted octagonal orbital containment ring
+            var diamond = new GameObject("OrbDiamond");
             diamond.layer = 2;
             diamond.transform.SetParent(_visualRoot, false);
             diamond.transform.localPosition = Vector3.zero;
-            diamond.transform.localRotation = Quaternion.Euler(45f, 45f, 0f);
-            diamond.transform.localScale = new Vector3(0.38f, 0.38f, 0.38f);
-            StripCollider(diamond);
-            Renderer diamondRenderer = diamond.GetComponent<Renderer>();
-            if (diamondRenderer != null)
-            {
-                if (_orbMaterial != null)
-                    diamondRenderer.sharedMaterial = _orbMaterial;
-                AddCachedRenderer(diamondRenderer);
-            }
+            diamond.transform.localRotation = Quaternion.Euler(22f, 0f, 18f);
+            diamond.transform.localScale = Vector3.one;
+            diamond.AddComponent<MeshFilter>().sharedMesh = _ownedRingMesh;
+            MeshRenderer diamondRenderer = diamond.AddComponent<MeshRenderer>();
+            diamondRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            if (_orbMaterial != null)
+                diamondRenderer.sharedMaterial = _orbMaterial;
+            AddCachedRenderer(diamondRenderer);
 
-            // 1.8m vertical light pillar
-            GameObject pillar = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            pillar.name = "LightPillar";
+            // 1.8m sleek translucent vertical light beam
+            var pillar = new GameObject("LightPillar");
             pillar.layer = 2;
             pillar.transform.SetParent(_visualRoot, false);
             pillar.transform.localPosition = new Vector3(0f, 0.25f, 0f);
-            pillar.transform.localScale = new Vector3(0.11f, 0.90f, 0.11f);
-            StripCollider(pillar);
-            Renderer pillarRenderer = pillar.GetComponent<Renderer>();
-            if (pillarRenderer != null)
-            {
-                if (_pillarMaterial != null)
-                    pillarRenderer.sharedMaterial = _pillarMaterial;
-                AddCachedRenderer(pillarRenderer);
-            }
+            pillar.transform.localScale = new Vector3(0.075f, 0.90f, 0.075f);
+            pillar.AddComponent<MeshFilter>().sharedMesh = _ownedBeamMesh;
+            MeshRenderer pillarRenderer = pillar.AddComponent<MeshRenderer>();
+            pillarRenderer.shadowCastingMode = ShadowCastingMode.Off;
+            if (_pillarMaterial != null)
+                pillarRenderer.sharedMaterial = _pillarMaterial;
+            AddCachedRenderer(pillarRenderer);
 
             _pointLight = CreateAccentLight(_visualRoot);
             _builtWithCustomPrefab = false;
@@ -327,9 +328,21 @@ namespace LastSignal.CoopZombies.Runtime
 
             if (_pillarMaterial == null)
             {
+                Color pillarBase = new Color(1f, 1f, 1f, 0.22f);
                 _pillarMaterial = catalog != null
-                    ? catalog.CreateRuntimeLitMaterial(Color.white, 0.2f, Color.white * 1.4f)
-                    : CreateFallbackUrpLitMaterial(Color.white, 0.2f, Color.white * 1.4f);
+                    ? catalog.CreateRuntimeLitMaterial(pillarBase, 0.2f, Color.white * 0.65f)
+                    : CreateFallbackUrpLitMaterial(pillarBase, 0.2f, Color.white * 0.65f);
+                if (_pillarMaterial != null)
+                {
+                    _pillarMaterial.SetFloat("_Surface", 1f);
+                    _pillarMaterial.SetFloat("_Blend", 0f);
+                    _pillarMaterial.SetFloat("_ZWrite", 0f);
+                    _pillarMaterial.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                    _pillarMaterial.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+                    _pillarMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                    _pillarMaterial.SetOverrideTag("RenderType", "Transparent");
+                    _pillarMaterial.renderQueue = (int)RenderQueue.Transparent;
+                }
             }
         }
 
@@ -361,14 +374,20 @@ namespace LastSignal.CoopZombies.Runtime
             if (_propBlock == null)
                 _propBlock = new MaterialPropertyBlock();
 
-            _propBlock.SetColor(BaseColorShaderId, color);
-            _propBlock.SetColor(EmissionColorShaderId, color * 1.65f);
+            Color beamBase = new Color(color.r, color.g, color.b, 0.22f);
+            Color beamEmissive = color * 0.65f;
+            Color orbEmissive = color * 1.55f;
 
             for (int i = 0; i < _rendererCount; i++)
             {
                 Renderer r = _renderers[i];
-                if (r != null)
-                    r.SetPropertyBlock(_propBlock);
+                if (r == null)
+                    continue;
+
+                bool isBeam = string.Equals(r.gameObject.name, "LightPillar", System.StringComparison.Ordinal);
+                _propBlock.SetColor(BaseColorShaderId, isBeam ? beamBase : color);
+                _propBlock.SetColor(EmissionColorShaderId, isBeam ? beamEmissive : orbEmissive);
+                r.SetPropertyBlock(_propBlock);
             }
 
             if (_pointLight != null)
@@ -420,18 +439,6 @@ namespace LastSignal.CoopZombies.Runtime
             }
         }
 
-        private static void StripCollider(GameObject go)
-        {
-            Collider c = go.GetComponent<Collider>();
-            if (c != null)
-            {
-                if (Application.isPlaying)
-                    Destroy(c);
-                else
-                    DestroyImmediate(c);
-            }
-        }
-
         private static void StripCollidersAndSetLayerRecursive(GameObject root, int layer)
         {
             Transform[] allTransforms = root.GetComponentsInChildren<Transform>(true);
@@ -452,13 +459,18 @@ namespace LastSignal.CoopZombies.Runtime
 
         private static void DestroyRuntimeMaterial(ref Material mat)
         {
-            if (mat != null)
+            DestroyRuntimeObject(ref mat);
+        }
+
+        private static void DestroyRuntimeObject<T>(ref T obj) where T : UnityEngine.Object
+        {
+            if (obj != null)
             {
                 if (Application.isPlaying)
-                    Destroy(mat);
+                    Destroy(obj);
                 else
-                    DestroyImmediate(mat);
-                mat = null;
+                    DestroyImmediate(obj);
+                obj = null;
             }
         }
     }

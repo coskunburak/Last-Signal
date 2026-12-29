@@ -14,13 +14,14 @@ namespace LastSignal.CoopZombies.Runtime
     {
         private static readonly ProfilerMarker FragMarker = new ProfilerMarker("LastSignal.Combat.FragGrenade");
         private const int SolidWorldMask = ~(1 << 2) & ~(1 << CoopWeaponViewModelRig.ViewModelLayer);
+        private const int LiveBlastMask = SolidWorldMask & ~(1 << CoopZombieRagdollBuilder.ZombieRagdollLayer);
         private const float BallisticGravity = -20f;
         private const int MaxBounces = 3;
 
         private readonly RaycastHit[] _rayHits = new RaycastHit[8];
-        private readonly RaycastHit[] _losHits = new RaycastHit[8];
-        private readonly Collider[] _blastHits = new Collider[64];
-        private readonly int[] _damagedIds = new int[64];
+        private readonly RaycastHit[] _losHits = new RaycastHit[16];
+        private readonly Collider[] _blastHits = new Collider[256];
+        private readonly int[] _damagedIds = new int[256];
 
         private Vector3 _velocity;
         private CoopZombieMatchController _match;
@@ -192,7 +193,6 @@ namespace LastSignal.CoopZombies.Runtime
             _vfxPool?.SpawnExplosionBurst(center, radius);
             _audioDirector?.PlayNoiseDecoyDetonation(center);
 
-            int hitCount = Physics.OverlapSphereNonAlloc(center, radius, _blastHits, SolidWorldMask, QueryTriggerInteraction.Collide);
             int damagedCount = 0;
             HitFeedbackTier bestTier = HitFeedbackTier.None;
             bool anyKillOrDismember = false;
@@ -204,64 +204,57 @@ namespace LastSignal.CoopZombies.Runtime
             Vector3 closestBlastZombiePos = center;
             bool hasClosestZombie = false;
 
+            if (_match != null && _match.ActiveAgents != null)
+            {
+                IReadOnlyList<CoopZombieAgent> activeAgents = _match.ActiveAgents;
+                for (int i = activeAgents.Count - 1; i >= 0; i--)
+                {
+                    TryBlastCandidate(
+                        activeAgents[i],
+                        center,
+                        radius,
+                        wave,
+                        centerDmg,
+                        localCam,
+                        ref damagedCount,
+                        ref bestTier,
+                        ref anyKillOrDismember,
+                        ref closestZombieCamDist,
+                        ref closestBlastZombiePos,
+                        ref hasClosestZombie);
+                }
+            }
+
+            int hitCount = Physics.OverlapSphereNonAlloc(center, radius, _blastHits, LiveBlastMask, QueryTriggerInteraction.Collide);
             for (int i = 0; i < hitCount; i++)
             {
                 Collider col = _blastHits[i];
                 if (col == null)
                     continue;
-                CoopZombieAgent agent = col.GetComponentInParent<CoopZombieAgent>();
-                if (agent == null || agent.IsDead)
-                    continue;
-
-                int key = agent.EntityId != 0 ? agent.EntityId : RuntimeHelpers.GetHashCode(agent);
-                if (ContainsId(damagedCount, key))
-                    continue;
-
-                Vector3 targetPos = agent.BodyWorldCenter;
-                if (IsBlastOccluded(center, targetPos, agent.transform))
-                    continue;
-
-                float dist = Vector3.Distance(center, targetPos);
-                if (dist > radius)
-                    continue;
-
-                float falloff = Mathf.Lerp(1.0f, 0.45f, Mathf.Clamp01(dist / radius));
-                int dmg = Mathf.Max(1, Mathf.RoundToInt(centerDmg * falloff));
-
-                if (damagedCount < _damagedIds.Length)
-                    _damagedIds[damagedCount++] = key;
-
-                if (localCam != null)
-                {
-                    float zombieCamDist = Vector3.Distance(localCam.transform.position, targetPos);
-                    if (zombieCamDist < closestZombieCamDist)
-                    {
-                        closestZombieCamDist = zombieCamDist;
-                        closestBlastZombiePos = targetPos;
-                        hasClosestZombie = true;
-                    }
-                }
-
-                Vector3 dir = (targetPos - center).sqrMagnitude > 0.0001f ? (targetPos - center).normalized : Vector3.up;
-                // Target leg zone so Frag Grenades reliably trigger OpenFracture Crawlers (LS-DOC-07)
-                bool killed = agent.ApplyDamage(dmg, HitZoneKind.LeftLeg, isHeadshot: false, AmmoModType.None, _thrower, targetPos, dir, out DismemberHitOutcome outcome);
-                bool killOrSever = killed || outcome.LimbSevered;
-                if (killOrSever) anyKillOrDismember = true;
-                HitFeedbackTier tier = HitFeedbackTierResolver.Resolve(true, killOrSever, HitZoneKind.LeftLeg, false);
-                if (tier > bestTier) bestTier = tier;
-
-                if (!CoopGoreSettings.ReducedGoreEnabled)
-                {
-                    _vfxPool?.SpawnDismembermentBloodFountain(targetPos, dir, isHeadPop: killed);
-                    CoopExpandingBloodDecalPool.EnsureInstance().SpawnGroundBloodSplatterCluster(
-                        targetPos,
-                        dir,
-                        killed ? 4 : 2,
-                        spreadRadiusM: 1.65f,
-                        VisceralBloodPersistenceDomain.ExplosiveFloorHoldSec,
-                        VisceralBloodPersistenceDomain.ExplosiveFloorFadeSec);
-                }
+                TryBlastCandidate(
+                    col.GetComponentInParent<CoopZombieAgent>(),
+                    center,
+                    radius,
+                    wave,
+                    centerDmg,
+                    localCam,
+                    ref damagedCount,
+                    ref bestTier,
+                    ref anyKillOrDismember,
+                    ref closestZombieCamDist,
+                    ref closestBlastZombiePos,
+                    ref hasClosestZombie);
             }
+
+            // Secondary blast wave throws resting ragdoll corpses and severed limb chunks airborne
+            CoopZombieDeathCorpsePool.Instance?.ApplyBlastToActiveRagdolls(
+                center,
+                radius,
+                ExplosivePhysicsDomain.CorpseSecondaryLaunchCapMps);
+            CoopSeveredLimbPool.Instance?.ApplyExplosionImpulse(
+                center,
+                radius,
+                ExplosivePhysicsDomain.CorpseSecondaryLaunchCapMps);
 
             if (damagedCount > 0 && bestTier != HitFeedbackTier.None)
                 _thrower?.NotifyExternalHitConfirmed(bestTier, anyKillOrDismember);
@@ -287,6 +280,80 @@ namespace LastSignal.CoopZombies.Runtime
                 gameObject.SetActive(false);
         }
 
+        private void TryBlastCandidate(
+            CoopZombieAgent agent,
+            Vector3 center,
+            float radius,
+            int wave,
+            int centerDmg,
+            Camera localCam,
+            ref int damagedCount,
+            ref HitFeedbackTier bestTier,
+            ref bool anyKillOrDismember,
+            ref float closestZombieCamDist,
+            ref Vector3 closestBlastZombiePos,
+            ref bool hasClosestZombie)
+        {
+            if (agent == null || agent.IsDead)
+                return;
+
+            int key = agent.EntityId != 0 ? agent.EntityId : RuntimeHelpers.GetHashCode(agent);
+            if (ContainsId(damagedCount, key))
+                return;
+
+            Vector3 targetPos = agent.BodyWorldCenter;
+            float dist = Vector3.Distance(center, targetPos);
+            if (dist > radius)
+                return;
+
+            if (IsBlastOccluded(center, targetPos, agent.transform))
+                return;
+
+            if (damagedCount < _damagedIds.Length)
+                _damagedIds[damagedCount++] = key;
+
+            if (localCam != null)
+            {
+                float zombieCamDist = Vector3.Distance(localCam.transform.position, targetPos);
+                if (zombieCamDist < closestZombieCamDist)
+                {
+                    closestZombieCamDist = zombieCamDist;
+                    closestBlastZombiePos = targetPos;
+                    hasClosestZombie = true;
+                }
+            }
+
+            uint blastSeed = unchecked((uint)RuntimeHelpers.GetHashCode(this) ^ (uint)(key * 19349663) ^ (uint)(wave * 73856093));
+            ZombieBlastEvaluation blastEval = ExplosivePhysicsDomain.EvaluateZombieBlast(
+                new Float3(agent.transform.position.x, agent.transform.position.y, agent.transform.position.z),
+                1.75f,
+                new Float3(center.x, center.y, center.z),
+                centerDmg,
+                radius,
+                ExplosivePhysicsDomain.DefaultFragMaxLaunchSpeedMps,
+                blastSeed);
+
+            agent.ApplyExplosiveBlastDamage(in blastEval, center, _thrower, 0, out bool limbSevered, out bool killed);
+            Vector3 dir = (targetPos - center).sqrMagnitude > 0.0001f ? (targetPos - center).normalized : Vector3.up;
+            bool killOrSever = killed || limbSevered;
+            if (killOrSever) anyKillOrDismember = true;
+            HitZoneKind feedbackZone = blastEval.PrimaryStruckZone == LimbZone.Head ? HitZoneKind.Head : HitZoneKind.LeftLeg;
+            HitFeedbackTier tier = HitFeedbackTierResolver.Resolve(true, killOrSever, feedbackZone, blastEval.PrimaryStruckZone == LimbZone.Head);
+            if (tier > bestTier) bestTier = tier;
+
+            if (!CoopGoreSettings.ReducedGoreEnabled)
+            {
+                _vfxPool?.SpawnDismembermentBloodFountain(targetPos, dir, isHeadPop: killed);
+                CoopExpandingBloodDecalPool.EnsureInstance().SpawnGroundBloodSplatterCluster(
+                    targetPos,
+                    dir,
+                    killed ? 4 : 2,
+                    spreadRadiusM: 1.65f,
+                    VisceralBloodPersistenceDomain.ExplosiveFloorHoldSec,
+                    VisceralBloodPersistenceDomain.ExplosiveFloorFadeSec);
+            }
+        }
+
         private bool IsBlastOccluded(Vector3 origin, Vector3 targetPos, Transform agentRoot)
         {
             Vector3 delta = targetPos - origin;
@@ -294,7 +361,7 @@ namespace LastSignal.CoopZombies.Runtime
             if (dist <= 0.15f)
                 return false;
 
-            int hits = Physics.RaycastNonAlloc(origin + Vector3.up * 0.15f, delta / dist, _losHits, dist, SolidWorldMask, QueryTriggerInteraction.Ignore);
+            int hits = Physics.RaycastNonAlloc(origin + Vector3.up * 0.15f, delta / dist, _losHits, dist, LiveBlastMask, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < hits; i++)
             {
                 Collider c = _losHits[i].collider;

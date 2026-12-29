@@ -471,7 +471,7 @@ namespace LastSignal.CoopZombies.Editor
             switch (archetype)
             {
                 case ZombieArchetype.Howler:
-                    if (prefab.transform.Find("HowlerThroatGlow") == null)
+                    if (FindChildRecursive(prefab.transform, "HowlerThroatGlow") == null)
                     {
                         Debug.LogError($"[CoopZombies][S016] {prefab.name} missing HowlerThroatGlow.");
                         errorCount++;
@@ -479,7 +479,8 @@ namespace LastSignal.CoopZombies.Editor
                     break;
 
                 case ZombieArchetype.ArmoredRiot:
-                    if (prefab.transform.Find("RiotHelmetProxy") == null || prefab.transform.Find("RiotVestProxy") == null)
+                    if (FindChildRecursive(prefab.transform, "RiotHelmetProxy") == null ||
+                        FindChildRecursive(prefab.transform, "RiotVestProxy") == null)
                     {
                         Debug.LogError($"[CoopZombies][S016] {prefab.name} missing RiotHelmetProxy or RiotVestProxy.");
                         errorCount++;
@@ -488,8 +489,8 @@ namespace LastSignal.CoopZombies.Editor
 
                 case ZombieArchetype.Stalker:
                     if (prefab.GetComponent<CoopAuditoryMemoryBridge>() == null ||
-                        prefab.transform.Find("StalkerEyeGlow_L") == null ||
-                        prefab.transform.Find("StalkerEyeGlow_R") == null)
+                        FindChildRecursive(prefab.transform, "StalkerEyeGlow_L") == null ||
+                        FindChildRecursive(prefab.transform, "StalkerEyeGlow_R") == null)
                     {
                         Debug.LogError($"[CoopZombies][S016] {prefab.name} missing CoopAuditoryMemoryBridge or eye glow signifiers.");
                         errorCount++;
@@ -509,6 +510,21 @@ namespace LastSignal.CoopZombies.Editor
             }
 
             ValidateUrpLitMaterials(prefab, "[CoopZombies][S016]", ref errorCount);
+        }
+
+        private static Transform FindChildRecursive(Transform root, string targetName)
+        {
+            if (root == null)
+                return null;
+            if (root.name == targetName)
+                return root;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                Transform found = FindChildRecursive(root.GetChild(i), targetName);
+                if (found != null)
+                    return found;
+            }
+            return null;
         }
 
         private static void ValidateUrpLitMaterials(GameObject prefab, string logPrefix, ref int errorCount)

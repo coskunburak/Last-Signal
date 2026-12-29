@@ -1427,7 +1427,7 @@ namespace LastSignal.CoopZombies.Editor
             Material exfilMat = GetOrCreateLitMaterial("LP_Exfil", catalog.ExfilGreenColor, 0.30f, catalog.ExfilGreenColor * 0.7f);
             Material perkBaseMat = GetOrCreateLitMaterial("LP_Perk_VanguardRig", CoopPolygonThemeCatalog.GetPerkColor(PerkType.VanguardRig), 0.30f);
 
-            catalog.BarricadePlankPrefab = SaveBottomPivotBoxPrefab("PF_BarricadePlank", new Vector3(2.0f, 0.16f, 0.12f), plankMat, centeredY: true);
+            catalog.BarricadePlankPrefab = SaveSculptedBarricadePlankPrefab(plankMat);
             catalog.SupplyBoxPrefab = SaveBottomPivotBoxPrefab("PF_SupplyBox", new Vector3(2.2f, 1.1f, 1.1f), boxMat, centeredY: false);
             catalog.PowerGeneratorPrefab = SaveBottomPivotBoxPrefab("PF_PowerGenerator", new Vector3(2.4f, 2.2f, 1.6f), metalMat, centeredY: false);
             catalog.OverclockBenchPrefab = SaveBottomPivotBoxPrefab("PF_OverclockBench", new Vector3(2.2f, 1.3f, 1.2f), overclockMat, centeredY: false);
@@ -1437,6 +1437,60 @@ namespace LastSignal.CoopZombies.Editor
 
             EditorUtility.SetDirty(catalog);
             AssetDatabase.SaveAssets();
+        }
+
+        public static GameObject RebuildBarricadePlankPrefabAndBindCatalog()
+        {
+            CoopPolygonThemeCatalog catalog = AssetDatabase.LoadAssetAtPath<CoopPolygonThemeCatalog>(ThemeCatalogPath);
+            Color plankColor = catalog != null ? catalog.WoodPlankColor : new Color(0.42f, 0.28f, 0.16f, 1f);
+            Material plankMat = GetOrCreateLitMaterial("LP_PlankWood", plankColor, 0.10f);
+            GameObject prefab = SaveSculptedBarricadePlankPrefab(plankMat);
+            if (catalog != null)
+            {
+                catalog.BarricadePlankPrefab = prefab;
+                EditorUtility.SetDirty(catalog);
+            }
+            return prefab;
+        }
+
+        private static GameObject SaveSculptedBarricadePlankPrefab(Material woodMat)
+        {
+            string path = $"{StationsPrefabsDir}/PF_BarricadePlank.prefab";
+            const string meshAssetPath = "Assets/LastSignal/Art/LowPolyArena/Meshes/M_BarricadePlank.asset";
+            Mesh plankMesh = CoopS013ZombieAuthoringMenu.SaveOrUpdateMeshAsset(
+                meshAssetPath,
+                CoopProductionMeshFactory.BuildBarricadePlankMesh());
+
+            Material nailMat = GetOrCreateLitMaterial("LP_BarricadeNailIron", new Color(0.18f, 0.19f, 0.21f, 1.0f), 0.38f);
+            if (nailMat != null && nailMat.HasProperty("_Metallic"))
+                nailMat.SetFloat("_Metallic", 0.78f);
+
+            var root = new GameObject("PF_BarricadePlank");
+            try
+            {
+                var meshGo = new GameObject("Mesh");
+                meshGo.transform.SetParent(root.transform, false);
+                meshGo.transform.localPosition = Vector3.zero;
+                meshGo.transform.localScale = new Vector3(2.0f, 0.16f, 0.12f);
+
+                MeshFilter mf = meshGo.AddComponent<MeshFilter>();
+                mf.sharedMesh = plankMesh;
+
+                MeshRenderer mr = meshGo.AddComponent<MeshRenderer>();
+                mr.sharedMaterials = woodMat != null && nailMat != null
+                    ? new[] { woodMat, nailMat }
+                    : (woodMat != null ? new[] { woodMat } : Array.Empty<Material>());
+
+                BoxCollider bc = meshGo.AddComponent<BoxCollider>();
+                bc.size = Vector3.one;
+                bc.center = Vector3.zero;
+
+                return PrefabUtility.SaveAsPrefabAsset(root, path);
+            }
+            finally
+            {
+                Object.DestroyImmediate(root);
+            }
         }
 
         private static GameObject SaveBottomPivotBoxPrefab(string prefabName, Vector3 size, Material mat, bool centeredY)

@@ -93,10 +93,10 @@ namespace LastSignal.CoopZombies.Runtime
 
         private static readonly string[] CooldownLabels =
         {
-            "[V] 0.05s", "[V] 0.10s", "[V] 0.15s", "[V] 0.20s",
-            "[V] 0.25s", "[V] 0.30s", "[V] 0.35s", "[V] 0.40s",
-            "[V] 0.45s", "[V] 0.50s", "[V] 0.55s", "[V] 0.60s",
-            "[V] 0.65s", "[V] 0.70s", "[V] 0.75s", "[V] 0.80s"
+            "[C] 0.05s", "[C] 0.10s", "[C] 0.15s", "[C] 0.20s",
+            "[C] 0.25s", "[C] 0.30s", "[C] 0.35s", "[C] 0.40s",
+            "[C] 0.45s", "[C] 0.50s", "[C] 0.55s", "[C] 0.60s",
+            "[C] 0.65s", "[C] 0.70s", "[C] 0.75s", "[C] 0.80s"
         };
 
         private sealed class SquadCardWidgets
@@ -1069,11 +1069,11 @@ namespace LastSignal.CoopZombies.Runtime
             {
                 _cachedMeleeStateKey = meleeKey;
                 if (meleeKey == -1)
-                    _meleeStatusText.SetText("[V] SWING");
+                    _meleeStatusText.SetText("[C] SWING");
                 else if (meleeKey == -2)
-                    _meleeStatusText.SetText("[V] LOW STAM");
+                    _meleeStatusText.SetText("[C] LOW STAM");
                 else if (meleeKey == -3)
-                    _meleeStatusText.SetText("[V] MELEE");
+                    _meleeStatusText.SetText("[C] MELEE");
                 else
                     _meleeStatusText.SetText(CooldownLabels[meleeKey]);
                 _meleeStatusText.color = meleeKey == -2 ? ObjectiveAmberColor : TextPrimaryColor;
@@ -1947,7 +1947,7 @@ namespace LastSignal.CoopZombies.Runtime
 
             var stamBg = CreatePanel(vitals, "StaminaBarBg", new Vector2(0f, 0f), new Vector2(0.62f, 0f), new Vector2(0f, 0f), new Vector2(14f, 12f), new Vector2(-14f, 9f), BarTrackColor);
             _staminaBarFill = CreateFilledBar(stamBg, "Fill", ObjectiveCyanColor);
-            _meleeStatusText = CreateTmp(vitals, "MeleeStatus", "[V] MELEE", 13, FontStyles.Bold, TextPrimaryColor, TextAlignmentOptions.MidlineRight, new Vector2(0.63f, 0f), new Vector2(1f, 0f), new Vector2(0f, 9f), new Vector2(-14f, 20f));
+            _meleeStatusText = CreateTmp(vitals, "MeleeStatus", "[C] MELEE", 13, FontStyles.Bold, TextPrimaryColor, TextAlignmentOptions.MidlineRight, new Vector2(0.63f, 0f), new Vector2(1f, 0f), new Vector2(0f, 9f), new Vector2(-14f, 20f));
             var meleeCdBg = CreatePanel(vitals, "MeleeCooldownBarBg", new Vector2(0.63f, 0f), new Vector2(1f, 0f), new Vector2(0f, 0f), new Vector2(0f, 4f), new Vector2(-14f, 4f), BarTrackColor);
             _meleeCooldownBarFill = CreateFilledBar(meleeCdBg, "Fill", ObjectiveCyanColor);
 
