@@ -48,6 +48,8 @@ namespace LastSignal.CoopZombies.Runtime
         private float _normalizedMoveSpeed;
         private bool _isGrounded = true;
         private bool _staticCenterMode;
+        private bool _isThirdPersonMode;
+        private bool _isThirdPersonFreeLook;
         private float _recoilSpreadPixels;
         private int _lastLateUpdateFrame = -1;
 
@@ -63,6 +65,7 @@ namespace LastSignal.CoopZombies.Runtime
         public float CurrentCrosshairAlpha { get; private set; } = 1f;
         public float CurrentDynamicSpreadPixels { get; private set; } = 8f;
         public bool IsStaticCenterMode => _staticCenterMode;
+        public bool IsThirdPersonMode => _isThirdPersonMode;
         public bool HasValidAimPoint { get; private set; }
         public Transform MuzzleTransform => _muzzleTransform;
         public ViewModelMotionProfile ActiveProfile => _activeProfile;
@@ -183,6 +186,41 @@ namespace LastSignal.CoopZombies.Runtime
             }
         }
 
+        public void SetThirdPersonMode(bool isThirdPerson)
+        {
+            if (_isThirdPersonMode == isThirdPerson)
+                return;
+
+            _isThirdPersonMode = isThirdPerson;
+            if (isThirdPerson)
+            {
+                _offsetXSpring.Reset(0f);
+                _offsetYSpring.Reset(0f);
+                CurrentScreenOffsetNormalized = Vector2.zero;
+                CurrentCrosshairAlpha = _isThirdPersonFreeLook ? 0.35f : 1f;
+                ApplyHudVisuals();
+            }
+            else
+            {
+                _isThirdPersonFreeLook = false;
+                if (IsActiveLocalOwner)
+                    TickProjection(0f);
+            }
+        }
+
+        public void SetThirdPersonFreeLook(bool isFreeLooking)
+        {
+            if (_isThirdPersonFreeLook == isFreeLooking)
+                return;
+
+            _isThirdPersonFreeLook = isFreeLooking;
+            if (_isThirdPersonMode)
+            {
+                CurrentCrosshairAlpha = isFreeLooking ? 0.35f : 1f;
+                ApplyHudVisuals();
+            }
+        }
+
         public void AddFireSpreadImpulse(float spreadPixels)
         {
             if (float.IsNaN(spreadPixels) || float.IsInfinity(spreadPixels) || spreadPixels <= 0f)
@@ -274,7 +312,7 @@ namespace LastSignal.CoopZombies.Runtime
             float rawViewportX = 0.5f;
             float rawViewportY = 0.5f;
 
-            if (_muzzleTransform != null)
+            if (!_isThirdPersonMode && _muzzleTransform != null)
             {
                 Vector3 muzzlePos = _muzzleTransform.position;
                 Vector3 muzzleFwd = _muzzleTransform.forward;
@@ -333,19 +371,20 @@ namespace LastSignal.CoopZombies.Runtime
                 ? _activeProfile.BuildCrosshairProjectionConfig()
                 : _fallbackConfig;
 
+            bool effectiveStaticCenter = _staticCenterMode || _isThirdPersonMode;
             CrosshairProjectionResult evaluated = CrosshairProjectionDomain.Evaluate(
                 in cfg,
                 rawViewportX,
                 rawViewportY,
-                _adsAlpha,
-                _staticCenterMode,
+                _isThirdPersonMode ? 0f : _adsAlpha,
+                effectiveStaticCenter,
                 _normalizedMoveSpeed,
                 _isGrounded,
                 _recoilSpreadPixels);
 
             float smoothHz = _activeProfile != null ? Mathf.Clamp(_activeProfile.CrosshairSmoothHz, 4f, 45f) : 14f;
 
-            if (_staticCenterMode)
+            if (effectiveStaticCenter)
             {
                 _offsetXSpring.Reset(0f);
                 _offsetYSpring.Reset(0f);
@@ -364,11 +403,17 @@ namespace LastSignal.CoopZombies.Runtime
                 CurrentScreenOffsetNormalized = new Vector2(evaluated.NormalizedOffsetX, evaluated.NormalizedOffsetY);
             }
 
-            CurrentDynamicSpreadPixels = clampedDt > 0f
-                ? _spreadSpring.Step(evaluated.DynamicSpreadPixels, 20f, 0.90f, clampedDt)
+            float targetSpreadPixels = _isThirdPersonMode
+                ? Mathf.Max(2.5f, evaluated.DynamicSpreadPixels * Mathf.Lerp(1.0f, 0.30f, _adsAlpha))
                 : evaluated.DynamicSpreadPixels;
 
-            CurrentCrosshairAlpha = evaluated.CrosshairAlpha;
+            CurrentDynamicSpreadPixels = clampedDt > 0f
+                ? _spreadSpring.Step(targetSpreadPixels, 20f, 0.90f, clampedDt)
+                : targetSpreadPixels;
+
+            CurrentCrosshairAlpha = _isThirdPersonMode
+                ? (_isThirdPersonFreeLook ? 0.35f : 1f)
+                : evaluated.CrosshairAlpha;
             ApplyHudVisuals();
         }
 
@@ -376,7 +421,7 @@ namespace LastSignal.CoopZombies.Runtime
         {
             if (_crosshairRoot != null)
             {
-                if (_staticCenterMode)
+                if (_staticCenterMode || _isThirdPersonMode)
                 {
                     _crosshairRoot.anchoredPosition = Vector2.zero;
                 }

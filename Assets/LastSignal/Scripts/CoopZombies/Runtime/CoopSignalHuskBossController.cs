@@ -87,9 +87,29 @@ namespace LastSignal.CoopZombies.Runtime
                 _audioDirectorSearched = false;
             ResolveAudioDirector();
             CacheOrCreateVisuals();
+            if (_noduleRenderer != null)
+                _noduleRenderer.enabled = true;
             if (_shockwaveRingGo != null)
                 _shockwaveRingGo.SetActive(false);
             UpdateNoduleVisual(telegraphing: false);
+        }
+
+        public void OnOwnerDied()
+        {
+            _bossAbility.Reset();
+            _shockwaveVisualTimer = 0f;
+            if (_shockwaveRingGo != null)
+                _shockwaveRingGo.SetActive(false);
+
+            if (_noduleRenderer != null)
+            {
+                if (_propBlock == null)
+                    _propBlock = new MaterialPropertyBlock();
+                _noduleRenderer.GetPropertyBlock(_propBlock);
+                _propBlock.SetColor(EmissionColorId, Color.black);
+                _noduleRenderer.SetPropertyBlock(_propBlock);
+                _noduleRenderer.enabled = false;
+            }
         }
 
         public void ResetForDespawn()
@@ -437,9 +457,23 @@ namespace LastSignal.CoopZombies.Runtime
         {
             if (_noduleRenderer == null)
             {
-                Transform nodule = transform.Find("Hitbox_BossNodule");
-                if (nodule != null)
-                    _noduleRenderer = nodule.GetComponentInChildren<Renderer>(true);
+                Renderer[] allRenderers = GetComponentsInChildren<Renderer>(true);
+                for (int i = 0; i < allRenderers.Length; i++)
+                {
+                    Renderer r = allRenderers[i];
+                    if (r != null && string.Equals(r.gameObject.name, "BossNoduleGlow", System.StringComparison.OrdinalIgnoreCase))
+                    {
+                        _noduleRenderer = r;
+                        break;
+                    }
+                }
+
+                if (_noduleRenderer == null)
+                {
+                    Transform nodule = transform.Find("Hitbox_BossNodule");
+                    if (nodule != null)
+                        _noduleRenderer = nodule.GetComponentInChildren<Renderer>(true);
+                }
             }
 
             if (_shockwaveRingGo == null)

@@ -108,14 +108,14 @@ namespace LastSignal.CoopZombies.Domain
             firstPersonAdsAnchor: new Float3(0.00f, -0.095f, 0.34f),
             firstPersonGripRLocal: new Float3(0.022f, -0.068f, -0.118f),
             firstPersonGripLRelativeOffset: new Float3(-0.018f, -0.024f, 0.010f),
-            thirdPersonGripRLocal: new Float3(0.018f, -0.062f, -0.112f),
-            thirdPersonGripLRelativeOffset: new Float3(-0.018f, -0.024f, 0.010f),
+            thirdPersonGripRLocal: new Float3(0.014f, -0.056f, -0.082f),
+            thirdPersonGripLRelativeOffset: new Float3(-0.016f, -0.016f, 0.012f),
             firstPersonRightElbowHintLocal: CanonicalFirstPersonRightElbowHint,
             firstPersonLeftElbowHintLocal: CanonicalFirstPersonLeftElbowHint,
-            thirdPersonRightElbowHintLocal: CanonicalThirdPersonRightElbowHint,
-            thirdPersonLeftElbowHintLocal: CanonicalThirdPersonLeftElbowHint,
-            thirdPersonHighReadyPivotOffset: new Float3(0.11f, 1.32f, 0.44f),
-            thirdPersonAdsPivotOffset: new Float3(0.02f, 1.44f, 0.40f),
+            thirdPersonRightElbowHintLocal: new Float3(0.26f, 1.03f, 0.04f),
+            thirdPersonLeftElbowHintLocal: new Float3(-0.24f, 1.02f, 0.10f),
+            thirdPersonHighReadyPivotOffset: new Float3(0.095f, 1.275f, 0.350f),
+            thirdPersonAdsPivotOffset: new Float3(0.030f, 1.385f, 0.365f),
             minSlideClearanceMeters: DefaultMinSlideClearanceMeters,
             usesLeftHandSupport: true,
             supportsAds: true);
@@ -127,14 +127,14 @@ namespace LastSignal.CoopZombies.Domain
             firstPersonAdsAnchor: new Float3(0.00f, -0.105f, 0.30f),
             firstPersonGripRLocal: new Float3(0.026f, -0.058f, -0.305f),
             firstPersonGripLRelativeOffset: new Float3(-0.018f, -0.004f, 0.295f),
-            thirdPersonGripRLocal: new Float3(0.022f, -0.054f, -0.295f),
-            thirdPersonGripLRelativeOffset: new Float3(-0.018f, -0.002f, 0.290f),
+            thirdPersonGripRLocal: new Float3(0.014f, -0.048f, -0.195f),
+            thirdPersonGripLRelativeOffset: new Float3(-0.014f, 0.006f, 0.165f),
             firstPersonRightElbowHintLocal: CanonicalFirstPersonRightElbowHint,
             firstPersonLeftElbowHintLocal: CanonicalFirstPersonLeftElbowHint,
-            thirdPersonRightElbowHintLocal: CanonicalThirdPersonRightElbowHint,
-            thirdPersonLeftElbowHintLocal: CanonicalThirdPersonLeftElbowHint,
-            thirdPersonHighReadyPivotOffset: new Float3(0.14f, 1.30f, 0.36f),
-            thirdPersonAdsPivotOffset: new Float3(0.04f, 1.43f, 0.31f),
+            thirdPersonRightElbowHintLocal: new Float3(0.20f, 1.10f, -0.18f),
+            thirdPersonLeftElbowHintLocal: new Float3(-0.18f, 1.00f, 0.15f),
+            thirdPersonHighReadyPivotOffset: new Float3(0.125f, 1.275f, 0.245f),
+            thirdPersonAdsPivotOffset: new Float3(0.070f, 1.365f, 0.230f),
             minSlideClearanceMeters: DefaultMinSlideClearanceMeters,
             usesLeftHandSupport: true,
             supportsAds: true);
@@ -146,14 +146,52 @@ namespace LastSignal.CoopZombies.Domain
             firstPersonAdsAnchor: new Float3(0.00f, -0.110f, 0.32f),
             firstPersonGripRLocal: new Float3(0.026f, -0.062f, -0.150f),
             firstPersonGripLRelativeOffset: new Float3(-0.018f, 0.004f, 0.270f),
-            thirdPersonGripRLocal: new Float3(0.022f, -0.058f, -0.145f),
-            thirdPersonGripLRelativeOffset: new Float3(-0.018f, 0.004f, 0.265f),
+            thirdPersonGripRLocal: new Float3(0.014f, -0.056f, -0.115f),
+            thirdPersonGripLRelativeOffset: new Float3(-0.014f, 0.008f, 0.175f),
             firstPersonRightElbowHintLocal: CanonicalFirstPersonRightElbowHint,
             firstPersonLeftElbowHintLocal: CanonicalFirstPersonLeftElbowHint,
-            thirdPersonRightElbowHintLocal: CanonicalThirdPersonRightElbowHint,
-            thirdPersonLeftElbowHintLocal: CanonicalThirdPersonLeftElbowHint,
-            thirdPersonHighReadyPivotOffset: new Float3(0.14f, 1.30f, 0.37f),
-            thirdPersonAdsPivotOffset: new Float3(0.04f, 1.43f, 0.32f),
+            thirdPersonRightElbowHintLocal: new Float3(0.20f, 1.10f, -0.18f),
+            thirdPersonLeftElbowHintLocal: new Float3(-0.18f, 1.00f, 0.15f),
+            thirdPersonHighReadyPivotOffset: new Float3(0.125f, 1.275f, 0.300f),
+            thirdPersonAdsPivotOffset: new Float3(0.070f, 1.365f, 0.285f),
+            minSlideClearanceMeters: DefaultMinSlideClearanceMeters,
+            usesLeftHandSupport: true,
+            supportsAds: true);
+
+        public static readonly WeaponGripProfileData Compact45Profile = new WeaponGripProfileData(
+            weaponId: "wpn_compact_45",
+            gripClass: WeaponGripClass.LongGun,
+            firstPersonHipAnchor: new Float3(0.18f, -0.19f, 0.41f),
+            firstPersonAdsAnchor: new Float3(0.00f, -0.105f, 0.31f),
+            firstPersonGripRLocal: new Float3(0.026f, -0.060f, -0.160f),
+            firstPersonGripLRelativeOffset: new Float3(-0.018f, 0.002f, 0.275f),
+            thirdPersonGripRLocal: new Float3(0.014f, -0.054f, -0.095f),
+            thirdPersonGripLRelativeOffset: new Float3(-0.014f, 0.006f, 0.155f),
+            firstPersonRightElbowHintLocal: CanonicalFirstPersonRightElbowHint,
+            firstPersonLeftElbowHintLocal: CanonicalFirstPersonLeftElbowHint,
+            thirdPersonRightElbowHintLocal: new Float3(0.20f, 1.10f, -0.18f),
+            thirdPersonLeftElbowHintLocal: new Float3(-0.18f, 1.00f, 0.15f),
+            thirdPersonHighReadyPivotOffset: new Float3(0.120f, 1.275f, 0.255f),
+            thirdPersonAdsPivotOffset: new Float3(0.065f, 1.365f, 0.245f),
+            minSlideClearanceMeters: DefaultMinSlideClearanceMeters,
+            usesLeftHandSupport: true,
+            supportsAds: true);
+
+        public static readonly WeaponGripProfileData Mk14Profile = new WeaponGripProfileData(
+            weaponId: "wpn_mk14_scout",
+            gripClass: WeaponGripClass.LongGun,
+            firstPersonHipAnchor: new Float3(0.18f, -0.19f, 0.41f),
+            firstPersonAdsAnchor: new Float3(0.00f, -0.105f, 0.31f),
+            firstPersonGripRLocal: new Float3(0.026f, -0.060f, -0.160f),
+            firstPersonGripLRelativeOffset: new Float3(-0.018f, 0.002f, 0.275f),
+            thirdPersonGripRLocal: new Float3(0.014f, -0.056f, -0.120f),
+            thirdPersonGripLRelativeOffset: new Float3(-0.014f, 0.008f, 0.175f),
+            firstPersonRightElbowHintLocal: CanonicalFirstPersonRightElbowHint,
+            firstPersonLeftElbowHintLocal: CanonicalFirstPersonLeftElbowHint,
+            thirdPersonRightElbowHintLocal: new Float3(0.20f, 1.10f, -0.18f),
+            thirdPersonLeftElbowHintLocal: new Float3(-0.18f, 1.00f, 0.15f),
+            thirdPersonHighReadyPivotOffset: new Float3(0.125f, 1.275f, 0.310f),
+            thirdPersonAdsPivotOffset: new Float3(0.070f, 1.365f, 0.295f),
             minSlideClearanceMeters: DefaultMinSlideClearanceMeters,
             usesLeftHandSupport: true,
             supportsAds: true);
@@ -169,10 +207,10 @@ namespace LastSignal.CoopZombies.Domain
             thirdPersonGripLRelativeOffset: new Float3(-0.180f, -0.180f, -0.100f),
             firstPersonRightElbowHintLocal: CanonicalFirstPersonRightElbowHint,
             firstPersonLeftElbowHintLocal: CanonicalFirstPersonLeftElbowHint,
-            thirdPersonRightElbowHintLocal: CanonicalThirdPersonRightElbowHint,
-            thirdPersonLeftElbowHintLocal: CanonicalThirdPersonLeftElbowHint,
-            thirdPersonHighReadyPivotOffset: new Float3(0.18f, 1.24f, 0.38f),
-            thirdPersonAdsPivotOffset: new Float3(0.18f, 1.24f, 0.38f),
+            thirdPersonRightElbowHintLocal: new Float3(0.28f, 1.04f, -0.02f),
+            thirdPersonLeftElbowHintLocal: new Float3(-0.24f, 1.02f, 0.08f),
+            thirdPersonHighReadyPivotOffset: new Float3(0.165f, 1.220f, 0.265f),
+            thirdPersonAdsPivotOffset: new Float3(0.165f, 1.220f, 0.265f),
             minSlideClearanceMeters: DefaultMinSlideClearanceMeters,
             usesLeftHandSupport: false,
             supportsAds: false);
@@ -184,14 +222,14 @@ namespace LastSignal.CoopZombies.Domain
             firstPersonAdsAnchor: new Float3(0.00f, -0.105f, 0.31f),
             firstPersonGripRLocal: new Float3(0.026f, -0.060f, -0.160f),
             firstPersonGripLRelativeOffset: new Float3(-0.018f, 0.002f, 0.275f),
-            thirdPersonGripRLocal: new Float3(0.022f, -0.056f, -0.155f),
-            thirdPersonGripLRelativeOffset: new Float3(-0.018f, 0.002f, 0.270f),
+            thirdPersonGripRLocal: new Float3(0.014f, -0.056f, -0.112f),
+            thirdPersonGripLRelativeOffset: new Float3(-0.014f, 0.008f, 0.175f),
             firstPersonRightElbowHintLocal: CanonicalFirstPersonRightElbowHint,
             firstPersonLeftElbowHintLocal: CanonicalFirstPersonLeftElbowHint,
-            thirdPersonRightElbowHintLocal: CanonicalThirdPersonRightElbowHint,
-            thirdPersonLeftElbowHintLocal: CanonicalThirdPersonLeftElbowHint,
-            thirdPersonHighReadyPivotOffset: new Float3(0.14f, 1.30f, 0.36f),
-            thirdPersonAdsPivotOffset: new Float3(0.04f, 1.43f, 0.32f),
+            thirdPersonRightElbowHintLocal: new Float3(0.20f, 1.10f, -0.18f),
+            thirdPersonLeftElbowHintLocal: new Float3(-0.18f, 1.00f, 0.15f),
+            thirdPersonHighReadyPivotOffset: new Float3(0.125f, 1.275f, 0.300f),
+            thirdPersonAdsPivotOffset: new Float3(0.070f, 1.365f, 0.285f),
             minSlideClearanceMeters: DefaultMinSlideClearanceMeters,
             usesLeftHandSupport: true,
             supportsAds: true);
@@ -221,8 +259,9 @@ namespace LastSignal.CoopZombies.Domain
             {
                 case "wpn_m9_9mm":
                 case "wpn_357_revolver":
-                case "wpn_compact_45":
                     return WeaponGripClass.Pistol;
+                case "wpn_compact_45":
+                    return WeaponGripClass.LongGun;
                 case "wpn_m870_pump":
                     return WeaponGripClass.Shotgun;
                 case "wpn_crowbar_melee":
@@ -249,10 +288,13 @@ namespace LastSignal.CoopZombies.Domain
                     return M870Profile;
                 case "wpn_arc_disruptor":
                     return ArcDisruptorProfile;
+                case "wpn_compact_45":
+                    return Compact45Profile;
+                case "wpn_mk14_scout":
+                    return Mk14Profile;
                 case "wpn_crowbar_melee":
                     return CrowbarProfile;
                 case "wpn_357_revolver":
-                case "wpn_compact_45":
                     return new WeaponGripProfileData(
                         normalized,
                         WeaponGripClass.Pistol,

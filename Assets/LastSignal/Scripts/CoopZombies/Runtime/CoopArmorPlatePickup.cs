@@ -1,5 +1,6 @@
 using LastSignal.CoopZombies.Domain;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace LastSignal.CoopZombies.Runtime
 {
@@ -15,15 +16,30 @@ namespace LastSignal.CoopZombies.Runtime
         private CoopZombieMatchController _match;
         private CoopPolygonThemeCatalog _catalog;
         private float _remainingSeconds;
+        private float _spawnTime;
+        private float _baseY;
         private bool _collected;
+
+        private Mesh _ownedFallbackMesh;
+        private Material _ownedBodyMat;
+        private Material _ownedTrimMat;
+
+        private void OnDestroy()
+        {
+            DestroyOwnedAsset(ref _ownedFallbackMesh);
+            DestroyOwnedAsset(ref _ownedBodyMat);
+            DestroyOwnedAsset(ref _ownedTrimMat);
+        }
 
         public void Spawn(Vector3 worldPos, CoopZombieMatchController match, CoopPolygonThemeCatalog catalog)
         {
             _match = match;
             _catalog = catalog;
             _remainingSeconds = LifetimeSeconds;
+            _spawnTime = Time.time;
             _collected = false;
-            transform.position = new Vector3(worldPos.x, Mathf.Max(0.25f, worldPos.y + 0.35f), worldPos.z);
+            _baseY = Mathf.Max(0.26f, worldPos.y + 0.30f);
+            transform.position = new Vector3(worldPos.x, _baseY, worldPos.z);
             EnsureVisual();
             if (!gameObject.activeSelf)
                 gameObject.SetActive(true);
@@ -49,23 +65,34 @@ namespace LastSignal.CoopZombies.Runtime
                 return;
             }
 
-            transform.Rotate(0f, 95f * dt, 0f, Space.Self);
+            transform.Rotate(0f, 72f * dt, 0f, Space.Self);
 
             CoopPlayerController player = _match != null ? _match.LocalPlayer : null;
-            if (player == null || player.CurrentArmor >= BalanceCatalog.MaxArmorPoints - 1e-3f)
-                return;
-
-            Vector3 delta = player.transform.position - transform.position;
-            float dist = delta.magnitude;
-            if (dist <= CollectRadiusMeters)
+            bool magnetized = false;
+            if (player != null && player.CurrentArmor < BalanceCatalog.MaxArmorPoints - 1e-3f)
             {
-                if (_match.TryCollectArmorPlate(player, BalanceCatalog.ArmorPlatePickupAmount))
-                    ForceRecycle();
-                return;
+                Vector3 delta = player.transform.position - transform.position;
+                float dist = delta.magnitude;
+                if (dist <= CollectRadiusMeters)
+                {
+                    if (_match.TryCollectArmorPlate(player, BalanceCatalog.ArmorPlatePickupAmount))
+                        ForceRecycle();
+                    return;
+                }
+
+                if (dist <= MagnetRadiusMeters && dist > 0.001f)
+                {
+                    transform.position += (delta / dist) * (8.5f * dt);
+                    magnetized = true;
+                }
             }
 
-            if (dist <= MagnetRadiusMeters && dist > 0.001f)
-                transform.position += (delta / dist) * (8.5f * dt);
+            if (!magnetized)
+            {
+                Vector3 pos = transform.position;
+                pos.y = _baseY + Mathf.Sin((Time.time - _spawnTime) * 2.6f) * 0.045f;
+                transform.position = pos;
+            }
         }
 
         private void EnsureVisual()
@@ -84,20 +111,39 @@ namespace LastSignal.CoopZombies.Runtime
                 return;
             }
 
-            var plate = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            plate.name = "ArmorPlateMesh";
+            var plate = new GameObject("ArmorPlateMesh");
             plate.layer = 2;
             plate.transform.SetParent(transform, false);
-            plate.transform.localScale = new Vector3(0.38f, 0.44f, 0.08f);
-            var c = plate.GetComponent<Collider>();
-            if (c != null) Destroy(c);
+            plate.transform.localRotation = Quaternion.Euler(14f, 0f, 0f);
+            plate.transform.localScale = Vector3.one;
+
+            _ownedFallbackMesh = CoopProductionMeshFactory.BuildSapiArmorPlatePickupMesh();
+            var mf = plate.AddComponent<MeshFilter>();
+            mf.sharedMesh = _ownedFallbackMesh;
+
+            var mr = plate.AddComponent<MeshRenderer>();
+            mr.shadowCastingMode = ShadowCastingMode.Off;
+
             if (_catalog != null)
             {
-                plate.GetComponent<Renderer>().sharedMaterial = _catalog.CreateRuntimeLitMaterial(
-                    new Color(0.18f, 0.62f, 0.88f),
-                    0.45f,
-                    new Color(0.22f, 0.74f, 0.97f) * 0.6f);
+                _ownedBodyMat = _catalog.CreateRuntimeLitMaterial(new Color(0.12f, 0.16f, 0.22f, 1f), 0.38f);
+                _ownedTrimMat = _catalog.CreateRuntimeLitMaterial(
+                    new Color(0.16f, 0.58f, 0.86f, 1f),
+                    0.48f,
+                    new Color(0.14f, 0.56f, 0.88f, 1f) * 0.45f);
+                mr.sharedMaterials = new[] { _ownedBodyMat, _ownedTrimMat };
             }
+        }
+
+        private static void DestroyOwnedAsset<T>(ref T obj) where T : UnityEngine.Object
+        {
+            if (obj == null)
+                return;
+            if (Application.isPlaying)
+                Destroy(obj);
+            else
+                DestroyImmediate(obj);
+            obj = null;
         }
     }
 }

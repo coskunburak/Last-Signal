@@ -1314,13 +1314,12 @@ namespace LastSignal.CoopZombies.Runtime
                 SpAwarded?.Invoke(tx.SignalPointsDelta, HitFeedbackTier.None);
             }
 
-            CoopPriorityAudioDirector audio = ResolvePriorityAudio();
-            if (audio != null && audio.Catalog != null)
+            bool hasRegisteredWindow = _barricades.TryGetValue(socketId, out CoopBarricadeWindow win) && win != null;
+            if (!hasRegisteredWindow)
             {
-                Vector3 cuePos = _barricades.TryGetValue(socketId, out CoopBarricadeWindow win) && win != null
-                    ? win.transform.position
-                    : GetLocalAudioCueOrigin();
-                audio.PlayStationCue(audio.Catalog.BarricadeRepairClips, cuePos);
+                CoopPriorityAudioDirector audio = ResolvePriorityAudio();
+                if (audio != null && audio.Catalog != null)
+                    audio.PlayStationCue(audio.Catalog.BarricadeRepairClips, GetLocalAudioCueOrigin());
             }
             return true;
         }
@@ -1627,12 +1626,16 @@ namespace LastSignal.CoopZombies.Runtime
 
         public void RepairAllArenaBarricadesVisuals()
         {
+            int windowIndex = 0;
             foreach (CoopBarricadeWindow win in _barricades.Values)
             {
                 if (win == null)
                     continue;
                 win.ClearTearStrain();
-                win.SyncPlanks(BalanceCatalog.MaxBarricadePlanks);
+                win.TriggerCarpenterCascadeRepair(
+                    BalanceCatalog.MaxBarricadePlanks,
+                    windowIndex * BarricadeFeelDomain.CarpenterWindowStaggerSeconds);
+                windowIndex++;
             }
             PublishStationNetworkState(force: true);
         }

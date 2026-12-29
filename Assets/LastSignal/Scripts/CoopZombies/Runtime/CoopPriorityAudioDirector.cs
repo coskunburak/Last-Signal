@@ -26,7 +26,7 @@ namespace LastSignal.CoopZombies.Runtime
         public const float OccludedCutoffHz = 3200f;
         public const float OcclusionIntervalSeconds = 0.1f;
         public const int OcclusionBatchSize = 4;
-        public const int DefaultOcclusionMask = ~(1 << 2) & ~(1 << 29);
+        public const int DefaultOcclusionMask = ~(1 << 2) & ~(1 << 8) & ~(1 << 9) & ~(1 << 29) & ~(1 << 30) & ~(1 << 31);
         public const float SpatialImpactMaxDistanceMeters = 18f;
         public const float CasingBounceMinIntervalSeconds = 0.090f;
 
@@ -123,10 +123,13 @@ namespace LastSignal.CoopZombies.Runtime
         {
             if (Instance == null)
                 Instance = this;
+            AudioSettings.OnAudioConfigurationChanged -= HandleAudioConfigurationChanged;
+            AudioSettings.OnAudioConfigurationChanged += HandleAudioConfigurationChanged;
         }
 
         private void OnDisable()
         {
+            AudioSettings.OnAudioConfigurationChanged -= HandleAudioConfigurationChanged;
             if (_initialized)
                 ResetAllVoices();
             if (Instance == this)
@@ -853,6 +856,93 @@ namespace LastSignal.CoopZombies.Runtime
                 cueKey: "StationCue");
         }
 
+        public bool PlayBarricadeSlideSwoosh(Vector3 position, int plankIndex)
+        {
+            if (_catalog == null)
+                return false;
+
+            AudioClip[] slideClips = (_catalog.BarricadeSlideClips != null && _catalog.BarricadeSlideClips.Length > 0)
+                ? _catalog.BarricadeSlideClips
+                : _catalog.BarricadeRepairClips;
+
+            AudioClip clip = CoopAudioCatalogAsset.PickClip(slideClips, ++_pitchSeed);
+            if (clip == null)
+                return false;
+
+            bool hasDedicatedSlide = _catalog.BarricadeSlideClips != null && _catalog.BarricadeSlideClips.Length > 0;
+            return PlayClip(
+                AudioPriorityTier.AmbienceFoley,
+                clip,
+                position,
+                spatial: true,
+                baseVolume: hasDedicatedSlide ? 0.50f : 0.32f,
+                basePitch: hasDedicatedSlide ? (0.98f + plankIndex * 0.02f) : 1.28f,
+                pitchVariation: 0.05f,
+                fallbackDurationSeconds: 0.20f,
+                cueKey: "BarricadeSlide");
+        }
+
+        public bool PlayBarricadePlankSlam(Vector3 position, int newPlankCount, int maxPlanks, bool isFinalSeal)
+        {
+            if (_catalog == null)
+                return false;
+
+            float slamPitch = BarricadeFeelDomain.ComputeRepairSlamPitch(newPlankCount, maxPlanks, ++_pitchSeed);
+            bool playedAny = false;
+
+            AudioClip[] slamClips = (_catalog.BarricadeSlamClips != null && _catalog.BarricadeSlamClips.Length > 0)
+                ? _catalog.BarricadeSlamClips
+                : _catalog.BarricadeRepairClips;
+            AudioClip slamClip = CoopAudioCatalogAsset.PickClip(slamClips, ++_pitchSeed);
+            if (slamClip != null)
+            {
+                playedAny |= PlayClip(
+                    AudioPriorityTier.StationsVo,
+                    slamClip,
+                    position,
+                    spatial: true,
+                    baseVolume: isFinalSeal ? 0.96f : 0.88f,
+                    basePitch: slamPitch,
+                    pitchVariation: 0.025f,
+                    fallbackDurationSeconds: 0.36f,
+                    cueKey: "BarricadeSlam");
+            }
+
+            AudioClip[] nailClips = (_catalog.BarricadeNailClackClips != null && _catalog.BarricadeNailClackClips.Length > 0)
+                ? _catalog.BarricadeNailClackClips
+                : (_catalog.DoorUnlockClips != null && _catalog.DoorUnlockClips.Length > 0 ? _catalog.DoorUnlockClips : _catalog.StationPurchaseClips);
+            AudioClip nailClip = CoopAudioCatalogAsset.PickClip(nailClips, ++_pitchSeed);
+            if (nailClip != null)
+            {
+                playedAny |= PlayClip(
+                    AudioPriorityTier.StationsVo,
+                    nailClip,
+                    position,
+                    spatial: true,
+                    baseVolume: 0.44f,
+                    basePitch: 1.12f + 0.02f * Mathf.Clamp(newPlankCount, 1, 6),
+                    pitchVariation: 0.04f,
+                    fallbackDurationSeconds: 0.20f,
+                    cueKey: "BarricadeNail");
+            }
+
+            if (isFinalSeal && slamClip != null)
+            {
+                playedAny |= PlayClip(
+                    AudioPriorityTier.StationsVo,
+                    slamClip,
+                    position,
+                    spatial: true,
+                    baseVolume: 0.62f,
+                    basePitch: 0.78f,
+                    pitchVariation: 0.02f,
+                    fallbackDurationSeconds: 0.42f,
+                    cueKey: "BarricadeSeal");
+            }
+
+            return playedAny;
+        }
+
         public bool PlayNoiseDecoyPinPull(Vector3 worldPos)
         {
             if (_catalog == null)
@@ -1435,10 +1525,46 @@ namespace LastSignal.CoopZombies.Runtime
 
                 source.volume = Mathf.Clamp01(_slotBaseVolumes[i] * duck * fadeGain);
                 if (lpf.enabled)
-                    lpf.cutoffFrequency = Mathf.Lerp(lpf.cutoffFrequency, _slotCutoffTargets[i], lpfBlend);
+                    lpf.cutoffFrequency = ClampNyquistCutoff(Mathf.Lerp(lpf.cutoffFrequency, _slotCutoffTargets[i], lpfBlend));
                 else
                     lpf.cutoffFrequency = ClearCutoffHz;
             }
+        }
+
+        private void HandleAudioConfigurationChanged(bool deviceWasChanged)
+        {
+            if (!_initialized)
+                return;
+
+            for (int i = 0; i < TotalVoiceCount; i++)
+            {
+                AudioLowPassFilter lpf = _filters[i];
+                if (lpf != null && lpf.enabled)
+                {
+                    _slotCutoffTargets[i] = ClampNyquistCutoff(_slotCutoffTargets[i]);
+                    lpf.cutoffFrequency = ClampNyquistCutoff(lpf.cutoffFrequency);
+                }
+            }
+
+            if (Application.isPlaying &&
+                _ambienceLoopSource != null &&
+                _ambienceLoopSource.clip != null &&
+                _ambienceLoopBaseVolume > 0f &&
+                !_ambienceLoopSource.isPlaying)
+            {
+                _ambienceLoopSource.volume = Mathf.Clamp01(_ambienceLoopBaseVolume * CurrentEffectiveAmbienceDuckLinear);
+                _ambienceLoopSource.Play();
+            }
+        }
+
+        private static float ClampNyquistCutoff(float requestedCutoffHz)
+        {
+            int sampleRate = AudioSettings.outputSampleRate;
+            if (sampleRate <= 0)
+                return requestedCutoffHz;
+
+            float nyquistSafeMax = Mathf.Max(800f, sampleRate * 0.45f);
+            return Mathf.Min(requestedCutoffHz, nyquistSafeMax);
         }
 
         private void ApplyDuckingToActiveVoices()
@@ -1480,6 +1606,14 @@ namespace LastSignal.CoopZombies.Runtime
                 if (!_allocator.IsSlotActive(idx) || !_slotSpatial[idx])
                     continue;
 
+                AudioPriorityTier tier = _allocator.GetSlotTier(idx);
+                if (tier == AudioPriorityTier.WeaponsPlayer || tier == AudioPriorityTier.CombatFeedback)
+                {
+                    _slotCutoffTargets[idx] = ClearCutoffHz;
+                    _filters[idx].enabled = false;
+                    continue;
+                }
+
                 checkedActive3D++;
 
                 Vector3 delta = _sources[idx].transform.position - listenerPos;
@@ -1513,11 +1647,15 @@ namespace LastSignal.CoopZombies.Runtime
                     if (hitCol.TryGetComponent<CoopZombieHitbox>(out _))
                         continue;
 
+                    if (hitCol.GetComponentInParent<CoopZombieAgent>() != null ||
+                        hitCol.GetComponentInParent<CoopRemoteZombiePuppet>() != null)
+                        continue;
+
                     blocked = true;
                     break;
                 }
 
-                _slotCutoffTargets[idx] = blocked ? OccludedCutoffHz : ClearCutoffHz;
+                _slotCutoffTargets[idx] = blocked ? ClampNyquistCutoff(OccludedCutoffHz) : ClearCutoffHz;
                 _filters[idx].enabled = blocked;
             }
         }

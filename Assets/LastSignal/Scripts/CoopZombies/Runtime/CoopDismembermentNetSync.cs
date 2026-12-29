@@ -327,6 +327,40 @@ namespace LastSignal.CoopZombies.Runtime
                 distanceMeters: 4.0f,
                 caliberBaseSpeedOverride: caliberSpeedMps);
 
+            if (_ragdollController != null)
+            {
+                _ragdollController.EnsureInitialized();
+                if (_ragdollController.HasRagdollBodies)
+                {
+                    Vector3 safeDir = dirWorld.sqrMagnitude > 0.0001f ? dirWorld.normalized : Vector3.up;
+                    DismembermentMask mask = _dismembermentController != null ? _dismembermentController.CurrentMask : _appliedRemoteMask;
+                    if (feedbackType == KillFeedbackType.ExplosiveOverkill)
+                    {
+                        float launchSpeed = Mathf.Clamp(caliberSpeedMps, 6.0f, ExplosivePhysicsDomain.MaxSafeLaunchSpeedMps);
+                        Vector3 launchVel = safeDir * launchSpeed;
+                        Vector3 spinDeg = new Vector3(launchVel.z * 52f, 260f, -launchVel.x * 52f);
+                        _ragdollController.ActivateExplosiveBlastRagdoll(zone, mask, transform.position - safeDir, launchVel, spinDeg);
+                    }
+                    else
+                    {
+                        float horizSpeed = Mathf.Clamp(caliberSpeedMps * 0.85f, 2.4f, 8.8f);
+                        float lift = Mathf.Clamp((caliberSpeedMps - 5.0f) * 0.65f, 0.55f, 3.6f);
+                        Vector3 wholeBodyVel = new Vector3(safeDir.x * horizSpeed, lift, safeDir.z * horizSpeed);
+                        Vector3 extraVel = safeDir * (horizSpeed * 0.48f) + Vector3.up * 0.7f;
+                        Vector3 spinDeg = new Vector3(-safeDir.z * 260f, 180f, safeDir.x * 260f);
+                        _ragdollController.ActivateWeaponKillRagdoll(
+                            zone,
+                            mask,
+                            impactPos,
+                            wholeBodyVel,
+                            extraVel,
+                            spinDeg,
+                            Mathf.Clamp(caliberSpeedMps * 1.45f, 9.5f, 13.5f),
+                            4.2f);
+                    }
+                }
+            }
+
             LastExplosiveGorePayload = payload;
             TotalExplosiveGorePayloadsApplied++;
         }

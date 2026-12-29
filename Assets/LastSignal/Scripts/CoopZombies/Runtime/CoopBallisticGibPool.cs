@@ -17,7 +17,7 @@ namespace LastSignal.CoopZombies.Runtime
         public const int GibVariantCount = 3;
         private const int GibLayer = 2; // Ignore Raycast
         private const float GravityMps2 = 18.0f;
-        private const float GibLifetimeSec = 5.50f;
+        private const float GibLifetimeSec = 3.80f;
         private const float GibShrinkSec = 0.80f;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -45,7 +45,7 @@ namespace LastSignal.CoopZombies.Runtime
 
         private readonly GibSlot[] _gibs = new GibSlot[PoolCapacity];
         private readonly Mesh[] _variantMeshes = new Mesh[GibVariantCount];
-        private readonly RaycastHit[] _bounceHit = new RaycastHit[1];
+        private readonly RaycastHit[] _bounceHits = new RaycastHit[4];
         private readonly Bo6GibBurstSample[] _bo6SampleBuffer = new Bo6GibBurstSample[16];
 
         private Transform _poolRoot;
@@ -53,7 +53,7 @@ namespace LastSignal.CoopZombies.Runtime
         private bool _prewarmed;
         private int _nextSlotIndex;
         private int _lastManualFrame = -1;
-        private int _surfaceLayerMask = ~((1 << 2) | (1 << 29));
+        private int _surfaceLayerMask = ~((1 << 2) | (1 << 8) | (1 << 9) | (1 << 29) | (1 << 30) | (1 << 31));
 
         public bool IsPrewarmed => _prewarmed;
         public int ActiveGibCount { get; private set; }
@@ -203,7 +203,7 @@ namespace LastSignal.CoopZombies.Runtime
                 slot.Position = originWorld + new Vector3((i - count * 0.5f) * 0.02f, 0.02f, 0f);
                 slot.Velocity = new Vector3(linVel.X, linVel.Y, linVel.Z);
                 slot.AngularVelDeg = new Vector3(angVel.X, angVel.Y, angVel.Z);
-                float baseDim = (isHeadPop ? 0.085f : 0.068f) * scaleMult;
+                float baseDim = (isHeadPop ? 0.068f : 0.056f) * scaleMult;
                 slot.BaseScale = new Vector3(baseDim, baseDim * 0.85f, baseDim * 1.15f);
 
                 slot.Filter.sharedMesh = _variantMeshes[(int)((seed + (uint)i) % GibVariantCount)];
@@ -275,7 +275,7 @@ namespace LastSignal.CoopZombies.Runtime
                 slot.Velocity = new Vector3(sample.LinearVelocity.X, sample.LinearVelocity.Y, sample.LinearVelocity.Z);
                 slot.AngularVelDeg = new Vector3(sample.AngularVelocityDeg.X, sample.AngularVelocityDeg.Y, sample.AngularVelocityDeg.Z);
 
-                float baseDim = (isHeadPop ? 0.088f : 0.072f) * sample.ScaleMultiplier;
+                float baseDim = (isHeadPop ? 0.068f : 0.056f) * sample.ScaleMultiplier;
                 slot.BaseScale = sample.Tier == GibBallisticTier.FastBoneSplinter
                     ? new Vector3(baseDim * 0.72f, baseDim * 0.65f, baseDim * 1.45f)
                     : new Vector3(baseDim, baseDim * 0.88f, baseDim * 1.15f);
@@ -343,18 +343,19 @@ namespace LastSignal.CoopZombies.Runtime
                     int hitCount = Physics.RaycastNonAlloc(
                         slot.Position,
                         stepDelta / stepDist,
-                        _bounceHit,
-                        stepDist + 0.03f,
+                        _bounceHits,
+                        stepDist + 0.035f,
                         _surfaceLayerMask,
                         QueryTriggerInteraction.Ignore);
 
-                    if (hitCount > 0 && _bounceHit[0].collider != null && !_bounceHit[0].collider.isTrigger)
+                    if (TrySelectWorldBounceHit(hitCount, out RaycastHit hit))
                     {
-                        RaycastHit hit = _bounceHit[0];
                         nextPos = hit.point + hit.normal * 0.035f;
-                        slot.Velocity = Vector3.Reflect(slot.Velocity, hit.normal) * 0.35f;
-                        slot.AngularVelDeg *= 0.45f;
-                        NotifyGibSurfaceBounce(nextPos, ref slot);
+                        slot.Velocity = Vector3.Reflect(slot.Velocity, hit.normal) * 0.38f;
+                        slot.AngularVelDeg *= 0.48f;
+                        if (hit.normal.y >= 0.55f)
+                            slot.FloorY = Mathf.Max(slot.FloorY, hit.point.y + 0.035f);
+                        NotifyGibSurfaceBounce(nextPos, hit.normal, ref slot);
                     }
                 }
 
@@ -367,7 +368,7 @@ namespace LastSignal.CoopZombies.Runtime
                         slot.Velocity.x *= 0.55f;
                         slot.Velocity.z *= 0.55f;
                         slot.AngularVelDeg *= 0.45f;
-                        NotifyGibSurfaceBounce(nextPos, ref slot);
+                        NotifyGibSurfaceBounce(nextPos, Vector3.up, ref slot);
                     }
                     else
                     {
@@ -390,13 +391,44 @@ namespace LastSignal.CoopZombies.Runtime
             }
         }
 
-        private void NotifyGibSurfaceBounce(Vector3 worldPos, ref GibSlot slot)
+        private bool TrySelectWorldBounceHit(int hitCount, out RaycastHit bestHit)
+        {
+            bestHit = default;
+            float bestDist = float.MaxValue;
+            bool found = false;
+
+            for (int i = 0; i < hitCount; i++)
+            {
+                RaycastHit candidate = _bounceHits[i];
+                Collider col = candidate.collider;
+                if (col == null || col.isTrigger || col is CharacterController)
+                    continue;
+                if (col.GetComponent<CoopZombieHitbox>() != null || col.GetComponentInParent<CoopZombieAgent>() != null)
+                    continue;
+
+                if (candidate.distance < bestDist)
+                {
+                    bestDist = candidate.distance;
+                    bestHit = candidate;
+                    found = true;
+                }
+            }
+
+            return found;
+        }
+
+        private void NotifyGibSurfaceBounce(Vector3 worldPos, Vector3 hitNormal, ref GibSlot slot)
         {
             if (!CoopGoreSettings.ReducedGoreEnabled)
             {
                 CoopExpandingBloodDecalPool decalPool = CoopExpandingBloodDecalPool.Instance;
                 if (decalPool != null)
-                    decalPool.SpawnGroundBloodSplatterCluster(worldPos, Vector3.down, dropletCount: 1, spreadRadiusM: 0.25f);
+                {
+                    if (Mathf.Abs(hitNormal.y) < 0.55f)
+                        decalPool.ProjectWallExitSplatter(worldPos, -hitNormal, 0.72f);
+                    else
+                        decalPool.SpawnGroundBloodSplatterCluster(worldPos, Vector3.down, dropletCount: 1, spreadRadiusM: 0.25f);
+                }
             }
 
             if (slot.BouncedOnce)

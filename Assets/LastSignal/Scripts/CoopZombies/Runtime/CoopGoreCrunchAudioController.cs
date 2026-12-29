@@ -119,6 +119,7 @@ namespace LastSignal.CoopZombies.Runtime
                 src.playOnAwake = false;
                 src.loop = false;
                 src.spatialBlend = 1.0f;
+                src.dopplerLevel = 0f;
                 src.minDistance = 2.0f;
                 src.maxDistance = 36.0f;
                 _spatialSources[i] = src;
@@ -132,6 +133,7 @@ namespace LastSignal.CoopZombies.Runtime
                 src.playOnAwake = false;
                 src.loop = false;
                 src.spatialBlend = 0.0f;
+                src.dopplerLevel = 0f;
                 _localSources[i] = src;
             }
 

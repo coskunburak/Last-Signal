@@ -316,6 +316,31 @@ namespace LastSignal.CoopZombies.Editor
                 CombatFeedbackRoot + "impactWood_light_001.ogg",
                 CombatFeedbackRoot + "impactWood_light_002.ogg",
                 CombatFeedbackRoot + "impactWood_light_003.ogg");
+
+            catalog.BarricadeSlamClips = LoadClips(
+                FootstepsRoot + "Footsteps_Wood/Footsteps_Wood_Run/Footsteps_Wood_Run_01.wav",
+                FootstepsRoot + "Footsteps_Wood/Footsteps_Wood_Run/Footsteps_Wood_Run_02.wav",
+                FootstepsRoot + "Footsteps_Wood/Footsteps_Wood_Run/Footsteps_Wood_Run_03.wav",
+                FootstepsRoot + "Footsteps_Wood/Footsteps_Wood_Run/Footsteps_Wood_Run_04.wav",
+                CombatFeedbackRoot + "impactWood_light_000.ogg",
+                CombatFeedbackRoot + "impactWood_light_001.ogg",
+                CombatFeedbackRoot + "impactWood_light_002.ogg",
+                CombatFeedbackRoot + "impactWood_light_003.ogg");
+
+            catalog.BarricadeSlideClips = LoadClips(
+                ZombieSfxRoot + "Foley/Foley_Movement_Clothes_A_001.wav",
+                ZombieSfxRoot + "Foley/Foley_Movement_Clothes_A_002.wav",
+                ZombieSfxRoot + "Foley/Foley_Movement_Clothes_A_003.wav",
+                CombatFeedbackRoot + "impactSoft_medium_000.ogg",
+                CombatFeedbackRoot + "impactSoft_medium_001.ogg");
+
+            catalog.BarricadeNailClackClips = LoadClips(
+                CombatFeedbackRoot + "impactMetal_light_000.ogg",
+                CombatFeedbackRoot + "impactMetal_light_001.ogg",
+                CombatFeedbackRoot + "impactMetal_light_002.ogg",
+                CombatFeedbackRoot + "impactMetal_light_003.ogg",
+                CombatFeedbackRoot + "impactMining_000.ogg",
+                CombatFeedbackRoot + "impactMining_001.ogg");
         }
 
         private static void BindFootstepClips(CoopAudioCatalogAsset catalog)

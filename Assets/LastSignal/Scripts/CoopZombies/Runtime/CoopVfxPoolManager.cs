@@ -64,6 +64,9 @@ namespace LastSignal.CoopZombies.Runtime
         private static readonly Color ArmorRicochetColor = new Color(1.000f, 0.620f, 0.160f, 1.0f);
         private static readonly Color ArmorRicochetCoreColor = new Color(1.000f, 0.900f, 0.650f, 1.0f);
         private static readonly Color EnvSparkColor = new Color(0.900f, 0.800f, 0.580f, 1.0f);
+        private static readonly Color WoodSplinterDarkColor = new Color(0.38f, 0.25f, 0.14f, 1.0f);
+        private static readonly Color WoodSplinterLightColor = new Color(0.64f, 0.48f, 0.30f, 1.0f);
+        private static readonly Color WoodSawdustColor = new Color(0.76f, 0.66f, 0.50f, 0.85f);
         private static readonly Color CrimsonBloodColor = new Color(0.78f, 0.70f, 0.70f, 0.94f);
         private static readonly Color BrightArterialBloodColor = new Color(0.98f, 0.92f, 0.92f, 0.96f);
         private static readonly Color DeepBloodMistColor = new Color(0.66f, 0.56f, 0.56f, 0.72f);
@@ -961,6 +964,54 @@ namespace LastSignal.CoopZombies.Runtime
             slot.TracerLine.enabled = true;
 
             slot.Root.SetActive(true);
+        }
+
+        public void SpawnBarricadeWoodImpactBurst(Vector3 hitPoint, Vector3 hitNormal, bool isTear)
+        {
+            if (!IsInitialized)
+                Initialize(_themeCatalog);
+
+            if (_sparkPool == null)
+                return;
+
+            Vector3 normal = hitNormal.sqrMagnitude > 0.0001f ? hitNormal.normalized : Vector3.up;
+            SparkBurstSlot slot = _sparkPool.AcquireNext(SimulatedTime, SparkDurationSeconds, out _);
+            slot.Root.SetActive(true);
+            slot.Ps.Clear(false);
+
+            int count = isTear ? 14 : 9;
+            slot.Block.SetColor(BaseColorId, WoodSplinterLightColor);
+            slot.Block.SetColor(ColorId, WoodSplinterLightColor);
+            slot.Renderer.SetPropertyBlock(slot.Block);
+
+            Vector3 tangentA = Vector3.Cross(normal, Mathf.Abs(normal.y) > 0.9f ? Vector3.right : Vector3.up);
+            if (tangentA.sqrMagnitude < 0.0001f)
+                tangentA = Vector3.right;
+            else
+                tangentA.Normalize();
+            Vector3 tangentB = Vector3.Cross(normal, tangentA);
+
+            ParticleSystem.EmitParams emit = default;
+            emit.position = hitPoint + normal * 0.02f;
+            emit.applyShapeToPosition = false;
+
+            float spread = isTear ? 0.78f : 0.62f;
+            for (int i = 0; i < count; i++)
+            {
+                float angle = (i / (float)count) * Mathf.PI * 2f;
+                Vector3 velDir = (normal + (tangentA * Mathf.Cos(angle) + tangentB * Mathf.Sin(angle)) * spread).normalized;
+                float speed = (isTear ? 3.2f : 2.2f) + (i % 4) * 0.65f;
+
+                emit.velocity = velDir * speed;
+                emit.startLifetime = isTear ? (0.28f + (i % 3) * 0.04f) : (0.22f + (i % 3) * 0.03f);
+                emit.startSize = (i % 3 == 2) ? (isTear ? 0.062f : 0.052f) : (isTear ? 0.046f : 0.034f);
+                emit.startColor = (i % 3) == 0
+                    ? WoodSplinterDarkColor
+                    : ((i % 3) == 1 ? WoodSplinterLightColor : WoodSawdustColor);
+                slot.Ps.Emit(emit, 1);
+            }
+
+            slot.Ps.Play(false);
         }
 
         private void SpawnSparkBurst(Vector3 hitPoint, Vector3 normal, bool isArmorRicochet)

@@ -191,8 +191,10 @@ namespace LastSignal.CoopZombies.Runtime
                 case SpatialImpulseKind.FragExplosion:
                     return CinemachineImpulseDefinition.ImpulseShapes.Explosion;
                 case SpatialImpulseKind.MolotovIgnition:
+                case SpatialImpulseKind.BarricadePlankSlam:
                     return CinemachineImpulseDefinition.ImpulseShapes.Bump;
                 case SpatialImpulseKind.ZombieHeavyHit:
+                case SpatialImpulseKind.BarricadePlankTear:
                     return CinemachineImpulseDefinition.ImpulseShapes.Recoil;
                 case SpatialImpulseKind.SignalHuskRoar:
                 case SpatialImpulseKind.HowlerScream:
@@ -218,6 +220,10 @@ namespace LastSignal.CoopZombies.Runtime
                     return 0.24f;
                 case SpatialImpulseKind.ExfilArrivalRumble:
                     return 0.14f;
+                case SpatialImpulseKind.BarricadePlankSlam:
+                    return 0.15f;
+                case SpatialImpulseKind.BarricadePlankTear:
+                    return 0.19f;
                 default:
                     return 0.15f;
             }

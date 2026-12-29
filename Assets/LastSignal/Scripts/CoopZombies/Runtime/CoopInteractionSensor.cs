@@ -189,8 +189,8 @@ namespace LastSignal.CoopZombies.Runtime
             if (selection.TopPriorityTier == InteractPriority.PowerUpOrb && PrimaryTarget != null)
             {
                 PrimaryPrompt = PrimaryTarget.GetPrompt(_match, _player);
-                if (allowInputExecution)
-                    PrimaryTarget.TryInteract(_match, _player);
+                if (allowInputExecution && PrimaryTarget.TryInteract(_match, _player))
+                    _player.NotifyInteractionMiscCue(PrimaryTarget);
                 HoldRepairProgress01 = 0f;
                 _activeBarricadeRepairTarget = null;
                 return;
@@ -225,8 +225,11 @@ namespace LastSignal.CoopZombies.Runtime
                 if (ActiveStationTarget != null)
                 {
                     bool canExecuteLocally = ActiveStationTarget.CanExecute(_match, _player);
-                    if (!TryExecuteValidated(eyeTransform, ActiveStationTarget) &&
-                        (!canExecuteLocally || !_match.IsRemoteCoopClient))
+                    if (TryExecuteValidated(eyeTransform, ActiveStationTarget))
+                    {
+                        _player.NotifyInteractionMiscCue(ActiveStationTarget);
+                    }
+                    else if (!canExecuteLocally || !_match.IsRemoteCoopClient)
                     {
                         _match.NotifyInteractionDenied();
                     }
@@ -292,7 +295,12 @@ namespace LastSignal.CoopZombies.Runtime
             if (HoldRepairProgress01 >= 1.0f)
             {
                 HoldRepairProgress01 = 0f;
-                return window.TryInteract(_match, _player);
+                if (window.TryInteract(_match, _player))
+                {
+                    _player.NotifyInteractionMiscCue(window);
+                    return true;
+                }
+                return false;
             }
 
             return false;
@@ -350,7 +358,8 @@ namespace LastSignal.CoopZombies.Runtime
             {
                 HoldReviveProgress01 = 0f;
                 _activeReviveSessionTarget = null;
-                target.TryInteract(_match, _player);
+                if (target.TryInteract(_match, _player))
+                    _player.NotifyInteractionMiscCue(target);
             }
         }
 

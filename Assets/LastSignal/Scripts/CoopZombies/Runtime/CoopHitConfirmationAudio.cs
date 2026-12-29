@@ -71,8 +71,8 @@ namespace LastSignal.CoopZombies.Runtime
                 float hp = n - prev * 0.72f;
                 prev = n;
 
-                float boneSnap = Mathf.Sin(2f * Mathf.PI * 1950f * t) * 0.30f
-                               + Mathf.Sin(2f * Mathf.PI * 3420f * t) * 0.22f
+                float boneSnap = Mathf.Sin(2f * Mathf.PI * 1050f * t) * 0.30f
+                               + Mathf.Sin(2f * Mathf.PI * 1780f * t) * 0.22f
                                + hp * 0.68f;
                 float lowPunch = Mathf.Sin(2f * Mathf.PI * Mathf.Lerp(170f, 68f, t / dur) * t) * 0.45f;
 
@@ -97,8 +97,8 @@ namespace LastSignal.CoopZombies.Runtime
             {
                 float t = (float)i / SampleRate;
                 float env = Mathf.Exp(-t * 58f);
-                float chime = Mathf.Sin(2f * Mathf.PI * 3150f * t) * 0.58f
-                            + Mathf.Sin(2f * Mathf.PI * 4720f * t) * 0.42f;
+                float chime = Mathf.Sin(2f * Mathf.PI * 1380f * t) * 0.58f
+                            + Mathf.Sin(2f * Mathf.PI * 2070f * t) * 0.42f;
                 data[i] = Mathf.Clamp(chime * env * 0.65f, -1f, 1f);
             }
 
@@ -145,7 +145,7 @@ namespace LastSignal.CoopZombies.Runtime
         [Header("Mix Volumes")]
         [SerializeField] [Range(0f, 1f)] private float _bodyThudVolume = 0.58f;
         [SerializeField] [Range(0f, 1f)] private float _headshotCrunchVolume = 0.85f;
-        [SerializeField] [Range(0f, 1f)] private float _killTickVolume = 0.62f;
+        [SerializeField] [Range(0f, 1f)] private float _killTickVolume = 0.34f;
 
         private CoopPlayerController _ownerPlayer;
 #if LS_HAS_NGO

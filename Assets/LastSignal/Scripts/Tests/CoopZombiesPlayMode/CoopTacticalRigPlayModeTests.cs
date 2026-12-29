@@ -114,6 +114,32 @@ namespace LastSignal.CoopZombies.PlayModeTests
         }
 
         [UnityTest]
+        public IEnumerator LocalFirstPerson_Reveals3PBodyForSceneViewCamera_AndRestoresShadowsOnlyForGameCamera()
+        {
+#if UNITY_EDITOR
+            CoopDualRigLayers.RefreshCache();
+            RigHarness h = CreateRigHarness("SceneViewRevealHarness", preCreateBrokenCone: false);
+            yield return null;
+
+            h.Vis.ApplyState(isLocalOwner: true, isThirdPersonDebugActive: false, isDeadOrSpectating: false, isFlashlightEnabled: true);
+            AssertShadows(h.BodyCtrl.ThirdPersonBodyRoot.gameObject, ShadowCastingMode.ShadowsOnly);
+
+            var sceneCamGo = new GameObject("MockSceneViewCamera");
+            _spawned.Add(sceneCamGo);
+            Camera sceneCam = sceneCamGo.AddComponent<Camera>();
+            sceneCam.cameraType = CameraType.SceneView;
+
+            h.Vis.PrepareVisibilityForCamera(sceneCam);
+            AssertShadows(h.BodyCtrl.ThirdPersonBodyRoot.gameObject, ShadowCastingMode.On);
+
+            h.Vis.RestoreVisibilityAfterCamera();
+            AssertShadows(h.BodyCtrl.ThirdPersonBodyRoot.gameObject, ShadowCastingMode.ShadowsOnly);
+#else
+            yield return null;
+#endif
+        }
+
+        [UnityTest]
         public IEnumerator LocalThirdPersonDebug_And_RemoteThirdPerson_HidesFpArms_BindsLeftHandIk_AndSnapsFlashlightCone()
         {
 #if UNITY_EDITOR

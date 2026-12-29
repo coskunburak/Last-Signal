@@ -42,6 +42,10 @@ namespace LastSignal.CoopZombies.Runtime
         private static readonly int HashTrigRevive = Animator.StringToHash(CoopPlayerAnimatorParams.TrigRevive);
         private static readonly int HashTrigJump = Animator.StringToHash(CoopPlayerAnimatorParams.TrigJump);
 
+        private static readonly int HashSocialId = Animator.StringToHash(CoopPlayerAnimatorParams.SocialId);
+        private static readonly int HashTrigRoll = Animator.StringToHash(CoopPlayerAnimatorParams.TrigRoll);
+        private static readonly int HashTrigSocial = Animator.StringToHash(CoopPlayerAnimatorParams.TrigSocial);
+
         [Header("Human Soldier Animator Bindings")]
         [SerializeField] private Animator _animator;
         [SerializeField] private Transform _upperBodyAimBone;
@@ -52,6 +56,9 @@ namespace LastSignal.CoopZombies.Runtime
         [SerializeField, Range(15f, 75f)] private float _maxSpinePitchDegrees = 55f;
         [SerializeField] private bool _enableProceduralSpineAimPitch = true;
 
+        private bool _hasSocialIdParam;
+        private bool _hasTrigSocialParam;
+        private bool _hasTrigRollParam;
         private Renderer[] _cachedRenderers = Array.Empty<Renderer>();
         private CoopPlayerAnimationState _lastAppliedState;
         private float _currentAimPitchDeg;
@@ -192,6 +199,19 @@ namespace LastSignal.CoopZombies.Runtime
             _animator.SetTrigger(HashTrigJump);
         }
 
+        public void TriggerSocial(int socialId)
+        {
+            if (_animator == null || !_animator.isActiveAndEnabled) return;
+            if (_hasSocialIdParam) _animator.SetInteger(HashSocialId, Mathf.Clamp(socialId, 1, 4));
+            if (_hasTrigSocialParam) _animator.SetTrigger(HashTrigSocial);
+        }
+
+        public void TriggerRoll()
+        {
+            if (_animator == null || !_animator.isActiveAndEnabled) return;
+            if (_hasTrigRollParam) _animator.SetTrigger(HashTrigRoll);
+        }
+
         public void SetBodyVisibilityMode(bool visible, bool castShadowsOnly = false)
         {
             if (_cachedRenderers == null || _cachedRenderers.Length == 0)
@@ -261,6 +281,20 @@ namespace LastSignal.CoopZombies.Runtime
 
                 int hands = _animator.GetLayerIndex("Hands_Grip");
                 if (hands >= 0) _handsLayerIndex = hands;
+
+                _hasSocialIdParam = false;
+                _hasTrigSocialParam = false;
+                _hasTrigRollParam = false;
+                if (_animator.runtimeAnimatorController != null)
+                {
+                    AnimatorControllerParameter[] ps = _animator.parameters;
+                    for (int i = 0; i < ps.Length; i++)
+                    {
+                        if (ps[i].nameHash == HashSocialId) _hasSocialIdParam = true;
+                        else if (ps[i].nameHash == HashTrigSocial) _hasTrigSocialParam = true;
+                        else if (ps[i].nameHash == HashTrigRoll) _hasTrigRollParam = true;
+                    }
+                }
             }
         }
 

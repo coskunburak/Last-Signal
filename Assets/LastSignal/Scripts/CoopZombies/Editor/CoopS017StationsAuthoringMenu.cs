@@ -23,6 +23,7 @@ namespace LastSignal.CoopZombies.Editor
         private const string MenuPath = "Last Signal/Coop Zombies/10. Build S017 Arena Stations, Equipment Prefabs, Audio & Validate";
         private const string EquipmentPrefabsDir = "Assets/LastSignal/Prefabs/CoopZombies/Equipment";
         private const string MaterialsDir = "Assets/LastSignal/Art/LowPolyArena/Materials";
+        private const string MeshesDir = "Assets/LastSignal/Art/LowPolyArena/Meshes";
         private const string ThemeCatalogPath = "Assets/LastSignal/Config/CoopPolygonThemeCatalog.asset";
         private const string AudioCatalogPath = "Assets/LastSignal/Audio/Config/CoopAudioCatalog.asset";
         private const string ArenaScenePath = "Assets/LastSignal/Scenes/Arena/CZ_Arena_AshCreek.unity";
@@ -83,6 +84,7 @@ namespace LastSignal.CoopZombies.Editor
         {
             EnsureFolder(EquipmentPrefabsDir);
             EnsureFolder(MaterialsDir);
+            EnsureFolder(MeshesDir);
             EnsureFolder("Assets/LastSignal/Config");
             EnsureFolder("Assets/LastSignal/Audio");
             EnsureFolder("Assets/LastSignal/Audio/CoopZombies");
@@ -112,17 +114,29 @@ namespace LastSignal.CoopZombies.Editor
                 emission: new Color(0.95f, 0.42f, 0.10f, 1f) * 0.75f,
                 ref errorCount);
 
-            Material armorPlateMat = CreateOrUpdateLitMaterial(
+            Material armorBodyMat = CreateOrUpdateLitMaterial(
+                "LP_ArmorPlate_Body",
+                urpLitShader,
+                new Color(0.12f, 0.16f, 0.22f, 1f),
+                0.38f,
+                emission: null,
+                ref errorCount);
+
+            Material armorTrimMat = CreateOrUpdateLitMaterial(
                 "LP_ArmorPlate",
                 urpLitShader,
-                new Color(0.18f, 0.62f, 0.88f, 1f),
+                new Color(0.16f, 0.58f, 0.86f, 1f),
                 0.48f,
-                emission: new Color(0.22f, 0.74f, 0.97f, 1f) * 0.60f,
+                emission: new Color(0.14f, 0.56f, 0.88f, 1f) * 0.45f,
                 ref errorCount);
+
+            Mesh armorPlateMesh = SaveOrUpdateMeshAsset(
+                $"{MeshesDir}/M_Pickup_SapiArmorPlate.asset",
+                CoopProductionMeshFactory.BuildSapiArmorPlatePickupMesh());
 
             GameObject fragPrefab = BuildFragGrenadePrefab(fragMat);
             GameObject molotovPrefab = BuildMolotovPrefab(molotovMat);
-            GameObject armorPlatePrefab = BuildArmorPlatePrefab(armorPlateMat);
+            GameObject armorPlatePrefab = BuildArmorPlatePrefab(armorPlateMesh, armorBodyMat, armorTrimMat);
 
             if (fragPrefab == null || molotovPrefab == null || armorPlatePrefab == null)
             {
@@ -286,30 +300,26 @@ namespace LastSignal.CoopZombies.Editor
             }
         }
 
-        private static GameObject BuildArmorPlatePrefab(Material armorPlateMat)
+        private static GameObject BuildArmorPlatePrefab(Mesh armorMesh, Material armorBodyMat, Material armorTrimMat)
         {
             var root = new GameObject("PF_Pickup_ArmorPlate");
             root.layer = 2;
 
             try
             {
-                GameObject plate = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                plate.name = "ArmorPlateBody";
+                var plate = new GameObject("ArmorPlateBody");
                 plate.layer = 2;
-                StripCollider(plate);
                 plate.transform.SetParent(root.transform, false);
                 plate.transform.localPosition = Vector3.zero;
-                plate.transform.localScale = new Vector3(0.38f, 0.44f, 0.08f);
-                ConfigureRenderer(plate, armorPlateMat);
+                plate.transform.localRotation = Quaternion.Euler(14f, 0f, 0f);
+                plate.transform.localScale = Vector3.one;
 
-                GameObject bevel = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                bevel.name = "ArmorPlateBevel";
-                bevel.layer = 2;
-                StripCollider(bevel);
-                bevel.transform.SetParent(root.transform, false);
-                bevel.transform.localPosition = new Vector3(0f, 0.05f, 0f);
-                bevel.transform.localScale = new Vector3(0.28f, 0.24f, 0.10f);
-                ConfigureRenderer(bevel, armorPlateMat);
+                MeshFilter mf = plate.AddComponent<MeshFilter>();
+                mf.sharedMesh = armorMesh;
+
+                MeshRenderer rend = plate.AddComponent<MeshRenderer>();
+                rend.shadowCastingMode = ShadowCastingMode.Off;
+                rend.sharedMaterials = new[] { armorBodyMat, armorTrimMat };
 
                 return PrefabUtility.SaveAsPrefabAsset(root, ArmorPlatePrefabPath);
             }
@@ -317,6 +327,28 @@ namespace LastSignal.CoopZombies.Editor
             {
                 Object.DestroyImmediate(root);
             }
+        }
+
+        private static Mesh SaveOrUpdateMeshAsset(string assetPath, Mesh sourceMesh)
+        {
+            Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(assetPath);
+            if (existing == null)
+            {
+                AssetDatabase.CreateAsset(sourceMesh, assetPath);
+                return sourceMesh;
+            }
+
+            existing.Clear(keepVertexLayout: false);
+            existing.name = sourceMesh.name;
+            existing.SetVertices(sourceMesh.vertices);
+            existing.subMeshCount = sourceMesh.subMeshCount;
+            for (int s = 0; s < sourceMesh.subMeshCount; s++)
+                existing.SetTriangles(sourceMesh.GetTriangles(s), s);
+            existing.SetNormals(sourceMesh.normals);
+            existing.bounds = sourceMesh.bounds;
+            EditorUtility.SetDirty(existing);
+            Object.DestroyImmediate(sourceMesh);
+            return existing;
         }
 
         private static void ConfigureRenderer(GameObject go, Material mat)

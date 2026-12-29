@@ -114,6 +114,7 @@ namespace LastSignal.CoopZombies.Runtime
 
         [Header("Character & VFX Bindings")]
         [SerializeField] private CoopThirdPersonRigController _rigController;
+        [SerializeField] private CoopThirdPersonBodyController _bodyController;
         [SerializeField] private CoopThirdPersonVfxBridge _vfxBridge;
         [SerializeField] private CoopCharacterVisibilityController _visibilityController;
 
@@ -170,6 +171,8 @@ namespace LastSignal.CoopZombies.Runtime
         {
             if (_rigController == null)
                 _rigController = GetComponentInChildren<CoopThirdPersonRigController>(true);
+            if (_bodyController == null)
+                _bodyController = GetComponentInChildren<CoopThirdPersonBodyController>(true);
             if (_vfxBridge == null)
                 _vfxBridge = GetComponentInChildren<CoopThirdPersonVfxBridge>(true);
             if (_visibilityController == null)
@@ -498,16 +501,49 @@ namespace LastSignal.CoopZombies.Runtime
                 case PlayerAnimNetState.ActionFire:
                     ProcessedFireCount++;
                     _rigController?.TriggerFire();
+                    _bodyController?.TriggerFire(0);
                     if (isRemote)
                         _vfxBridge?.PlayRemoteMuzzleFlash(weaponSlot);
                     break;
                 case PlayerAnimNetState.ActionReload:
                     ProcessedReloadCount++;
                     _rigController?.TriggerReload();
+                    _bodyController?.TriggerReload();
                     break;
                 case PlayerAnimNetState.ActionMelee:
                     ProcessedMeleeCount++;
                     _rigController?.TriggerMelee();
+                    _bodyController?.TriggerMelee(0);
+                    break;
+                case PlayerAnimNetState.ActionThrowGrenade:
+                    _bodyController?.TriggerThrowGrenade(0);
+                    break;
+                case PlayerAnimNetState.ActionRoll:
+                    _bodyController?.TriggerRoll();
+                    break;
+                case PlayerAnimNetState.ActionJump:
+                    _bodyController?.TriggerJump(false);
+                    break;
+                case PlayerAnimNetState.ActionHitReact:
+                    _bodyController?.TriggerHitReact(1);
+                    break;
+                case PlayerAnimNetState.ActionDeath:
+                    _bodyController?.TriggerDeath(0);
+                    break;
+                case PlayerAnimNetState.ActionRevive:
+                    _bodyController?.TriggerRevive();
+                    break;
+                case PlayerAnimNetState.ActionEquip:
+                    _bodyController?.TriggerEquip(4);
+                    break;
+                case PlayerAnimNetState.ActionMisc:
+                    _bodyController?.TriggerMisc(1);
+                    break;
+                case PlayerAnimNetState.ActionSocial:
+                    _bodyController?.TriggerSocial(1, false);
+                    break;
+                case PlayerAnimNetState.ActionIdleBreak:
+                    _bodyController?.TriggerIdleBreak();
                     break;
             }
         }

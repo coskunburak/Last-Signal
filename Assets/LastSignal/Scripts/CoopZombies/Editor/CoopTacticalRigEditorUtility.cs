@@ -184,12 +184,8 @@ namespace LastSignal.CoopZombies.Editor
 
             AuditTacticalClipsDistinctPoses();
 
-            AvatarMask upperMask = BuildOrUpdateUpperBodyMask();
-            BuildOrUpdateController(upperMask);
-
-            AssetDatabase.SaveAssets();
-            AssetDatabase.Refresh();
-            Debug.Log($"[S-CHAR-07] Built {UpperBodyMaskPath} and {ControllerPath} (FBX ready: {allFbxReady}).");
+            CoopPlayer3PAnimatorRebuildUtility.RebuildAll();
+            Debug.Log($"[S-CHAR-07] Built {UpperBodyMaskPath} and {ControllerPath} via CoopPlayer3PAnimatorRebuildUtility (FBX ready: {allFbxReady}).");
         }
 
         [MenuItem(MenuAuditFbxPoses)]

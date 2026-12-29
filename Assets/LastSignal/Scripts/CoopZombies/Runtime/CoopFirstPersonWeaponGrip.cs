@@ -64,10 +64,18 @@ namespace LastSignal.CoopZombies.Runtime
         private float _sprintOutProgress01 = 1f;
         private bool _hasExternalSprintOut;
         private float _adsDurationOverrideSeconds;
+        private bool _isRolling;
+        private float _rollProgress01;
+        private float _rollTiltSign = 1f;
+        private float _rollWeight;
         private Tween _cancelRecenterTween;
         private float _cancelRecenterWeight;
         private Vector3 _cancelStartPosOffset;
         private Vector3 _cancelStartEulerOffset;
+        private Vector3 _externalSprintPosDelta;
+        private Vector3 _externalSprintEulerDelta;
+        private float _tpsAdsEntranceRemaining;
+        private float _tpsAdsEntranceDuration = 0.16f;
 
         private static readonly Action<CoopFirstPersonWeaponGrip, float> ApplyCancelRecenterCallback =
             static (grip, value) => grip._cancelRecenterWeight = value;
@@ -82,7 +90,9 @@ namespace LastSignal.CoopZombies.Runtime
         public Quaternion CurrentLocalRotation { get; private set; } = Quaternion.identity;
         public float SprintOutProgress01 => _sprintOutProgress01;
         public float SlideWeight => _slideWeight;
+        public float CurrentRollTuckWeight => _rollWeight;
         public float CurrentSlideCantRollDegrees => TacticalMovementDomain.WeaponCantRollDegrees * _slideWeight;
+        public bool IsThirdPersonAdsEntranceActive => _tpsAdsEntranceRemaining > 0f;
         public bool IsCancelRecenterActive => _cancelRecenterTween.isAlive || _cancelRecenterWeight > 0.0001f;
         public float CancelRecenterWeight => _cancelRecenterWeight;
         public WeaponRecoilSpringDomain RecoilSpring => _recoilSpring;
@@ -104,6 +114,9 @@ namespace LastSignal.CoopZombies.Runtime
         private void OnDisable()
         {
             StopCancelRecenterTween();
+            _externalSprintPosDelta = Vector3.zero;
+            _externalSprintEulerDelta = Vector3.zero;
+            _tpsAdsEntranceRemaining = 0f;
             DisableMuzzleLightImmediate();
             _rig?.ResetBoltPosition();
         }
@@ -215,14 +228,73 @@ namespace LastSignal.CoopZombies.Runtime
             _strafeRoll = 0f;
             _isSliding = false;
             _slideWeight = 0f;
+            _isRolling = false;
+            _rollProgress01 = 0f;
+            _rollTiltSign = 1f;
+            _rollWeight = 0f;
             _sprintOutProgress01 = 1f;
             _hasExternalSprintOut = false;
             _adsDurationOverrideSeconds = 0f;
             _cancelStartPosOffset = Vector3.zero;
             _cancelStartEulerOffset = Vector3.zero;
             StopCancelRecenterTween();
+            _externalSprintPosDelta = Vector3.zero;
+            _externalSprintEulerDelta = Vector3.zero;
+            _tpsAdsEntranceRemaining = 0f;
             DisableMuzzleLightImmediate();
             _rig?.ResetBoltPosition();
+        }
+
+        public void SetExternalHumanSprintMotion(Vector3 localPosDelta, Vector3 localEulerDelta)
+        {
+            _externalSprintPosDelta = localPosDelta;
+            _externalSprintEulerDelta = localEulerDelta;
+        }
+
+        public void TriggerThirdPersonAdsEntrance(float durationSeconds = 0.16f)
+        {
+            if (float.IsNaN(durationSeconds) || float.IsInfinity(durationSeconds) || durationSeconds <= 0.005f)
+            {
+                _tpsAdsEntranceRemaining = 0f;
+                return;
+            }
+
+            _tpsAdsEntranceDuration = Mathf.Clamp(durationSeconds, 0.04f, 0.50f);
+            _tpsAdsEntranceRemaining = _tpsAdsEntranceDuration;
+        }
+
+        public static void StepThirdPersonAdsEntranceOffsets(
+            ref float remainingSeconds,
+            float durationSeconds,
+            float deltaTime,
+            out Vector3 posOffset,
+            out Vector3 eulerOffset)
+        {
+            if (remainingSeconds <= 0f || durationSeconds <= 0.001f)
+            {
+                remainingSeconds = 0f;
+                posOffset = Vector3.zero;
+                eulerOffset = Vector3.zero;
+                return;
+            }
+
+            if (deltaTime > 0f)
+                remainingSeconds = Mathf.Max(0f, remainingSeconds - deltaTime);
+
+            if (remainingSeconds <= 0f)
+            {
+                posOffset = Vector3.zero;
+                eulerOffset = Vector3.zero;
+                return;
+            }
+
+            float u = Mathf.Clamp01(1f - (remainingSeconds / durationSeconds));
+            float oneMinusU = 1f - u;
+            float rem = oneMinusU * oneMinusU * oneMinusU;
+            float cushion = Mathf.Sin(u * Mathf.PI) * 0.0045f;
+
+            posOffset = new Vector3(0.036f * rem, -0.062f * rem - cushion, -0.048f * rem);
+            eulerOffset = new Vector3(7.0f * rem, -5.0f * rem, -8.5f * rem);
         }
 
         public void SetSlideState(bool isSliding)
@@ -230,10 +302,30 @@ namespace LastSignal.CoopZombies.Runtime
             _isSliding = isSliding;
         }
 
+        public void SetRollState(bool isRolling, float rollProgress01, float tiltDirectionSign = 1f)
+        {
+            _isRolling = isRolling;
+            _rollProgress01 = Mathf.Clamp01(rollProgress01);
+            _rollTiltSign = tiltDirectionSign < 0f ? -1f : 1f;
+        }
+
+        public void SnapAdsMinimum(float minAdsAmount)
+        {
+            float clamped = Mathf.Clamp01(float.IsNaN(minAdsAmount) || float.IsInfinity(minAdsAmount) ? 0f : minAdsAmount);
+            if (_adsAmount < clamped)
+                _adsAmount = clamped;
+        }
+
         public void OnWeaponSwapped()
         {
             _isSliding = false;
             _slideWeight = 0f;
+            _isRolling = false;
+            _rollProgress01 = 0f;
+            _rollWeight = 0f;
+            _externalSprintPosDelta = Vector3.zero;
+            _externalSprintEulerDelta = Vector3.zero;
+            _tpsAdsEntranceRemaining = 0f;
             DisableMuzzleLightImmediate();
             _recoilSpring.Reset();
             _rig?.ResetBoltPosition();
@@ -459,7 +551,14 @@ namespace LastSignal.CoopZombies.Runtime
             if (targetSlideWeight <= 0f && _slideWeight < 0.0001f)
                 _slideWeight = 0f;
 
-            float bobAtten = (1f - adsBlend * 0.90f) * (1f - _slideWeight);
+            float targetRollWeight = _isRolling ? Mathf.Sin(Mathf.PI * _rollProgress01) : 0f;
+            _rollWeight = _isRolling
+                ? Mathf.MoveTowards(_rollWeight, targetRollWeight, clampedDt * 18f)
+                : Mathf.MoveTowards(_rollWeight, 0f, clampedDt * 12f);
+            if (!_isRolling && _rollWeight < 0.0001f)
+                _rollWeight = 0f;
+
+            float bobAtten = (1f - adsBlend * 0.90f) * (1f - _slideWeight) * (1f - _rollWeight);
             float bobX = Mathf.Cos(_bobPhase * 0.5f) * 0.011f * _bobBlend * bobAtten;
             float bobY = Mathf.Abs(Mathf.Sin(_bobPhase)) * -0.012f * _bobBlend * bobAtten;
 
@@ -503,8 +602,17 @@ namespace LastSignal.CoopZombies.Runtime
 
             if (_sprintWeight > 0.0001f)
             {
-                Vector3 sprintPos = hipPos + new Vector3(-0.045f, -0.050f, -0.030f);
-                Quaternion sprintRot = Quaternion.Euler(-18f, 26f, -10f);
+                TacticalSprintCarryPose carryPose = TacticalSprintCarryDomain.ResolveForWeaponId(_weaponId.Value);
+                Vector3 sprintPos = hipPos
+                    + new Vector3(
+                        carryPose.FirstPersonPosOffset.X,
+                        carryPose.FirstPersonPosOffset.Y,
+                        carryPose.FirstPersonPosOffset.Z)
+                    + _externalSprintPosDelta;
+                Quaternion sprintRot = Quaternion.Euler(
+                    carryPose.CarryRotationEuler.X + _externalSprintEulerDelta.x,
+                    carryPose.CarryRotationEuler.Y + _externalSprintEulerDelta.y,
+                    carryPose.CarryRotationEuler.Z + _externalSprintEulerDelta.z);
                 targetPos = Vector3.Lerp(targetPos, sprintPos, _sprintWeight);
                 targetRot = Quaternion.Slerp(targetRot, sprintRot, _sprintWeight);
             }
@@ -566,6 +674,13 @@ namespace LastSignal.CoopZombies.Runtime
             if (Mathf.Abs(targetStrafeRoll) < 0.001f && Mathf.Abs(_strafeRoll) < 0.001f)
                 _strafeRoll = 0f;
 
+            StepThirdPersonAdsEntranceOffsets(
+                ref _tpsAdsEntranceRemaining,
+                _tpsAdsEntranceDuration,
+                clampedDt,
+                out Vector3 entrancePosOffset,
+                out Vector3 entranceEulerOffset);
+
             bool coupleArmsAndWeapon = _unifiedMotionPivot != null && _weaponPivot.parent == _unifiedMotionPivot;
             if (coupleArmsAndWeapon)
             {
@@ -582,15 +697,15 @@ namespace LastSignal.CoopZombies.Runtime
                 _unifiedMotionPivot.localPosition = sharedPos;
                 _unifiedMotionPivot.localRotation = sharedRot;
 
-                Vector3 weaponPos = targetPos + new Vector3(
-                    _reloadPosePos.x * _reloadWeight + _cancelStartPosOffset.x * _cancelRecenterWeight - _meleeWeight * 0.06f,
-                    _reloadPosePos.y * _reloadWeight + _cancelStartPosOffset.y * _cancelRecenterWeight - _meleeWeight * 0.04f - _equipWeight * 0.14f - _slideWeight * 0.04f,
-                    _reloadPosePos.z * _reloadWeight + _cancelStartPosOffset.z * _cancelRecenterWeight + _meleeWeight * 0.14f - _equipWeight * 0.04f);
+                Vector3 weaponPos = targetPos + entrancePosOffset + new Vector3(
+                    _reloadPosePos.x * _reloadWeight + _cancelStartPosOffset.x * _cancelRecenterWeight - _meleeWeight * 0.06f + 0.05f * _rollTiltSign * _rollWeight,
+                    _reloadPosePos.y * _reloadWeight + _cancelStartPosOffset.y * _cancelRecenterWeight - _meleeWeight * 0.04f - _equipWeight * 0.14f - _slideWeight * 0.04f - 0.22f * _rollWeight,
+                    _reloadPosePos.z * _reloadWeight + _cancelStartPosOffset.z * _cancelRecenterWeight + _meleeWeight * 0.14f - _equipWeight * 0.04f - 0.07f * _rollWeight);
 
                 Quaternion weaponRot = targetRot * Quaternion.Euler(
-                    _reloadPoseEuler.x * _reloadWeight + _cancelStartEulerOffset.x * _cancelRecenterWeight + _meleeWeight * 18f + _equipWeight * 22f,
-                    _reloadPoseEuler.y * _reloadWeight + _cancelStartEulerOffset.y * _cancelRecenterWeight - _meleeWeight * 22f - _equipWeight * 8f,
-                    _reloadPoseEuler.z * _reloadWeight + _cancelStartEulerOffset.z * _cancelRecenterWeight + _meleeWeight * 26f + _equipWeight * 6f);
+                    entranceEulerOffset.x + _reloadPoseEuler.x * _reloadWeight + _cancelStartEulerOffset.x * _cancelRecenterWeight + _meleeWeight * 18f + _equipWeight * 22f + 26f * _rollWeight,
+                    entranceEulerOffset.y + _reloadPoseEuler.y * _reloadWeight + _cancelStartEulerOffset.y * _cancelRecenterWeight - _meleeWeight * 22f - _equipWeight * 8f - 14f * _rollTiltSign * _rollWeight,
+                    entranceEulerOffset.z + _reloadPoseEuler.z * _reloadWeight + _cancelStartEulerOffset.z * _cancelRecenterWeight + _meleeWeight * 26f + _equipWeight * 6f + 24f * _rollTiltSign * _rollWeight);
 
                 _weaponPivot.localPosition = weaponPos;
                 _weaponPivot.localRotation = weaponRot;
@@ -599,15 +714,15 @@ namespace LastSignal.CoopZombies.Runtime
             }
             else
             {
-                Vector3 additivePos = new Vector3(
-                    bobX + _swayOffset.x + _reloadPosePos.x * _reloadWeight + _cancelStartPosOffset.x * _cancelRecenterWeight - _meleeWeight * 0.06f,
-                    bobY + dipOffsetY + idleY + _swayOffset.y + _reloadPosePos.y * _reloadWeight + _cancelStartPosOffset.y * _cancelRecenterWeight - _meleeWeight * 0.04f - _equipWeight * 0.14f - _slideWeight * 0.04f,
-                    _recoilSpring.PosZ + _reloadPosePos.z * _reloadWeight + _cancelStartPosOffset.z * _cancelRecenterWeight + _meleeWeight * 0.14f - _equipWeight * 0.04f);
+                Vector3 additivePos = entrancePosOffset + new Vector3(
+                    bobX + _swayOffset.x + _reloadPosePos.x * _reloadWeight + _cancelStartPosOffset.x * _cancelRecenterWeight - _meleeWeight * 0.06f + 0.05f * _rollTiltSign * _rollWeight,
+                    bobY + dipOffsetY + idleY + _swayOffset.y + _reloadPosePos.y * _reloadWeight + _cancelStartPosOffset.y * _cancelRecenterWeight - _meleeWeight * 0.04f - _equipWeight * 0.14f - _slideWeight * 0.04f - 0.22f * _rollWeight,
+                    _recoilSpring.PosZ + _reloadPosePos.z * _reloadWeight + _cancelStartPosOffset.z * _cancelRecenterWeight + _meleeWeight * 0.14f - _equipWeight * 0.04f - 0.07f * _rollWeight);
 
                 Quaternion additiveRot = Quaternion.Euler(
-                    -_recoilSpring.PitchDeg + _swayRotPitch + _reloadPoseEuler.x * _reloadWeight + _cancelStartEulerOffset.x * _cancelRecenterWeight + _meleeWeight * 18f + _equipWeight * 22f,
-                    _recoilSpring.YawDeg + _swayRotYaw + _reloadPoseEuler.y * _reloadWeight + _cancelStartEulerOffset.y * _cancelRecenterWeight - _meleeWeight * 22f - _equipWeight * 8f,
-                    _recoilSpring.RollDeg + _reloadPoseEuler.z * _reloadWeight + _cancelStartEulerOffset.z * _cancelRecenterWeight - _swayOffset.x * 160f + _meleeWeight * 26f + _equipWeight * 6f + _strafeRoll + TacticalMovementDomain.WeaponCantRollDegrees * _slideWeight);
+                    entranceEulerOffset.x - _recoilSpring.PitchDeg + _swayRotPitch + _reloadPoseEuler.x * _reloadWeight + _cancelStartEulerOffset.x * _cancelRecenterWeight + _meleeWeight * 18f + _equipWeight * 22f + 26f * _rollWeight,
+                    entranceEulerOffset.y + _recoilSpring.YawDeg + _swayRotYaw + _reloadPoseEuler.y * _reloadWeight + _cancelStartEulerOffset.y * _cancelRecenterWeight - _meleeWeight * 22f - _equipWeight * 8f - 14f * _rollTiltSign * _rollWeight,
+                    entranceEulerOffset.z + _recoilSpring.RollDeg + _reloadPoseEuler.z * _reloadWeight + _cancelStartEulerOffset.z * _cancelRecenterWeight - _swayOffset.x * 160f + _meleeWeight * 26f + _equipWeight * 6f + _strafeRoll + TacticalMovementDomain.WeaponCantRollDegrees * _slideWeight + 24f * _rollTiltSign * _rollWeight);
 
                 Vector3 finalPos = targetPos + additivePos;
                 Quaternion finalRot = targetRot * additiveRot;

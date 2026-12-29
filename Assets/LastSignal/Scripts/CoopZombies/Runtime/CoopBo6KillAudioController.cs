@@ -144,6 +144,7 @@ namespace LastSignal.CoopZombies.Runtime
                 src.playOnAwake = false;
                 src.loop = false;
                 src.spatialBlend = 1.0f;
+                src.dopplerLevel = 0f;
                 src.minDistance = 2.0f;
                 src.maxDistance = 38.0f;
                 _spatialSources[i] = src;
@@ -157,6 +158,7 @@ namespace LastSignal.CoopZombies.Runtime
                 src.playOnAwake = false;
                 src.loop = false;
                 src.spatialBlend = 0.0f;
+                src.dopplerLevel = 0f;
                 _localSources[i] = src;
             }
 
@@ -468,8 +470,8 @@ namespace LastSignal.CoopZombies.Runtime
             {
                 float t = (float)i / SampleRate;
                 float env = Mathf.Exp(-t * 28f) * Mathf.Clamp01(t / 0.004f);
-                float fundamental = Mathf.Sin(2f * Mathf.PI * 1174.66f * t); // D6
-                float fifth = Mathf.Sin(2f * Mathf.PI * 1760.0f * t) * 0.45f; // A6
+                float fundamental = Mathf.Sin(2f * Mathf.PI * 587.33f * t); // D5
+                float fifth = Mathf.Sin(2f * Mathf.PI * 880.0f * t) * 0.45f; // A5
                 data[i] = Mathf.Clamp((fundamental + fifth) * 0.45f * env, -1f, 1f);
             }
             return CreateProceduralClip("SGore04_StandardReliefChime", data);
@@ -487,10 +489,10 @@ namespace LastSignal.CoopZombies.Runtime
                 float transientEnv = Mathf.Exp(-t * 95f);
                 float bodyEnv = Mathf.Exp(-t * 20f) * attack;
 
-                float tick = Mathf.Sin(2f * Mathf.PI * 3135.96f * t) * transientEnv * 0.35f;
-                float chimeRoot = Mathf.Sin(2f * Mathf.PI * 1567.98f * t);       // G6
-                float chimeFifth = Mathf.Sin(2f * Mathf.PI * 2349.32f * t) * 0.55f; // D7
-                float chimeOct = Mathf.Sin(2f * Mathf.PI * 3135.96f * t) * 0.30f;   // G7
+                float tick = Mathf.Sin(2f * Mathf.PI * 1567.98f * t) * transientEnv * 0.35f;
+                float chimeRoot = Mathf.Sin(2f * Mathf.PI * 783.99f * t);        // G5
+                float chimeFifth = Mathf.Sin(2f * Mathf.PI * 1174.66f * t) * 0.55f; // D6
+                float chimeOct = Mathf.Sin(2f * Mathf.PI * 1567.98f * t) * 0.30f;   // G6
 
                 float sample = tick + (chimeRoot + chimeFifth + chimeOct) * 0.38f * bodyEnv;
                 data[i] = Mathf.Clamp(sample, -1f, 1f);

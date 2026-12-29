@@ -206,6 +206,7 @@ namespace LastSignal.CoopZombies.Runtime
         private readonly CoopZombieKineticMechanics _kineticMechanics = new CoopZombieKineticMechanics();
         private Renderer[] _renderers;
         private Color[] _baseColors;
+        private bool[] _initialRendererEnabled;
         private MaterialPropertyBlock _propBlock;
         private CoopZombieHitbox[] _cachedHitboxes;
         private Collider[] _cachedHitboxColliders;
@@ -243,6 +244,7 @@ namespace LastSignal.CoopZombies.Runtime
         public CoopBarricadeWindow AssignedBarricade => _barricade;
         private float _shoveDecayTimer;
         private Vector3 _shoveVelocity;
+        private bool _suppressStandardRagdollInCommit;
         private float _strandedStuckSeconds;
         private Vector3 _strandedAnchorPos;
         private bool _lastAttackTokenDenied;
@@ -449,17 +451,35 @@ namespace LastSignal.CoopZombies.Runtime
             SetHostAuthority(IsHostAuthority);
 
             _propBlock = new MaterialPropertyBlock();
-            _renderers = GetComponentsInChildren<Renderer>(true);
+            Renderer[] rawRenderers = GetComponentsInChildren<Renderer>(true);
+            int bodyCount = 0;
+            for (int i = 0; i < rawRenderers.Length; i++)
+            {
+                if (!IsAuxiliaryNonBodyRenderer(rawRenderers[i]))
+                    bodyCount++;
+            }
+
+            _renderers = new Renderer[bodyCount];
+            _baseColors = new Color[bodyCount];
+            _initialRendererEnabled = new bool[bodyCount];
+            int writeIdx = 0;
+            for (int i = 0; i < rawRenderers.Length; i++)
+            {
+                Renderer r = rawRenderers[i];
+                if (IsAuxiliaryNonBodyRenderer(r))
+                    continue;
+
+                _renderers[writeIdx] = r;
+                _initialRendererEnabled[writeIdx] = r.enabled;
+                if (r.sharedMaterial != null && r.sharedMaterial.HasProperty(BaseColorShaderId))
+                    _baseColors[writeIdx] = r.sharedMaterial.GetColor(BaseColorShaderId);
+                else
+                    _baseColors[writeIdx] = catalog != null ? catalog.GetZombieColor(archetype) : Color.green;
+                writeIdx++;
+            }
+
             if (archetype == ZombieArchetype.Stalker && CoopLightingController.Instance != null)
                 SetEyeEmissiveContrastMultiplier(CoopLightingController.Instance.CurrentStalkerEyeMultiplier);
-            _baseColors = new Color[_renderers.Length];
-            for (int i = 0; i < _renderers.Length; i++)
-            {
-                if (_renderers[i] != null && _renderers[i].sharedMaterial != null && _renderers[i].sharedMaterial.HasProperty(BaseColorShaderId))
-                    _baseColors[i] = _renderers[i].sharedMaterial.GetColor(BaseColorShaderId);
-                else
-                    _baseColors[i] = catalog != null ? catalog.GetZombieColor(archetype) : Color.green;
-            }
 
             if (_externalBinder != null)
             {
@@ -1554,6 +1574,45 @@ namespace LastSignal.CoopZombies.Runtime
 
             _hasDeferredDeathCollapse = false;
             CoopZombiePoolManager poolManager = _match != null ? _match.ZombiePoolManager : null;
+
+            if (_regionalRagdollController != null)
+            {
+                _regionalRagdollController.EnsureInitialized();
+                if (_regionalRagdollController.HasRagdollBodies)
+                {
+                    BallisticKillRagdollPlan collapsePlan = ExplosivePhysicsDomain.EvaluateBallisticKillRagdoll(
+                        _deferredDeathWeaponId,
+                        _deferredDeathIsMelee,
+                        LimbZone.Head,
+                        new Float3(_deferredDeathHitDir.x, _deferredDeathHitDir.y, _deferredDeathHitDir.z),
+                        _deferredDeathDistToAttacker,
+                        Archetype,
+                        (uint)Mathf.Abs(EntityId * 7919 + 41));
+
+                    DismembermentMask mask = _organicDismembermentController != null
+                        ? _organicDismembermentController.CurrentMask
+                        : DismembermentMask.HeadObliterated;
+
+                    if (_regionalRagdollController.ActivateWeaponKillRagdoll(
+                        LimbZone.Head,
+                        mask,
+                        BodyWorldCenter,
+                        new Vector3(collapsePlan.WholeBodyVelocity.X, collapsePlan.WholeBodyVelocity.Y, collapsePlan.WholeBodyVelocity.Z),
+                        new Vector3(collapsePlan.StruckBoneExtraVelocity.X, collapsePlan.StruckBoneExtraVelocity.Y, collapsePlan.StruckBoneExtraVelocity.Z),
+                        new Vector3(collapsePlan.AngularSpinDegPerSec.X, collapsePlan.AngularSpinDegPerSec.Y, collapsePlan.AngularSpinDegPerSec.Z),
+                        collapsePlan.MaxBoneSpeedCapMps,
+                        collapsePlan.AutoSleepTimeoutSec))
+                    {
+                        CoopZombieDeathCorpsePool.EnsureInstance().TrackActiveRagdollCorpse(
+                            this,
+                            _regionalRagdollController,
+                            poolManager,
+                            _hitReactionPresenter);
+                        return;
+                    }
+                }
+            }
+
             ExecuteDeathCollapsePresentation(
                 poolManager,
                 _deferredDeathHitDir,
@@ -1946,7 +2005,13 @@ namespace LastSignal.CoopZombies.Runtime
                 HidePrimitiveRenderersForSeverFlag(newlySevered);
 
             if (isDead)
+            {
+                _hitFlashTimer = 0f;
+                ApplyHitFlash(false);
                 _eyeGlowController?.TriggerDeathExtinguish(CoopZombieEyeGlowController.DefaultDeathFadeSeconds);
+                _archetypeBehaviors?.OnOwnerDied();
+                _bossController?.OnOwnerDied();
+            }
             if ((DismemberMask & DismemberFlags.Head) != 0)
                 _eyeGlowController?.SetHeadPopped(true);
 
@@ -2034,7 +2099,12 @@ namespace LastSignal.CoopZombies.Runtime
                 for (int i = 0; i < _renderers.Length; i++)
                 {
                     if (_renderers[i] != null)
-                        _renderers[i].enabled = true;
+                    {
+                        bool restoreEnabled = _initialRendererEnabled != null && i < _initialRendererEnabled.Length
+                            ? _initialRendererEnabled[i]
+                            : true;
+                        _renderers[i].enabled = restoreEnabled;
+                    }
                 }
             }
 
@@ -2233,26 +2303,6 @@ namespace LastSignal.CoopZombies.Runtime
             else if (outcome.NewlySeveredFlag != DismemberFlags.None)
             {
                 HidePrimitiveRenderersForSeverFlag(outcome.NewlySeveredFlag);
-                CoopSeveredLimbPool limbPool = _match != null && _match.SeveredLimbPool != null
-                    ? _match.SeveredLimbPool
-                    : CoopSeveredLimbPool.Instance;
-                byte legacyLimbFlags = (byte)(outcome.NewlySeveredFlag & ~DismemberFlags.Head);
-                if (limbPool != null && legacyLimbFlags != DismemberFlags.None)
-                {
-                    Color tint = (_baseColors != null && _baseColors.Length > 0)
-                        ? _baseColors[0]
-                        : new Color(0.32f, 0.42f, 0.34f, 1f);
-                    float limbImpulse = CoopSeveredLimbPool.GetWeaponLimbImpulseMultiplier(weaponId, isMelee);
-                    limbPool.TrySpawnSeveredLimb(
-                        legacyLimbFlags,
-                        effectiveHitPoint,
-                        transform.rotation,
-                        effectiveHitDir,
-                        tint,
-                        BalanceCatalog.SeveredLimbLifetimeSeconds,
-                        limbImpulse,
-                        out _);
-                }
             }
 
             if (outcome.HeadPopped || outcome.ConvertedToCrawler)
@@ -2278,12 +2328,65 @@ namespace LastSignal.CoopZombies.Runtime
                 weaponEffectiveRange,
                 allowFatalHeadObliteration: isLethal || outcome.HeadPopped);
 
-            if (IsHostAuthority && organicResult.NewlySeveredFlags != Domain.DismembermentMask.None)
-                _dismembermentNetSync?.PublishState(organicResult.FullMask, effectiveHitDir);
+            BallisticKillRagdollPlan killPlan = default;
+            Domain.DismembermentMask totalNewlySevered = organicResult.NewlySeveredFlags;
+            if (isLethal && !_suppressStandardRagdollInCommit)
+            {
+                killPlan = ExplosivePhysicsDomain.EvaluateBallisticKillRagdoll(
+                    weaponId,
+                    isMelee,
+                    organicZone,
+                    new Float3(effectiveHitDir.x, effectiveHitDir.y, effectiveHitDir.z),
+                    attackerDist,
+                    Archetype,
+                    (uint)Mathf.Abs(EntityId * 7919 + amount * 31 + 13));
 
-            bool isHeadObliterated = (organicResult.NewlySeveredFlags & Domain.DismembermentMask.HeadObliterated) != 0
+                if (killPlan.GuaranteedSeverMask != Domain.DismembermentMask.None)
+                    totalNewlySevered |= _organicDismembermentController.ApplyExplosiveDismembermentMask(killPlan.GuaranteedSeverMask);
+            }
+
+            if (_dismemberBridge == null && !_suppressStandardRagdollInCommit)
+            {
+                Vector3 chunkLaunchVel = isLethal
+                    ? new Vector3(killPlan.WholeBodyVelocity.X, killPlan.WholeBodyVelocity.Y, killPlan.WholeBodyVelocity.Z)
+                    : effectiveHitDir * Bo6KillFeelDomain.GetCaliberBaseSpeedMps(weaponId);
+
+                if (totalNewlySevered != Domain.DismembermentMask.None)
+                {
+                    SpawnSeveredLimbChunksForMask(totalNewlySevered, chunkLaunchVel, weaponId, isMelee);
+                }
+                else
+                {
+                    byte legacyLimbFlags = (byte)(outcome.NewlySeveredFlag & ~DismemberFlags.Head);
+                    if (legacyLimbFlags != DismemberFlags.None)
+                    {
+                        CoopSeveredLimbPool limbPool = _match != null && _match.SeveredLimbPool != null
+                            ? _match.SeveredLimbPool
+                            : CoopSeveredLimbPool.EnsureInstance();
+                        if (limbPool != null)
+                        {
+                            Color tint = ResolveBodyTintColor();
+                            float limbImpulse = CoopSeveredLimbPool.GetWeaponLimbImpulseMultiplier(weaponId, isMelee);
+                            limbPool.TrySpawnSeveredLimb(
+                                legacyLimbFlags,
+                                effectiveHitPoint,
+                                transform.rotation,
+                                effectiveHitDir,
+                                tint,
+                                BalanceCatalog.SeveredLimbLifetimeSeconds,
+                                limbImpulse,
+                                out _);
+                        }
+                    }
+                }
+            }
+
+            if (IsHostAuthority && totalNewlySevered != Domain.DismembermentMask.None)
+                _dismembermentNetSync?.PublishState(_organicDismembermentController.CurrentMask, effectiveHitDir);
+
+            bool isHeadObliterated = (totalNewlySevered & Domain.DismembermentMask.HeadObliterated) != 0
                 || (isLethal && (isHeadshot || outcome.HeadPopped || effectiveDismemberZone == HitZoneKind.Head));
-            bool isLimbSevered = (organicResult.NewlySeveredFlags & (
+            bool isLimbSevered = (totalNewlySevered & (
                 Domain.DismembermentMask.LeftUpperArm |
                 Domain.DismembermentMask.LeftForearm |
                 Domain.DismembermentMask.RightUpperArm |
@@ -2291,7 +2394,7 @@ namespace LastSignal.CoopZombies.Runtime
                 Domain.DismembermentMask.LeftLeg |
                 Domain.DismembermentMask.RightLeg)) != 0 || outcome.LimbSevered;
 
-            if (isLethal || organicResult.NewlySeveredFlags != Domain.DismembermentMask.None)
+            if (isLethal || totalNewlySevered != Domain.DismembermentMask.None)
             {
                 bool isExplosiveOverkill = isLethal && !isHeadObliterated && !isLimbSevered
                     && MaxHealth > 0f && amount >= MaxHealth * 1.45f;
@@ -2305,7 +2408,6 @@ namespace LastSignal.CoopZombies.Runtime
                 CoopProceduralViewModelAnimator localGoreVm = isLocalGoreShooter ? attacker.ProceduralViewModelAnimator : null;
                 CoopCameraDynamicsPresenter camDynamics = isLocalGoreShooter ? attacker.CameraDynamics : null;
                 Camera fallbackCam = isLocalGoreShooter ? attacker.ViewCamera : null;
-                bool allowRagdoll = isLethal && (_crawlerTransition == null || !_crawlerTransition.IsHeadlessStumbling);
                 Transform stumpTr = _organicDismembermentController.GetAttachedStumpTransform(organicZone);
 
                 CoopExplosiveGoreOrchestrator.EnsureInstance().ExecuteExplosiveKill(
@@ -2317,7 +2419,7 @@ namespace LastSignal.CoopZombies.Runtime
                     weaponId,
                     isLocalGoreShooter,
                     stumpTransform: stumpTr,
-                    ragdollController: allowRagdoll ? _regionalRagdollController : null,
+                    ragdollController: null,
                     eyeGlowController: _eyeGlowController,
                     localViewModel: localGoreVm,
                     cameraDynamics: camDynamics,
@@ -2325,6 +2427,9 @@ namespace LastSignal.CoopZombies.Runtime
                     hitmarkerHud: CoopBo6HitmarkerHud.ActiveInstance,
                     scorePoints: isHeadObliterated ? 115 : (isLimbSevered ? 100 : 90),
                     distanceMeters: attackerDist);
+
+                if (_organicDismembermentController.CurrentMask != Domain.DismembermentMask.None)
+                    _regionalRagdollController?.DisableSeveredBonePhysics(_organicDismembermentController.CurrentMask);
 
                 if (IsHostAuthority)
                 {
@@ -2349,27 +2454,6 @@ namespace LastSignal.CoopZombies.Runtime
                         isMelee ? 2 : 1,
                         spreadRadiusM: 0.75f);
                 }
-            }
-            bool shouldTriggerVisceralGore = outcome.HeadPopped
-                || outcome.LimbSevered
-                || (isLethal && (isHeadshot || effectiveDismemberZone == HitZoneKind.Head || effectiveDismemberZone == HitZoneKind.BossNodule));
-            if (shouldTriggerVisceralGore)
-            {
-                EnsureVisceralGoreController();
-                HitZoneKind visceralZone = (isHeadshot || outcome.HeadPopped) && effectiveDismemberZone != HitZoneKind.BossNodule
-                    ? HitZoneKind.Head
-                    : effectiveDismemberZone;
-                bool isLocalShooter = attacker != null && attacker.IsLocalShooterOwner;
-                CoopProceduralViewModelAnimator localVm = attacker != null ? attacker.ProceduralViewModelAnimator : null;
-                _visceralGoreController.ExecuteDismemberment(
-                    visceralZone,
-                    isLethal,
-                    outcome.LimbSevered,
-                    effectiveHitPoint,
-                    effectiveHitDir,
-                    weaponId,
-                    isLocalShooter,
-                    localVm);
             }
             _hitReactionPresenter = _hitReactionPresenter != null ? _hitReactionPresenter : (GetComponent<CoopZombieHitReactionPresenter>() ?? gameObject.AddComponent<CoopZombieHitReactionPresenter>());
             ZombieHitReactionPlan reactionPlan = _hitReactionPresenter.HandleDamageImpact(
@@ -2410,6 +2494,8 @@ namespace LastSignal.CoopZombies.Runtime
                 _pendingWindupKnockbackMps = 0f;
                 _hitFlinchDriver?.ResetForPool();
                 _locationalHitReactionController.ResetReaction();
+                _hitFlashTimer = 0f;
+                ApplyHitFlash(false);
                 bool fatalHeadshot = isHeadshot || locationalZone == HitZoneKind.Head || locationalZone == HitZoneKind.BossNodule;
                 _eyeGlowController?.TriggerDeathExtinguish(fatalHeadshot ? 0f : CoopZombieEyeGlowController.DefaultDeathFadeSeconds);
                 if (Archetype == ZombieArchetype.Howler)
@@ -2422,16 +2508,20 @@ namespace LastSignal.CoopZombies.Runtime
                 LocomotionPhase = CoopZombieLocomotionPhase.Dead;
                 CurrentAnimState = ZombieAnimState.Dead;
                 DisableAllHitboxColliders();
+                _hitReactionPresenter.CancelFlinchForDeath();
                 _hitReactionPresenter.DisableAllColliders();
                 if (_navAgent != null && _navAgent.enabled)
                     _navAgent.enabled = false;
                 if (_archetypeBehaviors != null)
                 {
-                    _archetypeBehaviors.CancelHowlerTelegraph();
+                    _archetypeBehaviors.OnOwnerDied();
                     _archetypeBehaviors.enabled = false;
                 }
                 if (_bossController != null)
+                {
+                    _bossController.OnOwnerDied();
                     _bossController.enabled = false;
+                }
 
                 if (!_deathNotified)
                 {
@@ -2444,7 +2534,14 @@ namespace LastSignal.CoopZombies.Runtime
                 float distToAttacker = attacker != null ? Vector3.Distance(transform.position, attacker.transform.position) : 3.0f;
                 bool anyHeadPopped = WasHeadPopped || outcome.HeadPopped || reactionPlan.TriggerHeadPop;
 
-                if (_crawlerTransition != null && _crawlerTransition.IsHeadlessStumbling)
+                if (_suppressStandardRagdollInCommit)
+                {
+                    _crawlerTransition?.CancelStumbleForDeath();
+                    _deathCollapseDriver?.ResetStateOnly();
+                    return true;
+                }
+
+                if (!killPlan.SuppressHeadlessStumble && _crawlerTransition != null && _crawlerTransition.IsHeadlessStumbling)
                 {
                     _hasDeferredDeathCollapse = true;
                     _deferredDeathHitDir = effectiveHitDir;
@@ -2455,9 +2552,34 @@ namespace LastSignal.CoopZombies.Runtime
                     return true;
                 }
 
-                if (_regionalRagdollController == null || !_regionalRagdollController.IsRagdollActive)
+                _crawlerTransition?.CancelStumbleForDeath();
+                _deathCollapseDriver?.ResetStateOnly();
+
+                bool ragdollActivated = false;
+                if (_regionalRagdollController != null)
                 {
-                    _crawlerTransition?.CancelStumbleForDeath();
+                    _regionalRagdollController.EnsureInitialized();
+                    if (_regionalRagdollController.ActivateWeaponKillRagdoll(
+                        organicZone,
+                        _organicDismembermentController.CurrentMask,
+                        effectiveHitPoint,
+                        new Vector3(killPlan.WholeBodyVelocity.X, killPlan.WholeBodyVelocity.Y, killPlan.WholeBodyVelocity.Z),
+                        new Vector3(killPlan.StruckBoneExtraVelocity.X, killPlan.StruckBoneExtraVelocity.Y, killPlan.StruckBoneExtraVelocity.Z),
+                        new Vector3(killPlan.AngularSpinDegPerSec.X, killPlan.AngularSpinDegPerSec.Y, killPlan.AngularSpinDegPerSec.Z),
+                        killPlan.MaxBoneSpeedCapMps,
+                        killPlan.AutoSleepTimeoutSec))
+                    {
+                        ragdollActivated = true;
+                        CoopZombieDeathCorpsePool.EnsureInstance().TrackActiveRagdollCorpse(
+                            this,
+                            _regionalRagdollController,
+                            poolManager,
+                            _hitReactionPresenter);
+                    }
+                }
+
+                if (!ragdollActivated)
+                {
                     ExecuteDeathCollapsePresentation(
                         poolManager,
                         effectiveHitDir,
@@ -2471,6 +2593,23 @@ namespace LastSignal.CoopZombies.Runtime
 
             if (reactionPlan.MicroStaggerSeconds > 0f || locationalResult.TriggeredStaggerInterrupt)
                 RefreshMicroStaggerSpeed();
+
+            LiveHitKnockbackResult liveKnockback = ExplosivePhysicsDomain.ComputeLiveHitKnockback(
+                new Float3(effectiveHitDir.x, effectiveHitDir.y, effectiveHitDir.z),
+                amount,
+                Bo6KillFeelDomain.GetCaliberBaseSpeedMps(weaponId),
+                effectiveDismemberZone,
+                Archetype);
+            if (liveKnockback.PeakStaggerSpeedMps > 0.05f)
+            {
+                var pushVel = new Vector3(liveKnockback.ImpulseVelocityXZ.X, 0f, liveKnockback.ImpulseVelocityXZ.Z);
+                float pushDuration = isMelee ? 0.16f : 0.11f;
+                if (_shoveDecayTimer <= 0f || pushVel.sqrMagnitude > _shoveVelocity.sqrMagnitude)
+                {
+                    _shoveVelocity = pushVel;
+                    _shoveDecayTimer = Mathf.Max(_shoveDecayTimer, pushDuration);
+                }
+            }
 
             if (_match != null)
                 awardedSpDelta = _match.NotifyZombieHitForSlot(attacker, outcome.FeedbackTier, attackerSlot);
@@ -2716,6 +2855,277 @@ namespace LastSignal.CoopZombies.Runtime
             RefreshMicroStaggerSpeed();
             _externalBinder?.ApplyShoveStagger(safeStagger, flatDir, pushDistanceMeters);
             return true;
+        }
+
+        public bool ApplyExplosiveBlastDamage(
+            in ZombieBlastEvaluation blastEval,
+            Vector3 blastCenter,
+            CoopPlayerController attacker,
+            int attackerSlot,
+            out bool limbSevered,
+            out bool killed)
+        {
+            limbSevered = false;
+            killed = false;
+            if (!blastEval.InRadius || IsDead)
+                return false;
+
+            var launchVel = new Vector3(
+                blastEval.LaunchVelocity.X,
+                blastEval.LaunchVelocity.Y,
+                blastEval.LaunchVelocity.Z);
+            Vector3 launchDir = launchVel.sqrMagnitude > 0.0001f ? launchVel.normalized : Vector3.up;
+            var angularDeg = new Vector3(
+                blastEval.AngularImpulseDegPerSec.X,
+                blastEval.AngularImpulseDegPerSec.Y,
+                blastEval.AngularImpulseDegPerSec.Z);
+
+            HitZoneKind targetHitZone = blastEval.PrimaryStruckZone switch
+            {
+                LimbZone.Head => HitZoneKind.Head,
+                LimbZone.LeftUpperArm => HitZoneKind.LeftArm,
+                LimbZone.LeftForearm => HitZoneKind.LeftArm,
+                LimbZone.RightUpperArm => HitZoneKind.RightArm,
+                LimbZone.RightForearm => HitZoneKind.RightArm,
+                LimbZone.RightLeg => HitZoneKind.RightLeg,
+                _ => HitZoneKind.LeftLeg
+            };
+
+            bool isPointBlankOverkill = blastEval.IsFatalOverkill
+                && blastEval.NormalizedProximity >= 0.65f
+                && Archetype != ZombieArchetype.SignalHusk;
+            int appliedDmg = isPointBlankOverkill
+                ? Mathf.Max(Mathf.RoundToInt(blastEval.Damage), Mathf.CeilToInt(CurrentHealth + 50f))
+                : Mathf.Max(1, Mathf.RoundToInt(blastEval.Damage));
+
+            DismemberHitOutcome damageOutcome;
+            try
+            {
+                _suppressStandardRagdollInCommit = true;
+                killed = CommitDamageInternal(
+                    appliedDmg,
+                    targetHitZone,
+                    isHeadshot: targetHitZone == HitZoneKind.Head,
+                    isMelee: false,
+                    AmmoModType.None,
+                    attacker,
+                    notifyExternalBinder: true,
+                    hitPoint: BodyWorldCenter,
+                    hitDirection: launchDir,
+                    hasExplicitHitVectors: true,
+                    attackerSlot,
+                    out _,
+                    out damageOutcome,
+                    out _);
+            }
+            finally
+            {
+                _suppressStandardRagdollInCommit = false;
+            }
+
+            limbSevered = damageOutcome.LimbSevered;
+
+            EnsureOrganicDismembermentController();
+            EnsureGore02Controllers();
+
+            if (killed || blastEval.NormalizedProximity >= 0.30f)
+            {
+                DismembermentMask extraSevered = _organicDismembermentController.ApplyExplosiveDismembermentMask(blastEval.SeverMask);
+                if (extraSevered != DismembermentMask.None)
+                {
+                    limbSevered = true;
+                    DismembermentMask unspawnedMask = extraSevered;
+                    if (_dismemberBridge != null && damageOutcome.NewlySeveredFlag != DismemberFlags.None)
+                    {
+                        byte already = damageOutcome.NewlySeveredFlag;
+                        if ((already & DismemberFlags.Head) != 0) unspawnedMask &= ~DismembermentMask.HeadObliterated;
+                        if ((already & DismemberFlags.LArm) != 0) unspawnedMask &= ~(DismembermentMask.LeftUpperArm | DismembermentMask.LeftForearm);
+                        if ((already & DismemberFlags.RArm) != 0) unspawnedMask &= ~(DismembermentMask.RightUpperArm | DismembermentMask.RightForearm);
+                        if ((already & DismemberFlags.LLeg) != 0) unspawnedMask &= ~DismembermentMask.LeftLeg;
+                        if ((already & DismemberFlags.RLeg) != 0) unspawnedMask &= ~DismembermentMask.RightLeg;
+                    }
+                    if (unspawnedMask != DismembermentMask.None)
+                        SpawnSeveredLimbChunksForMask(unspawnedMask, launchVel);
+                    if (!CoopGoreSettings.ReducedGoreEnabled)
+                    {
+                        CoopBallisticGibPool.EnsureInstance().SpawnGibBurst(
+                            BodyWorldCenter,
+                            launchDir,
+                            (extraSevered & DismembermentMask.HeadObliterated) != 0,
+                            Mathf.Clamp(launchVel.magnitude * 0.9f, 5.5f, 11.5f),
+                            transform.position.y,
+                            (uint)Mathf.Abs(EntityId * 7919 + 17));
+                    }
+                    if (IsHostAuthority)
+                        _dismembermentNetSync?.PublishState(_organicDismembermentController.CurrentMask, launchDir);
+                }
+            }
+
+            if (killed)
+            {
+                _hitFlashTimer = 0f;
+                ApplyHitFlash(false);
+                _eyeGlowController?.TriggerDeathExtinguish(0f);
+                if (_archetypeBehaviors != null)
+                {
+                    _archetypeBehaviors.OnOwnerDied();
+                    _archetypeBehaviors.enabled = false;
+                }
+                if (_bossController != null)
+                {
+                    _bossController.OnOwnerDied();
+                    _bossController.enabled = false;
+                }
+                _crawlerTransition?.CancelStumbleForDeath();
+                _hitReactionPresenter?.CancelFlinchForDeath();
+                DisableAllHitboxColliders();
+                _hitReactionPresenter?.DisableAllColliders();
+
+                CoopZombiePoolManager poolManager = _match != null ? _match.ZombiePoolManager : null;
+                bool launchedRagdoll = false;
+                if (_regionalRagdollController != null)
+                {
+                    _regionalRagdollController.EnsureInitialized();
+                    if (_regionalRagdollController.ActivateExplosiveBlastRagdoll(
+                        blastEval.PrimaryStruckZone,
+                        _organicDismembermentController.CurrentMask,
+                        blastCenter,
+                        launchVel,
+                        angularDeg))
+                    {
+                        launchedRagdoll = true;
+                        CoopZombieDeathCorpsePool.EnsureInstance().TrackActiveRagdollCorpse(
+                            this,
+                            _regionalRagdollController,
+                            poolManager,
+                            _hitReactionPresenter);
+                    }
+                }
+
+                if (!launchedRagdoll)
+                {
+                    ExecuteDeathCollapsePresentation(
+                        poolManager,
+                        launchDir,
+                        weaponId: null,
+                        isMelee: false,
+                        Vector3.Distance(transform.position, blastCenter),
+                        (blastEval.SeverMask & DismembermentMask.HeadObliterated) != 0);
+                }
+
+                if (IsHostAuthority)
+                {
+                    _dismembermentNetSync?.PublishExplosiveGore(
+                        KillFeedbackType.ExplosiveOverkill,
+                        blastEval.PrimaryStruckZone,
+                        Mathf.Clamp(launchVel.magnitude, 6.0f, ExplosivePhysicsDomain.MaxSafeLaunchSpeedMps),
+                        launchDir);
+                }
+            }
+            else
+            {
+                var pushVel = new Vector3(launchVel.x, 0f, launchVel.z) * 0.72f;
+                if (pushVel.sqrMagnitude > 0.04f)
+                {
+                    _shoveVelocity = pushVel;
+                    _shoveDecayTimer = Mathf.Max(_shoveDecayTimer, 0.24f);
+                }
+                ForceStagger(0.75f);
+            }
+
+            return true;
+        }
+
+        private void SpawnSeveredLimbChunksForMask(
+            DismembermentMask severedMask,
+            Vector3 baseLaunchVel,
+            string weaponId = null,
+            bool isMelee = false)
+        {
+            if (CoopGoreSettings.ReducedGoreEnabled || severedMask == DismembermentMask.None)
+                return;
+
+            CoopSeveredLimbPool limbPool = _match != null && _match.SeveredLimbPool != null
+                ? _match.SeveredLimbPool
+                : CoopSeveredLimbPool.EnsureInstance();
+            if (limbPool == null)
+                return;
+
+            Color tint = ResolveBodyTintColor();
+            float weaponMult = !string.IsNullOrEmpty(weaponId)
+                ? CoopSeveredLimbPool.GetWeaponLimbImpulseMultiplier(weaponId, isMelee)
+                : 1.0f;
+            float impulseScale = Mathf.Clamp(Mathf.Max(baseLaunchVel.magnitude * 0.24f, weaponMult), 1.0f, 2.8f);
+            Vector3 dir = baseLaunchVel.sqrMagnitude > 0.0001f ? baseLaunchVel.normalized : Vector3.up;
+
+            TrySpawnBlastChunk(limbPool, severedMask, DismembermentMask.HeadObliterated, LimbZone.Head, DismemberFlags.Head, dir, new Color(0.32f, 0.08f, 0.07f, 1f), impulseScale);
+            TrySpawnBlastChunk(limbPool, severedMask, DismembermentMask.LeftUpperArm | DismembermentMask.LeftForearm, LimbZone.LeftUpperArm, DismemberFlags.LArm, dir, tint, impulseScale);
+            TrySpawnBlastChunk(limbPool, severedMask, DismembermentMask.RightUpperArm | DismembermentMask.RightForearm, LimbZone.RightUpperArm, DismemberFlags.RArm, dir, tint, impulseScale);
+            TrySpawnBlastChunk(limbPool, severedMask, DismembermentMask.LeftLeg, LimbZone.LeftLeg, DismemberFlags.LLeg, dir, tint, impulseScale);
+            TrySpawnBlastChunk(limbPool, severedMask, DismembermentMask.RightLeg, LimbZone.RightLeg, DismemberFlags.RLeg, dir, tint, impulseScale);
+        }
+
+        private void TrySpawnBlastChunk(
+            CoopSeveredLimbPool limbPool,
+            DismembermentMask severedMask,
+            DismembermentMask maskCheck,
+            LimbZone zone,
+            byte legacyFlag,
+            Vector3 dir,
+            Color tint,
+            float impulseScale)
+        {
+            if ((severedMask & maskCheck) == 0)
+                return;
+
+            _organicDismembermentController.TryGetZoneBoneWorldPose(zone, out Vector3 bonePos, out Quaternion boneRot);
+            limbPool.TrySpawnSeveredLimb(
+                legacyFlag,
+                bonePos,
+                boneRot,
+                dir,
+                tint,
+                BalanceCatalog.SeveredLimbLifetimeSeconds,
+                impulseScale,
+                out _);
+        }
+
+        private Color ResolveBodyTintColor()
+        {
+            Color fallback = new Color(0.32f, 0.42f, 0.34f, 1f);
+            if (_renderers == null || _baseColors == null)
+                return fallback;
+
+            int count = Mathf.Min(_renderers.Length, _baseColors.Length);
+            bool hasCandidate = false;
+            Color bestCandidate = fallback;
+
+            for (int i = 0; i < count; i++)
+            {
+                Renderer r = _renderers[i];
+                if (r == null)
+                    continue;
+                if (_eyeGlowController != null && _eyeGlowController.OwnsRenderer(r))
+                    continue;
+                if (r.name.IndexOf("EyeGlow", StringComparison.OrdinalIgnoreCase) >= 0)
+                    continue;
+
+                Color c = _baseColors[i];
+                if (c.r > 1.2f || c.g > 1.2f || c.b > 1.2f)
+                    continue;
+
+                var clamped = new Color(Mathf.Clamp01(c.r), Mathf.Clamp01(c.g), Mathf.Clamp01(c.b), 1f);
+                if (r is SkinnedMeshRenderer)
+                    return clamped;
+
+                if (!hasCandidate)
+                {
+                    bestCandidate = clamped;
+                    hasCandidate = true;
+                }
+            }
+
+            return hasCandidate ? bestCandidate : fallback;
         }
 
         private void ApplyLungeDisplacement(Vector3 displacement)
@@ -3167,6 +3577,27 @@ namespace LastSignal.CoopZombies.Runtime
             }
         }
 
+        private bool IsAuxiliaryNonBodyRenderer(Renderer r)
+        {
+            if (r == null || r is ParticleSystemRenderer)
+                return true;
+
+            if (_eyeGlowController != null && _eyeGlowController.OwnsRenderer(r))
+                return true;
+
+            string n = r.gameObject.name;
+            return string.Equals(n, "LeftEyeGlow", StringComparison.Ordinal)
+                || string.Equals(n, "RightEyeGlow", StringComparison.Ordinal)
+                || string.Equals(n, "EyeGlow", StringComparison.Ordinal)
+                || string.Equals(n, "StalkerEyeGlow_L", StringComparison.Ordinal)
+                || string.Equals(n, "StalkerEyeGlow_R", StringComparison.Ordinal)
+                || string.Equals(n, "HowlerThroatGlow", StringComparison.Ordinal)
+                || string.Equals(n, "BossNoduleGlow", StringComparison.Ordinal)
+                || string.Equals(n, "SignalHuskShockwaveRing", StringComparison.Ordinal)
+                || n.StartsWith("GoreStump", StringComparison.Ordinal)
+                || n.StartsWith("JaggedStump_", StringComparison.Ordinal);
+        }
+
         private void ApplyHitFlash(bool flash)
         {
             if (_renderers == null || _propBlock == null) return;
@@ -3285,6 +3716,7 @@ namespace LastSignal.CoopZombies.Runtime
             _telegraphAudioSource.playOnAwake = false;
             _telegraphAudioSource.loop = false;
             _telegraphAudioSource.spatialBlend = 1.0f;
+            _telegraphAudioSource.dopplerLevel = 0f;
             _telegraphAudioSource.minDistance = 1.5f;
             _telegraphAudioSource.maxDistance = 14.0f;
             _telegraphAudioSource.rolloffMode = AudioRolloffMode.Logarithmic;

@@ -51,7 +51,10 @@ namespace LastSignal.CoopZombies.Runtime
 
         private Renderer _howlerThroatRenderer;
         private Renderer _armorVestRenderer;
+        private Renderer _armorHelmetRenderer;
         private int _stalkerEyeCount;
+        private int _legacyStalkerEyeCount;
+        private readonly Renderer[] _legacyStalkerEyeRenderers = new Renderer[MaxEyeRenderers];
 
         private ZombieArchetype _archetype;
         private float _howlerBuffTimer;
@@ -164,7 +167,37 @@ namespace LastSignal.CoopZombies.Runtime
             RunnerVaultCount = 0;
             _initialized = true;
 
+            if (_howlerThroatRenderer != null)
+                _howlerThroatRenderer.enabled = archetype == ZombieArchetype.Howler;
+            if (_armorVestRenderer != null)
+                _armorVestRenderer.enabled = archetype == ZombieArchetype.ArmoredRiot;
+            if (_armorHelmetRenderer != null)
+                _armorHelmetRenderer.enabled = archetype == ZombieArchetype.ArmoredRiot;
+
             UpdateVisualSignifiers();
+        }
+
+        public void OnOwnerDied()
+        {
+            StopActiveScreamAudio();
+            if (_howlerAbility.IsTelegraphing)
+                _howlerAbility.Reset();
+
+            if (_howlerThroatRenderer != null)
+            {
+                if (_propBlock == null)
+                    _propBlock = new MaterialPropertyBlock();
+                _howlerThroatRenderer.GetPropertyBlock(_propBlock);
+                _propBlock.SetColor(EmissionColorId, Color.black);
+                _howlerThroatRenderer.SetPropertyBlock(_propBlock);
+                _howlerThroatRenderer.enabled = false;
+            }
+
+            for (int i = 0; i < _legacyStalkerEyeCount; i++)
+            {
+                if (_legacyStalkerEyeRenderers[i] != null)
+                    _legacyStalkerEyeRenderers[i].enabled = false;
+            }
         }
 
         public void CancelHowlerTelegraph()
@@ -729,8 +762,10 @@ namespace LastSignal.CoopZombies.Runtime
         private void CacheOrCreateSignifiers()
         {
             _stalkerEyeCount = 0;
+            _legacyStalkerEyeCount = 0;
             _howlerThroatRenderer = null;
             _armorVestRenderer = null;
+            _armorHelmetRenderer = null;
 
             Renderer[] allRenderers = GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < allRenderers.Length; i++)
@@ -744,10 +779,29 @@ namespace LastSignal.CoopZombies.Runtime
                     _howlerThroatRenderer = r;
                 else if (n.IndexOf("RiotVest", System.StringComparison.OrdinalIgnoreCase) >= 0)
                     _armorVestRenderer = r;
+                else if (n.IndexOf("RiotHelmet", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    _armorHelmetRenderer = r;
+                else if (n.IndexOf("StalkerEye", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    r.enabled = false;
+                    if (_legacyStalkerEyeCount < MaxEyeRenderers)
+                        _legacyStalkerEyeRenderers[_legacyStalkerEyeCount++] = r;
+                }
                 else if (_stalkerEyeCount < MaxEyeRenderers &&
-                         (n.IndexOf("StalkerEye", System.StringComparison.OrdinalIgnoreCase) >= 0 ||
-                          n.IndexOf("EyeGlow", System.StringComparison.OrdinalIgnoreCase) >= 0))
+                         n.IndexOf("EyeGlow", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                {
                     _stalkerEyeRenderers[_stalkerEyeCount++] = r;
+                }
+            }
+
+            // Fallback to legacy StalkerEyeGlow renderers only if bone-mounted LeftEyeGlow/RightEyeGlow are absent
+            if (_stalkerEyeCount == 0 && _legacyStalkerEyeCount > 0)
+            {
+                for (int i = 0; i < _legacyStalkerEyeCount && _stalkerEyeCount < MaxEyeRenderers; i++)
+                {
+                    if (_legacyStalkerEyeRenderers[i] != null)
+                        _stalkerEyeRenderers[_stalkerEyeCount++] = _legacyStalkerEyeRenderers[i];
+                }
             }
 
             if (_archetype == ZombieArchetype.Howler && _howlerThroatRenderer == null)
@@ -755,12 +809,14 @@ namespace LastSignal.CoopZombies.Runtime
                     "HowlerThroatGlow",
                     PrimitiveType.Sphere,
                     new Vector3(0f, 1.44f, 0.14f),
-                    new Vector3(0.18f, 0.16f, 0.16f),
-                    new Color(0.95f, 0.58f, 0.12f, 1f),
-                    new Color(1.2f, 0.62f, 0.08f, 1f));
+                    new Vector3(0.16f, 0.14f, 0.14f),
+                    new Color(0.45f, 0.20f, 0.05f, 1f),
+                    new Color(0.35f, 0.16f, 0.03f, 1f),
+                    ResolveSignifierParentBone("B-neck", "B-chest"));
 
             if (_archetype == ZombieArchetype.Stalker && _stalkerEyeCount == 0)
             {
+                Transform headBone = ResolveSignifierParentBone("B-head", null);
                 for (int side = -1; side <= 1 && _stalkerEyeCount < MaxEyeRenderers; side += 2)
                 {
                     Renderer eye = CreateNonBlockingSignifier(
@@ -769,19 +825,51 @@ namespace LastSignal.CoopZombies.Runtime
                         new Vector3(side * 0.09f, 1.66f, 0.16f),
                         new Vector3(0.06f, 0.04f, 0.04f),
                         new Color(0.12f, 0.88f, 1.0f, 1f),
-                        new Color(0.15f, 0.90f, 1.2f, 1f));
+                        new Color(0.15f, 0.90f, 1.2f, 1f),
+                        headBone);
                     _stalkerEyeRenderers[_stalkerEyeCount++] = eye;
                 }
             }
         }
 
+        private Transform ResolveSignifierParentBone(string primaryBoneName, string fallbackBoneName)
+        {
+            Transform found = FindChildBoneRecursive(transform, primaryBoneName);
+            if (found != null)
+                return found;
+            if (!string.IsNullOrEmpty(fallbackBoneName))
+            {
+                found = FindChildBoneRecursive(transform, fallbackBoneName);
+                if (found != null)
+                    return found;
+            }
+            return transform;
+        }
+
+        private static Transform FindChildBoneRecursive(Transform root, string targetName)
+        {
+            if (root == null || string.IsNullOrEmpty(targetName))
+                return null;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                Transform c = root.GetChild(i);
+                if (string.Equals(c.name, targetName, System.StringComparison.Ordinal))
+                    return c;
+                Transform nested = FindChildBoneRecursive(c, targetName);
+                if (nested != null)
+                    return nested;
+            }
+            return null;
+        }
+
         private Renderer CreateNonBlockingSignifier(
             string childName,
             PrimitiveType primitive,
-            Vector3 localPos,
+            Vector3 rootLocalPos,
             Vector3 localScale,
             Color baseColor,
-            Color emissionColor)
+            Color emissionColor,
+            Transform parentBone)
         {
             var go = GameObject.CreatePrimitive(primitive);
             go.name = childName;
@@ -789,8 +877,20 @@ namespace LastSignal.CoopZombies.Runtime
             Collider col = go.GetComponent<Collider>();
             if (col != null)
                 Destroy(col);
-            go.transform.SetParent(transform, false);
-            go.transform.localPosition = localPos;
+
+            Transform resolvedParent = parentBone != null ? parentBone : transform;
+            if (resolvedParent != transform)
+            {
+                Vector3 worldPos = transform.TransformPoint(rootLocalPos);
+                go.transform.SetParent(resolvedParent, false);
+                go.transform.localPosition = resolvedParent.InverseTransformPoint(worldPos);
+                go.transform.localRotation = Quaternion.Inverse(resolvedParent.rotation) * transform.rotation;
+            }
+            else
+            {
+                go.transform.SetParent(transform, false);
+                go.transform.localPosition = rootLocalPos;
+            }
             go.transform.localScale = localScale;
 
             Renderer rend = go.GetComponent<Renderer>();
@@ -815,7 +915,16 @@ namespace LastSignal.CoopZombies.Runtime
             if (_howlerThroatRenderer == null)
                 return;
 
-            float scale = 0.55f + boost;
+            if (_agent != null && _agent.IsDead)
+            {
+                _howlerThroatRenderer.GetPropertyBlock(_propBlock);
+                _propBlock.SetColor(EmissionColorId, Color.black);
+                _howlerThroatRenderer.SetPropertyBlock(_propBlock);
+                _howlerThroatRenderer.enabled = false;
+                return;
+            }
+
+            float scale = boost > 0.001f ? (0.55f + boost) : 0.28f;
             _howlerThroatRenderer.GetPropertyBlock(_propBlock);
             _propBlock.SetColor(EmissionColorId, new Color(1.0f * scale, 0.55f * scale, 0.06f * scale, 1f));
             _howlerThroatRenderer.SetPropertyBlock(_propBlock);
@@ -829,7 +938,7 @@ namespace LastSignal.CoopZombies.Runtime
             _armorVestRenderer.GetPropertyBlock(_propBlock);
             _propBlock.SetColor(
                 BaseColorId,
-                IsArmorShredded ? new Color(0.55f, 0.28f, 0.26f, 1f) : new Color(0.20f, 0.25f, 0.34f, 1f));
+                IsArmorShredded ? new Color(0.55f, 0.28f, 0.26f, 1f) : new Color(0.14f, 0.17f, 0.22f, 1f));
             _armorVestRenderer.SetPropertyBlock(_propBlock);
         }
     }

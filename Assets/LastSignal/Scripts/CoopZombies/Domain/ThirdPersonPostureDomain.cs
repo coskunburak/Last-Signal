@@ -14,7 +14,10 @@ namespace LastSignal.CoopZombies.Domain
         Sprinting = 1 << 1,
         AimingAds = 1 << 2,
         Reloading = 1 << 3,
-        Downed = 1 << 4
+        Downed = 1 << 4,
+        Prone = 1 << 5,
+        Sliding = 1 << 6,
+        Airborne = 1 << 7
     }
 
     /// <summary>
@@ -190,15 +193,17 @@ namespace LastSignal.CoopZombies.Domain
             float alphaCrouch = clampedDt > 0f ? 1f - MathF.Exp(-CrouchBlendRate * clampedDt) : 0f;
             CrouchWeight = ClampScalar(CrouchWeight + (targetCrouch - CrouchWeight) * alphaCrouch, 0f, 1f);
 
-            float clampedPitch = (flags & ThirdPersonStanceFlags.Downed) != 0
-                ? 0f
+            float clampedPitch = (flags & (ThirdPersonStanceFlags.Downed | ThirdPersonStanceFlags.Prone)) != 0
+                ? ((flags & ThirdPersonStanceFlags.Prone) != 0 && (flags & ThirdPersonStanceFlags.Downed) == 0
+                    ? ClampScalar(SanitizeFinite(aimPitchDeg, 0f), -PronePostureDomain.ProneMaxPitchDegrees, PronePostureDomain.ProneMaxPitchDegrees)
+                    : 0f)
                 : ClampScalar(SanitizeFinite(aimPitchDeg, 0f), -MaxAimPitchDegrees, MaxAimPitchDegrees);
 
             float spinePitch = clampedPitch * SpinePitchRatio;
             float upperChestPitch = clampedPitch * UpperChestPitchRatio;
             float headPitch = clampedPitch * HeadPitchRatio;
 
-            bool suppressLeftHand = (flags & (ThirdPersonStanceFlags.Reloading | ThirdPersonStanceFlags.Downed)) != 0;
+            bool suppressLeftHand = (flags & (ThirdPersonStanceFlags.Reloading | ThirdPersonStanceFlags.Downed | ThirdPersonStanceFlags.Prone | ThirdPersonStanceFlags.Sliding)) != 0;
             float targetIkWeight = suppressLeftHand ? 0f : 1f;
             float alphaIk = clampedDt > 0f ? 1f - MathF.Exp(-LeftHandIkBlendRate * clampedDt) : 0f;
             LeftHandIkWeight = ClampScalar(LeftHandIkWeight + (targetIkWeight - LeftHandIkWeight) * alphaIk, 0f, 1f);
@@ -307,10 +312,12 @@ namespace LastSignal.CoopZombies.Domain
             Unpack(in packed, out float moveX, out float moveY, out float aimPitchDeg, out ThirdPersonStanceFlags flags);
 
             bool isDowned = (flags & ThirdPersonStanceFlags.Downed) != 0;
+            bool isProne = (flags & ThirdPersonStanceFlags.Prone) != 0;
             bool isReloading = (flags & ThirdPersonStanceFlags.Reloading) != 0;
             bool isCrouching = (flags & ThirdPersonStanceFlags.Crouching) != 0;
+            bool isSliding = (flags & ThirdPersonStanceFlags.Sliding) != 0;
 
-            float effectivePitch = isDowned ? 0f : aimPitchDeg;
+            float effectivePitch = isDowned ? 0f : (isProne ? ClampScalar(aimPitchDeg, -PronePostureDomain.ProneMaxPitchDegrees, PronePostureDomain.ProneMaxPitchDegrees) : aimPitchDeg);
             return new ThirdPersonPostureSnapshot(
                 moveX,
                 moveY,
@@ -318,7 +325,7 @@ namespace LastSignal.CoopZombies.Domain
                 effectivePitch * ThirdPersonPostureState.SpinePitchRatio,
                 effectivePitch * ThirdPersonPostureState.UpperChestPitchRatio,
                 effectivePitch * ThirdPersonPostureState.HeadPitchRatio,
-                (isReloading || isDowned) ? 0f : 1f,
+                (isReloading || isDowned || isProne || isSliding) ? 0f : 1f,
                 flags);
         }
 

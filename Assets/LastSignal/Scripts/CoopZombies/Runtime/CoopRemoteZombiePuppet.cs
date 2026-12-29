@@ -731,7 +731,7 @@ namespace LastSignal.CoopZombies.Runtime
                 _hitReactTimer = HitReactDurationSeconds;
             }
 
-            UpdateHowlerTelegraphGlow(archetype, effectiveAnim == ZombieAnimState.SpecialTelegraph, renderTime);
+            UpdateHowlerTelegraphGlow(archetype, !IsDead && effectiveAnim == ZombieAnimState.SpecialTelegraph, renderTime);
             ApplyPoseAndAnimation(effectiveAnim, IsCrawler, dt, forceImmediate: false);
         }
 
@@ -1657,12 +1657,22 @@ namespace LastSignal.CoopZombies.Runtime
 
             if (archetype == ZombieArchetype.Howler && _howlerThroatRenderer != null)
             {
-                float pulse = isTelegraphing ? (0.75f + 0.25f * Mathf.Sin((float)(renderTime * 16.0))) : 0.35f;
-                Color baseCol = isTelegraphing ? HowlerThroatTelegraphColor : HowlerThroatIdleColor;
-                _signifierMpb.Clear();
-                _signifierMpb.SetColor(BaseColorId, baseCol);
-                _signifierMpb.SetColor(EmissionColorId, baseCol * (isTelegraphing ? 1.6f * pulse : 0.45f));
-                _howlerThroatRenderer.SetPropertyBlock(_signifierMpb);
+                if (IsDead)
+                {
+                    if (_howlerThroatGlow != null && _howlerThroatGlow.activeSelf)
+                        _howlerThroatGlow.SetActive(false);
+                }
+                else
+                {
+                    if (_howlerThroatGlow != null && !_howlerThroatGlow.activeSelf)
+                        _howlerThroatGlow.SetActive(true);
+                    float pulse = isTelegraphing ? (0.75f + 0.25f * Mathf.Sin((float)(renderTime * 16.0))) : 0.35f;
+                    Color baseCol = isTelegraphing ? HowlerThroatTelegraphColor : HowlerThroatIdleColor;
+                    _signifierMpb.Clear();
+                    _signifierMpb.SetColor(BaseColorId, baseCol);
+                    _signifierMpb.SetColor(EmissionColorId, baseCol * (isTelegraphing ? 1.6f * pulse : 0.28f));
+                    _howlerThroatRenderer.SetPropertyBlock(_signifierMpb);
+                }
             }
             else if (archetype == ZombieArchetype.ArmoredRiot && _armorVestRenderer != null)
             {
@@ -1673,11 +1683,29 @@ namespace LastSignal.CoopZombies.Runtime
             }
             else if (archetype == ZombieArchetype.SignalHusk)
             {
-                _signifierMpb.Clear();
-                _signifierMpb.SetColor(BaseColorId, BossNoduleColor);
-                _signifierMpb.SetColor(EmissionColorId, BossNoduleEmission);
-                _leftBossNoduleRenderer?.SetPropertyBlock(_signifierMpb);
-                _rightBossNoduleRenderer?.SetPropertyBlock(_signifierMpb);
+                if (IsDead)
+                {
+                    if (_signalHuskNodulesRoot != null && _signalHuskNodulesRoot.activeSelf)
+                        _signalHuskNodulesRoot.SetActive(false);
+                }
+                else
+                {
+                    if (_signalHuskNodulesRoot != null && !_signalHuskNodulesRoot.activeSelf)
+                        _signalHuskNodulesRoot.SetActive(true);
+                    _signifierMpb.Clear();
+                    _signifierMpb.SetColor(BaseColorId, BossNoduleColor);
+                    _signifierMpb.SetColor(EmissionColorId, BossNoduleEmission);
+                    _leftBossNoduleRenderer?.SetPropertyBlock(_signifierMpb);
+                    _rightBossNoduleRenderer?.SetPropertyBlock(_signifierMpb);
+                }
+            }
+
+            if (IsDead)
+            {
+                if (_leftEyeRenderer != null && _leftEyeRenderer.enabled)
+                    _leftEyeRenderer.enabled = false;
+                if (_rightEyeRenderer != null && _rightEyeRenderer.enabled)
+                    _rightEyeRenderer.enabled = false;
             }
         }
 
@@ -1842,6 +1870,7 @@ namespace LastSignal.CoopZombies.Runtime
                 _telegraphAudioSource.playOnAwake = false;
                 _telegraphAudioSource.loop = false;
                 _telegraphAudioSource.spatialBlend = 1.0f;
+                _telegraphAudioSource.dopplerLevel = 0f;
                 _telegraphAudioSource.minDistance = 1.5f;
                 _telegraphAudioSource.maxDistance = 14.0f;
                 _telegraphAudioSource.rolloffMode = AudioRolloffMode.Logarithmic;

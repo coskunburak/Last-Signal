@@ -71,6 +71,9 @@ namespace LastSignal.CoopZombies.Runtime
 
         private Quaternion _rightHandToGripRotationOffset = Quaternion.identity;
         private Quaternion _leftHandToGripRotationOffset = Quaternion.identity;
+        private Quaternion _chestToRootRotationOffset = Quaternion.identity;
+        private Vector3 _chestRestLocalPos = new Vector3(0f, 1.15f, 0f);
+        private bool _hasChestCalibration;
 
         [Header("S-CHAR-09 Grip Calibration")]
         [SerializeField] private CoopWeaponGripCatalog _gripCatalog;
@@ -92,8 +95,20 @@ namespace LastSignal.CoopZombies.Runtime
         private TacticalRigKinematicsState _kinematicsState;
         private TacticalRigKinematicsResult _lastResult;
         private bool _isMeleeShoving;
+        private bool _suppressIkForFullClip;
+        private bool _isIkSuppressed;
+        private float _ikSuppressionWeight01;
+        private bool _isProneOrDowned;
+        private bool _isDeadPosture;
+        private bool _followChestLocomotion;
+        private bool _isSprintCarryActive;
+        private float _chestFollowBlend01;
+        private float _sprintCarryBlend01;
+        private bool _postureDirty;
         private bool _initialized;
         private int _lastTickFrame = -1;
+        private bool _hasWorldAimTargetOverride;
+        private Vector3 _worldAimTargetOverride;
 
         public Animator Animator => _animator;
         public RigBuilder RigBuilder => _rigBuilder;
@@ -127,6 +142,17 @@ namespace LastSignal.CoopZombies.Runtime
         public int RigBuildCount { get; private set; }
         public bool IsRigInitialized => _initialized;
         public int LastTickFrame => _lastTickFrame;
+        public bool IsPostureDirty => _postureDirty;
+        public float CurrentChestFollowBlend01 => _chestFollowBlend01;
+        public float CurrentSprintCarryBlend01 => _sprintCarryBlend01;
+        public Vector3 CurrentSprintChestPosDeltaLocal { get; private set; }
+        public Vector3 CurrentSprintChestEulerDeltaLocal { get; private set; }
+
+        public void SetWorldAimTargetOverride(bool enabled, Vector3 worldPoint)
+        {
+            _hasWorldAimTargetOverride = enabled;
+            _worldAimTargetOverride = worldPoint;
+        }
 
         public void SetGripCatalog(CoopWeaponGripCatalog catalog)
         {
@@ -147,8 +173,19 @@ namespace LastSignal.CoopZombies.Runtime
 
             // RigBuilder evaluates after Update() and before LateUpdate(), so all IK targets,
             // AimTarget, WeaponAimPivot, and hints must be updated here in Update().
-            if (_lastTickFrame != Time.frameCount)
+            if (_lastTickFrame != Time.frameCount || _postureDirty)
                 TickRigImmediate(Time.deltaTime);
+        }
+
+        private void LateUpdate()
+        {
+            if (!_initialized)
+                return;
+
+            // Keep 3P world weapon and FlashlightSocket anchored to the actual animated RightHand bone
+            // whenever IK is suppressed (Prone, Downed, Slide, Roll, Reload, Melee, Throw, Social, Death).
+            if (_isIkSuppressed || _ikSuppressionWeight01 > 0.5f)
+                SyncWeaponPivotToRightHandImmediate();
         }
 
         private void OnDisable()
@@ -304,10 +341,21 @@ namespace LastSignal.CoopZombies.Runtime
         /// <summary>
         /// Updates the target posture snapshot consumed before RigBuilder evaluates in Update() (0 B/frame GC).
         /// </summary>
-        public void ApplyPosture(in ThirdPersonPostureSnapshot snapshot, bool isMeleeShoving = false)
+        public void ApplyPosture(
+            in ThirdPersonPostureSnapshot snapshot,
+            bool isMeleeShoving = false,
+            bool suppressIkForFullClip = false,
+            bool isDead = false,
+            bool followChestLocomotion = false,
+            bool isSprintCarry = false)
         {
             _currentSnapshot = snapshot;
             _isMeleeShoving = isMeleeShoving;
+            _suppressIkForFullClip = suppressIkForFullClip;
+            _isDeadPosture = isDead;
+            _followChestLocomotion = followChestLocomotion;
+            _isSprintCarryActive = isSprintCarry;
+            _postureDirty = true;
         }
 
         /// <summary>
@@ -320,13 +368,39 @@ namespace LastSignal.CoopZombies.Runtime
                 return;
 
             _lastTickFrame = Time.frameCount;
+            _postureDirty = false;
 
             if (_tacticalRig != null)
                 _tacticalRig.weight = 1f;
 
             bool isDowned = (_currentSnapshot.Flags & ThirdPersonStanceFlags.Downed) != 0;
+            bool isProne = (_currentSnapshot.Flags & ThirdPersonStanceFlags.Prone) != 0;
+            bool isSliding = (_currentSnapshot.Flags & ThirdPersonStanceFlags.Sliding) != 0;
             bool isReloading = (_currentSnapshot.Flags & ThirdPersonStanceFlags.Reloading) != 0;
+            bool isSprinting = (_currentSnapshot.Flags & ThirdPersonStanceFlags.Sprinting) != 0;
             bool isAds = (_currentSnapshot.Flags & ThirdPersonStanceFlags.AimingAds) != 0;
+            bool suppressAllIk = isDowned || isProne || isSliding || _suppressIkForFullClip || _isDeadPosture;
+            bool sprintCarry = !suppressAllIk && (_isSprintCarryActive || (isSprinting && !isAds && !isReloading));
+            bool chestFollow = !suppressAllIk && (_followChestLocomotion || sprintCarry);
+            _isProneOrDowned = isProne || isDowned;
+            _isIkSuppressed = suppressAllIk;
+
+            float clampedFollowDt = (float.IsNaN(dt) || float.IsInfinity(dt) || dt <= 0f) ? 0f : Mathf.Min(dt, 0.1f);
+            float targetFollow = chestFollow ? 1f : 0f;
+            float targetSprint = sprintCarry ? 1f : 0f;
+            float targetIkSuppression = suppressAllIk ? 1f : 0f;
+            if (clampedFollowDt <= 0f)
+            {
+                _chestFollowBlend01 = targetFollow;
+                _sprintCarryBlend01 = targetSprint;
+                _ikSuppressionWeight01 = targetIkSuppression;
+            }
+            else
+            {
+                _chestFollowBlend01 = Mathf.MoveTowards(_chestFollowBlend01, targetFollow, clampedFollowDt * 12f);
+                _sprintCarryBlend01 = Mathf.MoveTowards(_sprintCarryBlend01, targetSprint, clampedFollowDt * 10f);
+                _ikSuppressionWeight01 = Mathf.MoveTowards(_ikSuppressionWeight01, targetIkSuppression, clampedFollowDt * 14f);
+            }
 
             Vector3 planarFwd = transform.forward;
             planarFwd.y = 0f;
@@ -393,32 +467,125 @@ namespace LastSignal.CoopZombies.Runtime
                 aimTargetDomainPos.Y,
                 aimTargetDomainPos.Z);
 
+            if (_hasWorldAimTargetOverride)
+            {
+                Vector3 toOverride = _worldAimTargetOverride - pivotWorldPos;
+                float distAlongFwd = Vector3.Dot(toOverride, planarFwd);
+                if (distAlongFwd >= 2.25f && toOverride.sqrMagnitude >= 5.06f)
+                {
+                    Vector3 horiz = new Vector3(toOverride.x, 0f, toOverride.z);
+                    if (horiz.sqrMagnitude > 0.0001f)
+                    {
+                        float yawDeg = Vector3.SignedAngle(planarFwd, horiz.normalized, up);
+                        float clampedYawDeg = Mathf.Clamp(yawDeg, -18f, 18f);
+                        Vector3 clampedHoriz = Quaternion.AngleAxis(clampedYawDeg, up) * planarFwd;
+                        aimTargetPos = pivotWorldPos + clampedHoriz * horiz.magnitude + up * toOverride.y;
+                    }
+                }
+            }
+
             if (_aimTarget != null)
                 _aimTarget.position = aimTargetPos;
 
+            Quaternion levelRootRot = Quaternion.LookRotation(planarFwd, up);
+            Quaternion chestAlignedWorldRot = (_hasChestCalibration && _chestBone != null)
+                ? (_chestBone.rotation * _chestToRootRotationOffset)
+                : levelRootRot;
+
+            if (_sprintCarryBlend01 > 0.001f && _hasChestCalibration && _chestBone != null)
+            {
+                Vector3 chestWorldDelta = _chestBone.position - transform.TransformPoint(_chestRestLocalPos);
+                Vector3 localPosDelta = transform.InverseTransformDirection(chestWorldDelta);
+                Float3 clampedPos = TacticalSprintCarryDomain.ClampChestMotionPosDelta(
+                    new Float3(localPosDelta.x, localPosDelta.y, localPosDelta.z));
+
+                Quaternion localChestRotDelta = Quaternion.Inverse(transform.rotation) * chestAlignedWorldRot;
+                Vector3 rawEuler = localChestRotDelta.eulerAngles;
+                rawEuler.x = NormalizeSignedAngleDegrees(rawEuler.x);
+                rawEuler.y = NormalizeSignedAngleDegrees(rawEuler.y);
+                rawEuler.z = NormalizeSignedAngleDegrees(rawEuler.z);
+                Float3 clampedEuler = TacticalSprintCarryDomain.ClampChestMotionEulerDelta(
+                    new Float3(rawEuler.x, rawEuler.y, rawEuler.z));
+
+                CurrentSprintChestPosDeltaLocal = new Vector3(clampedPos.X, clampedPos.Y, clampedPos.Z) * _sprintCarryBlend01;
+                CurrentSprintChestEulerDeltaLocal = new Vector3(clampedEuler.X, clampedEuler.Y, clampedEuler.Z) * _sprintCarryBlend01;
+            }
+            else
+            {
+                CurrentSprintChestPosDeltaLocal = Vector3.zero;
+                CurrentSprintChestEulerDeltaLocal = Vector3.zero;
+            }
+
             if (_weaponAimPivot != null)
             {
-                Vector3 aimDir = aimTargetPos - pivotWorldPos;
-                if (aimDir.sqrMagnitude < 0.0001f)
-                    aimDir = planarFwd;
+                if (suppressAllIk && _rightHandBone != null && _activeWeaponInstance != null)
+                {
+                    SyncWeaponPivotToRightHandImmediate();
+                }
                 else
-                    aimDir.Normalize();
+                {
+                    Vector3 aimDir = aimTargetPos - pivotWorldPos;
+                    if (aimDir.sqrMagnitude < 0.0001f)
+                        aimDir = planarFwd;
+                    else
+                        aimDir.Normalize();
 
-                _weaponAimPivot.SetPositionAndRotation(pivotWorldPos, Quaternion.LookRotation(aimDir, up));
+                    Vector3 readyPos = pivotWorldPos;
+                    Quaternion readyRot = Quaternion.LookRotation(aimDir, up);
+
+                    if (_chestFollowBlend01 > 0.001f)
+                    {
+                        TacticalSprintCarryPose sprintPose = TacticalSprintCarryDomain.ResolveForGripClass(_activeGripProfile.GripClass);
+                        Vector3 localCalibrated = new Vector3(
+                            _lastResult.WeaponPivotLocalOffset.X,
+                            _lastResult.WeaponPivotLocalOffset.Y,
+                            _lastResult.WeaponPivotLocalOffset.Z);
+                        Vector3 localFromChest = (localCalibrated - _chestRestLocalPos)
+                            + new Vector3(
+                                sprintPose.ThirdPersonChestLocalPosOffset.X,
+                                sprintPose.ThirdPersonChestLocalPosOffset.Y,
+                                sprintPose.ThirdPersonChestLocalPosOffset.Z) * _sprintCarryBlend01;
+
+                        Vector3 chestAnchorWorld = (_hasChestCalibration && _chestBone != null)
+                            ? _chestBone.position
+                            : (rootPos + up * _chestRestLocalPos.y);
+                        Vector3 chestPivotPos = chestAnchorWorld + (chestAlignedWorldRot * localFromChest);
+                        if (chestPivotPos.y < rootPos.y + 0.96f)
+                            chestPivotPos.y = rootPos.y + 0.96f;
+
+                        Quaternion sprintCarryLocalRot = Quaternion.Euler(
+                            sprintPose.CarryRotationEuler.X,
+                            sprintPose.CarryRotationEuler.Y,
+                            sprintPose.CarryRotationEuler.Z);
+                        Quaternion chestPivotRot = chestAlignedWorldRot
+                            * Quaternion.Slerp(Quaternion.identity, sprintCarryLocalRot, _sprintCarryBlend01);
+
+                        readyPos = Vector3.Lerp(readyPos, chestPivotPos, _chestFollowBlend01);
+                        readyRot = Quaternion.Slerp(readyRot, chestPivotRot, _chestFollowBlend01);
+                    }
+
+                    _weaponAimPivot.SetPositionAndRotation(readyPos, readyRot);
+                }
             }
 
             float crouchDeltaY = TacticalRigKinematicsDomain.CrouchPivotOffsetDelta.Y * Mathf.Clamp01(_currentSnapshot.CrouchWeight);
+            Quaternion hintBasis = _chestFollowBlend01 > 0.001f
+                ? Quaternion.Slerp(levelRootRot, chestAlignedWorldRot, _chestFollowBlend01)
+                : levelRootRot;
+            Vector3 hintRight = hintBasis * Vector3.right;
+            Vector3 hintUp = hintBasis * Vector3.up;
+            Vector3 hintFwd = hintBasis * Vector3.forward;
 
             if (_rightElbowHint != null)
             {
                 Float3 rHint = _activeGripProfile.ThirdPersonRightElbowHintLocal;
-                _rightElbowHint.position = rootPos + (right * rHint.X) + (up * (rHint.Y + crouchDeltaY)) + (planarFwd * rHint.Z);
+                _rightElbowHint.position = rootPos + (hintRight * rHint.X) + (hintUp * (rHint.Y + crouchDeltaY)) + (hintFwd * rHint.Z);
             }
 
             if (_leftElbowHint != null)
             {
                 Float3 lHint = _activeGripProfile.ThirdPersonLeftElbowHintLocal;
-                _leftElbowHint.position = rootPos + (right * lHint.X) + (up * (lHint.Y + crouchDeltaY)) + (planarFwd * lHint.Z);
+                _leftElbowHint.position = rootPos + (hintRight * lHint.X) + (hintUp * (lHint.Y + crouchDeltaY)) + (hintFwd * lHint.Z);
             }
 
             bool hasWeapon = _activeWeaponInstance != null;
@@ -446,7 +613,8 @@ namespace LastSignal.CoopZombies.Runtime
                     _activeWeaponProfile.Grip_L.rotation * _leftHandToGripRotationOffset);
             }
 
-            float aimWeightScale = isDowned ? 0f : 1f;
+            float ikBlend = Mathf.Clamp01(1f - _ikSuppressionWeight01);
+            float aimWeightScale = ikBlend * Mathf.Clamp01(1f - _chestFollowBlend01);
             if (_spineAimConstraint != null)
                 _spineAimConstraint.weight = TacticalRigKinematicsDomain.SpineAimWeight * aimWeightScale;
             if (_chestAimConstraint != null)
@@ -455,10 +623,68 @@ namespace LastSignal.CoopZombies.Runtime
                 _headAimConstraint.weight = TacticalRigKinematicsDomain.HeadAimWeight * aimWeightScale;
 
             if (_rightHandIk != null)
-                _rightHandIk.weight = (!isDowned && hasWeapon) ? 1f : 0f;
+                _rightHandIk.weight = hasWeapon ? ikBlend : 0f;
 
             if (_leftHandIk != null)
-                _leftHandIk.weight = hasLeftGrip ? _lastResult.LeftHandIkWeight : 0f;
+                _leftHandIk.weight = hasLeftGrip ? (_lastResult.LeftHandIkWeight * ikBlend) : 0f;
+        }
+
+        /// <summary>
+        /// Anchors WeaponAimPivot (3D world weapon + FlashlightSocket + TpVolumetricCone) directly
+        /// onto the animated RightHand bone when standing IK is suppressed (Prone, Downed, Slide, Roll, Death).
+        /// Zero steady-state GC allocations.
+        /// </summary>
+        public void SyncWeaponPivotToRightHandImmediate()
+        {
+            if (_weaponAimPivot == null || _rightHandBone == null || _activeWeaponInstance == null)
+                return;
+
+            Vector3 handPos = _rightHandBone.position;
+            if (_isProneOrDowned && !_isDeadPosture)
+            {
+                float minProneY = transform.position.y + 0.14f;
+                if (handPos.y < minProneY)
+                    handPos.y = minProneY;
+
+                Vector3 planarFwd = transform.forward;
+                planarFwd.y = 0f;
+                if (planarFwd.sqrMagnitude < 0.0001f)
+                    planarFwd = Vector3.forward;
+                else
+                    planarFwd.Normalize();
+
+                float pitchDeg = Mathf.Clamp(_lastResult.ClampedPitchDeg, -12f, PronePostureDomain.ProneMaxPitchDegrees);
+                Vector3 aimHorizDir = planarFwd;
+                if (_hasWorldAimTargetOverride)
+                {
+                    Vector3 toOverride = _worldAimTargetOverride - handPos;
+                    if (toOverride.sqrMagnitude > 0.25f)
+                    {
+                        Vector3 dirNorm = toOverride.normalized;
+                        pitchDeg = Mathf.Clamp(
+                            Mathf.Asin(Mathf.Clamp(dirNorm.y, -0.98f, 0.98f)) * Mathf.Rad2Deg,
+                            -12f,
+                            PronePostureDomain.ProneMaxPitchDegrees);
+                        Vector3 horiz = new Vector3(toOverride.x, 0f, toOverride.z);
+                        if (horiz.sqrMagnitude > 0.04f)
+                        {
+                            horiz.Normalize();
+                            if (Vector3.Dot(horiz, planarFwd) > 0.20f)
+                                aimHorizDir = horiz;
+                        }
+                    }
+                }
+
+                float pitchRad = pitchDeg * Mathf.Deg2Rad;
+                Vector3 aimDir = aimHorizDir * Mathf.Cos(pitchRad) + Vector3.up * Mathf.Sin(pitchRad);
+                _weaponAimPivot.SetPositionAndRotation(handPos, Quaternion.LookRotation(aimDir.normalized, Vector3.up));
+            }
+            else
+            {
+                _weaponAimPivot.SetPositionAndRotation(
+                    handPos,
+                    _rightHandBone.rotation * Quaternion.Inverse(_rightHandToGripRotationOffset));
+            }
         }
 
         /// <summary>
@@ -468,6 +694,20 @@ namespace LastSignal.CoopZombies.Runtime
         {
             _currentSnapshot = default;
             _isMeleeShoving = false;
+            _suppressIkForFullClip = false;
+            _isIkSuppressed = false;
+            _ikSuppressionWeight01 = 0f;
+            _isProneOrDowned = false;
+            _isDeadPosture = false;
+            _followChestLocomotion = false;
+            _isSprintCarryActive = false;
+            _chestFollowBlend01 = 0f;
+            _sprintCarryBlend01 = 0f;
+            _postureDirty = false;
+            _hasWorldAimTargetOverride = false;
+            _worldAimTargetOverride = default;
+            CurrentSprintChestPosDeltaLocal = Vector3.zero;
+            CurrentSprintChestEulerDeltaLocal = Vector3.zero;
             _kinematicsState.Reset(WeaponGripStyle.Pistol);
             _lastResult = default;
             _lastTickFrame = -1;
@@ -538,6 +778,18 @@ namespace LastSignal.CoopZombies.Runtime
             }
 
             Vector3 fallbackThumbUp = transform.forward;
+            _hasChestCalibration = _chestBone != null;
+            if (_hasChestCalibration)
+            {
+                _chestToRootRotationOffset = Quaternion.Inverse(_chestBone.rotation) * transform.rotation;
+                _chestRestLocalPos = transform.InverseTransformPoint(_chestBone.position);
+            }
+            else
+            {
+                _chestToRootRotationOffset = Quaternion.identity;
+                _chestRestLocalPos = new Vector3(0f, 1.15f, 0f);
+            }
+
             _rightHandToGripRotationOffset = CoopFirstPersonAnimationRigDriver.ComputeSyntyHandToGripRotationOffset(
                 _rightHandBone,
                 _rightLowerArmBone,
@@ -552,6 +804,16 @@ namespace LastSignal.CoopZombies.Runtime
                 _leftMiddleProximalBone,
                 _leftThumbProximalBone,
                 fallbackThumbUp);
+        }
+
+        private static float NormalizeSignedAngleDegrees(float angleDegrees)
+        {
+            angleDegrees %= 360f;
+            if (angleDegrees > 180f)
+                angleDegrees -= 360f;
+            else if (angleDegrees < -180f)
+                angleDegrees += 360f;
+            return angleDegrees;
         }
 
         private static Transform FindDescendantByAnyName(Transform root, string[] names)
@@ -786,7 +1048,7 @@ namespace LastSignal.CoopZombies.Runtime
                 rData.hint = _rightElbowHint;
                 rData.targetPositionWeight = 1f;
                 rData.targetRotationWeight = 1f;
-                rData.hintWeight = 0.85f;
+                rData.hintWeight = 1f;
                 _rightHandIk.data = rData;
             }
 

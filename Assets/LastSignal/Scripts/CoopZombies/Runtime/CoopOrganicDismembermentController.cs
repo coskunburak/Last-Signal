@@ -255,6 +255,39 @@ namespace LastSignal.CoopZombies.Runtime
             return _zoneBones[idx];
         }
 
+        public bool TryGetZoneBoneWorldPose(LimbZone zone, out Vector3 worldPos, out Quaternion worldRot)
+        {
+            EnsureInitialized();
+            Transform bone = GetBoneTransform(zone);
+            if (bone != null)
+            {
+                worldPos = bone.position;
+                worldRot = bone.rotation;
+                return true;
+            }
+
+            float heightOffset = zone switch
+            {
+                LimbZone.Head => 1.55f,
+                LimbZone.LeftLeg => 0.55f,
+                LimbZone.RightLeg => 0.55f,
+                _ => 1.25f
+            };
+            worldPos = transform.position + Vector3.up * heightOffset;
+            worldRot = transform.rotation;
+            return false;
+        }
+
+        public DismembermentMask ApplyExplosiveDismembermentMask(DismembermentMask mask)
+        {
+            EnsureInitialized();
+            if (mask == DismembermentMask.None)
+                return DismembermentMask.None;
+
+            DismembermentMask newlySevered = ApplyRemoteDismembermentMask(mask, LimbZone.Head);
+            return newlySevered;
+        }
+
         public int GetAttachedStumpHandle(LimbZone zone)
         {
             int idx = (int)zone;

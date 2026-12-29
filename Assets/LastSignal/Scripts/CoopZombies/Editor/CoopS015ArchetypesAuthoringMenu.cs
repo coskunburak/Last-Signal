@@ -64,7 +64,7 @@ namespace LastSignal.CoopZombies.Editor
             switch (archetype)
             {
                 case ZombieArchetype.Howler:
-                    if (prefab.transform.Find("HowlerThroatGlow") == null)
+                    if (FindChildRecursive(prefab.transform, "HowlerThroatGlow") == null)
                     {
                         Debug.LogError($"[CoopZombies][S015] {prefab.name} missing HowlerThroatGlow signifier.");
                         errorCount++;
@@ -72,7 +72,8 @@ namespace LastSignal.CoopZombies.Editor
                     break;
 
                 case ZombieArchetype.ArmoredRiot:
-                    if (prefab.transform.Find("RiotHelmetProxy") == null || prefab.transform.Find("RiotVestProxy") == null)
+                    if (FindChildRecursive(prefab.transform, "RiotHelmetProxy") == null ||
+                        FindChildRecursive(prefab.transform, "RiotVestProxy") == null)
                     {
                         Debug.LogError($"[CoopZombies][S015] {prefab.name} missing RiotHelmetProxy or RiotVestProxy signifier.");
                         errorCount++;
@@ -85,7 +86,8 @@ namespace LastSignal.CoopZombies.Editor
                         Debug.LogError($"[CoopZombies][S015] {prefab.name} missing CoopAuditoryMemoryBridge.");
                         errorCount++;
                     }
-                    if (prefab.transform.Find("StalkerEyeGlow_L") == null || prefab.transform.Find("StalkerEyeGlow_R") == null)
+                    if (FindChildRecursive(prefab.transform, "StalkerEyeGlow_L") == null ||
+                        FindChildRecursive(prefab.transform, "StalkerEyeGlow_R") == null)
                     {
                         Debug.LogError($"[CoopZombies][S015] {prefab.name} missing StalkerEyeGlow_L/R signifiers.");
                         errorCount++;
@@ -103,8 +105,28 @@ namespace LastSignal.CoopZombies.Editor
                         Debug.LogError($"[CoopZombies][S015] {prefab.name} missing Hitbox_BossNodule.");
                         errorCount++;
                     }
+                    if (FindChildRecursive(prefab.transform, "BossNoduleGlow") == null)
+                    {
+                        Debug.LogError($"[CoopZombies][S015] {prefab.name} missing BossNoduleGlow.");
+                        errorCount++;
+                    }
                     break;
             }
+        }
+
+        private static Transform FindChildRecursive(Transform root, string targetName)
+        {
+            if (root == null)
+                return null;
+            if (root.name == targetName)
+                return root;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                Transform found = FindChildRecursive(root.GetChild(i), targetName);
+                if (found != null)
+                    return found;
+            }
+            return null;
         }
     }
 }

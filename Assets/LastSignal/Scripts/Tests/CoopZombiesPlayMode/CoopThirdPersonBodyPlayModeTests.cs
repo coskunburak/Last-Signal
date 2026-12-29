@@ -134,9 +134,9 @@ namespace LastSignal.CoopZombies.PlayModeTests
             bodyCtrl.StepLocalPosture(new Vector3(0f, 0f, 3f), 7.5f, 60f, ThirdPersonStanceFlags.AimingAds, 1f / 60f);
             ik.ApplyPostureLateUpdateImmediate();
 
-            Assert.That(Mathf.Abs(ik.CurrentAppliedSpinePitchDeg), Is.EqualTo(12f).Within(0.05f));
-            Assert.That(Mathf.Abs(ik.CurrentAppliedUpperChestPitchDeg), Is.EqualTo(21f).Within(0.05f));
-            Assert.That(Mathf.Abs(ik.CurrentAppliedHeadPitchDeg), Is.EqualTo(18f).Within(0.05f));
+            Assert.That(Mathf.Abs(ik.CurrentAppliedSpinePitchDeg), Is.EqualTo(60f * TacticalRigKinematicsDomain.SpineAimWeight).Within(0.05f));
+            Assert.That(Mathf.Abs(ik.CurrentAppliedUpperChestPitchDeg), Is.EqualTo(60f * TacticalRigKinematicsDomain.ChestAimWeight).Within(0.05f));
+            Assert.That(Mathf.Abs(ik.CurrentAppliedHeadPitchDeg), Is.EqualTo(60f * TacticalRigKinematicsDomain.HeadAimWeight).Within(0.05f));
             Assert.That(ik.CurrentLeftHandIkWeight, Is.GreaterThan(0.95f));
 
             for (int f = 0; f < 30; f++)

@@ -22,6 +22,7 @@ namespace LastSignal.CoopZombies.Editor
         private const string MenuPath = "Last Signal/Coop Zombies/6. Build S013 Hybrid Zombie Prefabs & Animator";
 
         private const string MaterialsDir = "Assets/LastSignal/Art/LowPolyArena/Materials";
+        private const string MeshesDir = "Assets/LastSignal/Art/LowPolyArena/Meshes";
         private const string SharedMaterialsDir = "Assets/LastSignal/Materials";
         private const string EyeGlowMaterialPath = SharedMaterialsDir + "/M_ZombieEyes_HDR_Red.mat";
         private const string AnimControllerDir = "Assets/LastSignal/Animations/CoopZombies";
@@ -54,6 +55,7 @@ namespace LastSignal.CoopZombies.Editor
             ConfigureMixamoZombieFbxImporters();
 
             EnsureFolder(MaterialsDir);
+            EnsureFolder(MeshesDir);
             EnsureFolder(SharedMaterialsDir);
             EnsureFolder(AnimControllerDir);
             EnsureFolder(PrefabsDir);
@@ -107,6 +109,20 @@ namespace LastSignal.CoopZombies.Editor
             Selection.activeObject = catalog;
             EditorGUIUtility.PingObject(catalog);
             Debug.Log("[CoopZombies][S013] Built AC_CoopZombie.controller, 6 archetype materials/prefabs, and registered CoopPolygonThemeCatalog.");
+        }
+
+        [MenuItem("Last Signal/Coop Zombies/Rebuild Production Zombie & Pickup Prefabs")]
+        public static void RebuildProductionZombieAndPickupPrefabs()
+        {
+            CoopS015ArchetypesAuthoringMenu.BuildAndValidateS015ArchetypesPrefabs();
+            CoopZombieRagdollPrefabBaker.BakeAllZombiePrefabs(out int scannedCount);
+            CoopS017StationsAuthoringMenu.BuildEquipmentPrefabsAndBindCatalog();
+            CoopS018SupplyBoxAndPowerUpsAuthoringMenu.BuildPowerUpPrefabsAndBindCatalog();
+            CoopMapTopologyAuditEditorTool.RebuildBarricadePlankPrefabAndBindCatalog();
+            CoopS011AudioAuthoringMenu.BuildPriorityAudioCatalog();
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            Debug.Log($"[CoopZombies][Production] Rebuilt all 6 zombie prefabs (ragdolls baked on {scannedCount} prefabs), sculpted ArmorPlate/PowerUp/BarricadePlank prefabs, and bound audio catalog cleanly.");
         }
 
         [MenuItem("Last Signal/Coop Zombies/17. Update HDR Glowing Eyes on Zombie Prefabs")]
@@ -715,40 +731,99 @@ namespace LastSignal.CoopZombies.Editor
                     AddSphereHitbox(
                         instance.transform,
                         "Hitbox_BossNodule",
-                        new Vector3(0f, 1.42f, -0.26f),
+                        new Vector3(0f, 1.38f, -0.22f),
                         radius: 0.22f,
                         health,
                         DamageRegion.Head,
                         BalanceCatalog.SignalHuskNoduleMultiplier,
                         ZombieBodyPart.Torso);
 
-                    Transform noduleTr = instance.transform.Find("Hitbox_BossNodule");
-                    if (noduleTr != null)
-                    {
-                        Material noduleMat = CreateOrUpdateZombieMaterial(
-                            "LP_SignalHusk_Nodule", null, new Color(0.90f, 0.22f, 0.45f, 1f), 0.35f, new Color(1.45f, 0.22f, 0.58f, 1f));
-                        AttachVisualSignifier(noduleTr, "BossNoduleGlow", PrimitiveType.Sphere, Vector3.zero, new Vector3(0.36f, 0.36f, 0.36f), noduleMat);
-                    }
+                    Mesh noduleMesh = SaveOrUpdateMeshAsset(
+                        $"{MeshesDir}/M_SignalHuskNodule.asset",
+                        CoopProductionMeshFactory.BuildSignalHuskNoduleMesh());
+                    Material noduleMat = CreateOrUpdateZombieMaterial(
+                        "LP_SignalHusk_Nodule", null, new Color(0.72f, 0.14f, 0.34f, 1f), 0.35f, new Color(1.10f, 0.16f, 0.42f, 1f));
+                    Transform chestBone = FindChildRecursive(instance.transform, "B-chest") ?? instance.transform;
+                    AttachBoneMountedSignifier(
+                        chestBone,
+                        instance.transform,
+                        "BossNoduleGlow",
+                        noduleMesh,
+                        new Vector3(0f, 1.36f, -0.20f),
+                        Vector3.one,
+                        noduleMat);
                 }
                 else if (archetype == ZombieArchetype.Howler)
                 {
+                    Mesh throatMesh = SaveOrUpdateMeshAsset(
+                        $"{MeshesDir}/M_HowlerThroatSac.asset",
+                        CoopProductionMeshFactory.BuildHowlerThroatSacMesh());
                     Material throatMat = CreateOrUpdateZombieMaterial(
-                        "LP_Howler_ThroatGlow", null, new Color(0.95f, 0.58f, 0.12f, 1f), 0.25f, new Color(1.25f, 0.65f, 0.08f, 1f));
-                    AttachVisualSignifier(instance.transform, "HowlerThroatGlow", PrimitiveType.Sphere, new Vector3(0f, 1.44f, 0.14f), new Vector3(0.18f, 0.16f, 0.16f), throatMat);
+                        "LP_Howler_ThroatGlow", null, new Color(0.45f, 0.20f, 0.05f, 1f), 0.35f, new Color(0.35f, 0.16f, 0.03f, 1f));
+                    Transform neckBone = FindChildRecursive(instance.transform, "B-neck")
+                        ?? FindChildRecursive(instance.transform, "B-chest")
+                        ?? instance.transform;
+                    AttachBoneMountedSignifier(
+                        neckBone,
+                        instance.transform,
+                        "HowlerThroatGlow",
+                        throatMesh,
+                        new Vector3(0f, 1.44f, 0.11f),
+                        Vector3.one,
+                        throatMat);
                 }
                 else if (archetype == ZombieArchetype.ArmoredRiot)
                 {
+                    Mesh helmetMesh = SaveOrUpdateMeshAsset(
+                        $"{MeshesDir}/M_ZombieRiotHelmet.asset",
+                        CoopProductionMeshFactory.BuildRiotHelmetMesh());
+                    Mesh vestMesh = SaveOrUpdateMeshAsset(
+                        $"{MeshesDir}/M_ZombieRiotVest.asset",
+                        CoopProductionMeshFactory.BuildRiotVestMesh());
                     Material armorMat = CreateOrUpdateZombieMaterial(
-                        "LP_ArmoredRiot_Plate", null, new Color(0.20f, 0.25f, 0.34f, 1f), 0.55f);
-                    AttachVisualSignifier(instance.transform, "RiotHelmetProxy", PrimitiveType.Sphere, new Vector3(0f, 1.66f, 0.03f), new Vector3(0.32f, 0.28f, 0.32f), armorMat);
-                    AttachVisualSignifier(instance.transform, "RiotVestProxy", PrimitiveType.Cube, new Vector3(0f, 1.08f, 0.02f), new Vector3(0.42f, 0.52f, 0.28f), armorMat);
+                        "LP_ArmoredRiot_Plate", null, new Color(0.14f, 0.17f, 0.22f, 1f), 0.32f);
+                    Transform headBone = FindChildRecursive(instance.transform, "B-head") ?? instance.transform;
+                    Transform chestBone = FindChildRecursive(instance.transform, "B-chest") ?? instance.transform;
+                    AttachBoneMountedSignifier(
+                        headBone,
+                        instance.transform,
+                        "RiotHelmetProxy",
+                        helmetMesh,
+                        new Vector3(0f, 1.64f, 0.01f),
+                        Vector3.one,
+                        armorMat);
+                    AttachBoneMountedSignifier(
+                        chestBone,
+                        instance.transform,
+                        "RiotVestProxy",
+                        vestMesh,
+                        new Vector3(0f, 1.16f, 0.02f),
+                        Vector3.one,
+                        armorMat);
                 }
                 else if (archetype == ZombieArchetype.Stalker)
                 {
                     Material eyeMat = CreateOrUpdateZombieMaterial(
                         "LP_Stalker_CyanEye", null, new Color(0.12f, 0.88f, 1.0f, 1f), 0.20f, new Color(0.15f, 0.92f, 1.25f, 1f));
-                    AttachVisualSignifier(instance.transform, "StalkerEyeGlow_L", PrimitiveType.Cube, new Vector3(-0.08f, 1.66f, 0.14f), new Vector3(0.055f, 0.035f, 0.035f), eyeMat, enableRenderer: false);
-                    AttachVisualSignifier(instance.transform, "StalkerEyeGlow_R", PrimitiveType.Cube, new Vector3(0.08f, 1.66f, 0.14f), new Vector3(0.055f, 0.035f, 0.035f), eyeMat, enableRenderer: false);
+                    Transform headBone = FindChildRecursive(instance.transform, "B-head") ?? instance.transform;
+                    AttachBoneMountedPrimitiveSignifier(
+                        headBone,
+                        instance.transform,
+                        "StalkerEyeGlow_L",
+                        PrimitiveType.Cube,
+                        new Vector3(-0.04f, 1.66f, 0.14f),
+                        new Vector3(0.032f, 0.024f, 0.024f),
+                        eyeMat,
+                        enableRenderer: false);
+                    AttachBoneMountedPrimitiveSignifier(
+                        headBone,
+                        instance.transform,
+                        "StalkerEyeGlow_R",
+                        PrimitiveType.Cube,
+                        new Vector3(0.04f, 1.66f, 0.14f),
+                        new Vector3(0.032f, 0.024f, 0.024f),
+                        eyeMat,
+                        enableRenderer: false);
                 }
 
                 AttachHeadMountedEyeGlowRig(instance, archetype, rootScale, eyeGlowMat);
@@ -940,11 +1015,42 @@ namespace LastSignal.CoopZombies.Editor
             return null;
         }
 
-        private static void AttachVisualSignifier(
-            Transform parent,
+        private static void AttachBoneMountedSignifier(
+            Transform targetBone,
+            Transform zombieRoot,
+            string name,
+            Mesh mesh,
+            Vector3 rootLocalPos,
+            Vector3 localScale,
+            Material material,
+            bool enableRenderer = true)
+        {
+            var go = new GameObject(name);
+            go.layer = 2; // Ignore Raycast
+
+            Vector3 worldPos = zombieRoot.TransformPoint(rootLocalPos);
+            go.transform.SetParent(targetBone, false);
+            go.transform.localPosition = targetBone.InverseTransformPoint(worldPos);
+            go.transform.localRotation = Quaternion.Inverse(targetBone.rotation) * zombieRoot.rotation;
+            go.transform.localScale = CompensateBoneScale(targetBone, zombieRoot, localScale);
+
+            MeshFilter mf = go.AddComponent<MeshFilter>();
+            mf.sharedMesh = mesh;
+
+            MeshRenderer rend = go.AddComponent<MeshRenderer>();
+            rend.shadowCastingMode = ShadowCastingMode.Off;
+            rend.receiveShadows = false;
+            rend.enabled = enableRenderer;
+            if (material != null)
+                rend.sharedMaterial = material;
+        }
+
+        private static void AttachBoneMountedPrimitiveSignifier(
+            Transform targetBone,
+            Transform zombieRoot,
             string name,
             PrimitiveType primitive,
-            Vector3 localPos,
+            Vector3 rootLocalPos,
             Vector3 localScale,
             Material material,
             bool enableRenderer = true)
@@ -955,9 +1061,12 @@ namespace LastSignal.CoopZombies.Editor
             Collider col = go.GetComponent<Collider>();
             if (col != null)
                 Object.DestroyImmediate(col);
-            go.transform.SetParent(parent, false);
-            go.transform.localPosition = localPos;
-            go.transform.localScale = localScale;
+
+            Vector3 worldPos = zombieRoot.TransformPoint(rootLocalPos);
+            go.transform.SetParent(targetBone, false);
+            go.transform.localPosition = targetBone.InverseTransformPoint(worldPos);
+            go.transform.localRotation = Quaternion.Inverse(targetBone.rotation) * zombieRoot.rotation;
+            go.transform.localScale = CompensateBoneScale(targetBone, zombieRoot, localScale);
 
             Renderer rend = go.GetComponent<Renderer>();
             if (rend != null)
@@ -968,6 +1077,45 @@ namespace LastSignal.CoopZombies.Editor
                 if (material != null)
                     rend.sharedMaterial = material;
             }
+        }
+
+        private static Vector3 CompensateBoneScale(Transform targetBone, Transform zombieRoot, Vector3 desiredRootRelativeScale)
+        {
+            Vector3 rootLossy = zombieRoot.lossyScale;
+            Vector3 boneLossy = targetBone.lossyScale;
+            float rx = Mathf.Abs(boneLossy.x) > 0.0001f ? rootLossy.x / boneLossy.x : 1f;
+            float ry = Mathf.Abs(boneLossy.y) > 0.0001f ? rootLossy.y / boneLossy.y : 1f;
+            float rz = Mathf.Abs(boneLossy.z) > 0.0001f ? rootLossy.z / boneLossy.z : 1f;
+            return new Vector3(
+                desiredRootRelativeScale.x * rx,
+                desiredRootRelativeScale.y * ry,
+                desiredRootRelativeScale.z * rz);
+        }
+
+        public static Mesh SaveOrUpdateMeshAsset(string assetPath, Mesh sourceMesh)
+        {
+            string dir = Path.GetDirectoryName(assetPath)?.Replace('\\', '/');
+            if (!string.IsNullOrEmpty(dir))
+                EnsureFolder(dir);
+
+            Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(assetPath);
+            if (existing == null)
+            {
+                AssetDatabase.CreateAsset(sourceMesh, assetPath);
+                return sourceMesh;
+            }
+
+            existing.Clear(keepVertexLayout: false);
+            existing.name = sourceMesh.name;
+            existing.SetVertices(sourceMesh.vertices);
+            existing.subMeshCount = sourceMesh.subMeshCount;
+            for (int s = 0; s < sourceMesh.subMeshCount; s++)
+                existing.SetTriangles(sourceMesh.GetTriangles(s), s);
+            existing.SetNormals(sourceMesh.normals);
+            existing.bounds = sourceMesh.bounds;
+            EditorUtility.SetDirty(existing);
+            Object.DestroyImmediate(sourceMesh);
+            return existing;
         }
 
         private static CoopPolygonThemeCatalog GetOrCreateThemeCatalog()

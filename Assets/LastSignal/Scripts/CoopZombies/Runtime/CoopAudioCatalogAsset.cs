@@ -109,6 +109,9 @@ namespace LastSignal.CoopZombies.Runtime
         public AudioClip[] PowerGridOnlineClips = Array.Empty<AudioClip>();
         public AudioClip[] DoorUnlockClips = Array.Empty<AudioClip>();
         public AudioClip[] BarricadeRepairClips = Array.Empty<AudioClip>();
+        public AudioClip[] BarricadeSlamClips = Array.Empty<AudioClip>();
+        public AudioClip[] BarricadeSlideClips = Array.Empty<AudioClip>();
+        public AudioClip[] BarricadeNailClackClips = Array.Empty<AudioClip>();
 
         [Header("S016 Noise Decoy Audio")]
         public AudioClip[] NoiseDecoyPinPullClips = Array.Empty<AudioClip>();

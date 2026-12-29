@@ -202,6 +202,7 @@ namespace LastSignal.CoopZombies.Runtime
             _spatialSource.playOnAwake = false;
             _spatialSource.loop = false;
             _spatialSource.spatialBlend = 1.0f;
+            _spatialSource.dopplerLevel = 0f;
             _spatialSource.minDistance = 2.0f;
             _spatialSource.maxDistance = 32.0f;
 
@@ -212,6 +213,7 @@ namespace LastSignal.CoopZombies.Runtime
             _localPunchSource.playOnAwake = false;
             _localPunchSource.loop = false;
             _localPunchSource.spatialBlend = 0.0f;
+            _localPunchSource.dopplerLevel = 0f;
 
             _resolvedHeadPopClip = _headPopCrunchClip != null ? _headPopCrunchClip : CoopProceduralGoreSfx.GetHeadPopCrunchClip();
             _resolvedLimbSeverClip = _limbSeverClip != null ? _limbSeverClip : CoopProceduralGoreSfx.GetLimbSeverClip();
