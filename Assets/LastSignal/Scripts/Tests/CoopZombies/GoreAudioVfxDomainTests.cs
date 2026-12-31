@@ -104,5 +104,54 @@ namespace LastSignal.CoopZombies.Tests
                 Assert.That(angVel.Magnitude, Is.InRange(399.0f, 901.0f));
             }
         }
+
+        [Test]
+        public void PhysicsBloodStreamDomain_AccumulatesByAreaConservation_StepsBallisticsWithGravity_AndGuardsNaN()
+        {
+            float r1 = PhysicsBloodStreamDomain.ComputeAccumulatedPoolRadius(0f, 0.055f);
+            float r2 = PhysicsBloodStreamDomain.ComputeAccumulatedPoolRadius(r1, 0.085f);
+            float r3 = PhysicsBloodStreamDomain.ComputeAccumulatedPoolRadius(r2, 0.120f);
+            Assert.That(r1, Is.GreaterThanOrEqualTo(PhysicsBloodStreamDomain.MinLandingSplashRadiusM));
+            Assert.That(r2, Is.GreaterThan(r1));
+            Assert.That(r3, Is.GreaterThan(r2));
+
+            float rMax = PhysicsBloodStreamDomain.ComputeAccumulatedPoolRadius(1.30f, 25f);
+            Assert.That(rMax, Is.EqualTo(PhysicsBloodStreamDomain.MaxAccumulatedPoolRadiusM).Within(0.0001f));
+
+            float rNan = PhysicsBloodStreamDomain.ComputeAccumulatedPoolRadius(float.NaN, float.PositiveInfinity);
+            Assert.That(float.IsNaN(rNan) || float.IsInfinity(rNan), Is.False);
+            Assert.That(rNan, Is.EqualTo(PhysicsBloodStreamDomain.MinLandingSplashRadiusM).Within(0.0001f));
+
+            var pos = new Float3(0f, 1.5f, 0f);
+            var vel = new Float3(0f, 1.0f, 4.0f);
+            for (int i = 0; i < 15; i++)
+                PhysicsBloodStreamDomain.StepBallisticPacket(ref pos, ref vel, 0.04f);
+
+            Assert.That(pos.IsFinite && vel.IsFinite, Is.True);
+            Assert.That(vel.Y, Is.LessThan(0f), "Gravity must pull ballistic blood packets downward.");
+            Assert.That(pos.Z, Is.GreaterThan(1.0f));
+
+            PhysicsBloodStreamDomain.ComputeArterialSpurtPacketVelocity(
+                new Float3(0f, 1f, 0.25f),
+                0.85f,
+                0,
+                12345u,
+                out Float3 arterialVel,
+                out float arterialArea);
+            Assert.That(arterialVel.IsFinite, Is.True);
+            Assert.That(arterialVel.Magnitude, Is.GreaterThan(2.0f));
+            Assert.That(arterialArea, Is.GreaterThan(0.04f));
+
+            PhysicsBloodStreamDomain.ComputeKillImpactSprayVelocity(
+                new Float3(0f, 0f, 1f),
+                isCriticalOrSever: true,
+                0,
+                54321u,
+                out Float3 killVel,
+                out float killArea);
+            Assert.That(killVel.IsFinite, Is.True);
+            Assert.That(killVel.Magnitude, Is.GreaterThan(3.5f));
+            Assert.That(killArea, Is.GreaterThan(0.05f));
+        }
     }
 }

@@ -275,6 +275,7 @@ namespace LastSignal.CoopZombies.Runtime
             CacheFloodlightBaseIntensities();
             _lightingController = GetComponent<CoopLightingController>() ?? FindAnyObjectByType<CoopLightingController>();
             ApplyPowerGridLighting(online: false, blackout: false, instant: true);
+            CoopBallisticsRuntimeBootstrap.EnsureBootstrapped(gameObject);
         }
 
         public void SetGameplayNoiseBridge(ICoopGameplayNoiseBridge bridge)

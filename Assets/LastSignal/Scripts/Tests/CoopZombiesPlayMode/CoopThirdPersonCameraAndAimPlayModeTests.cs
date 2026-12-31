@@ -211,15 +211,18 @@ namespace LastSignal.CoopZombies.PlayModeTests
             Assert.That(orbitedCamLocal.z, Is.GreaterThan(1.4f), "180 deg orbited camera must sit in front of the character looking back.");
             Assert.That(orbitedCamLocal.x, Is.LessThan(-0.22f), "Camera right shoulder offset must follow camera yaw (-X in body space when orbited 180 deg).");
 
-            // Reset orbit back to 0 deg and verify SurrounDead Orient-to-Movement & Free-Look rules
+            // Reset orbit back to 0 deg and verify 1P-parity tactical 3P orientation & Free-Look rules
             h.TpsCam.InitializeOrbitYaw(0f);
-            Assert.That(ThirdPersonCameraDomain.ResolveSurroundeadBodyOrientation(0f, 0f, 0f, 0f, 0f, isCombatLocked: false, isProne: false, out _, out _), Is.False);
+            Assert.That(ThirdPersonCameraDomain.ResolveTacticalThirdPersonBodyOrientation(0f, 0f, 0f, isFreeLooking: false, isCombatLocked: false, isProne: false, out float idleYaw, out _), Is.True);
+            Assert.That(idleYaw, Is.EqualTo(0f).Within(0.01f));
             Assert.That(ThirdPersonCameraDomain.ResolveSurroundeadBodyOrientation(0f, 0f, 0f, 0f, -1f, isCombatLocked: false, isProne: false, out float sYaw, out _), Is.True);
-            Assert.That(sYaw, Is.EqualTo(180f).Within(0.01f), "Pressing S in Free-Roam must face toward the camera (180 deg).");
+            Assert.That(sYaw, Is.EqualTo(0f).Within(0.01f), "Pressing S in 3P must stay facing camera yaw (0 deg) just like 1P.");
             Assert.That(ThirdPersonCameraDomain.ResolveSurroundeadBodyOrientation(0f, 0f, 0f, -1f, 0f, isCombatLocked: false, isProne: false, out float aYaw, out _), Is.True);
-            Assert.That(aYaw, Is.EqualTo(270f).Within(0.01f), "Pressing A in Free-Roam must face camera-left (270 deg).");
-            Assert.That(ThirdPersonCameraDomain.ResolveSurroundeadBodyOrientation(0f, 45f, 0f, 0f, -1f, isCombatLocked: true, isProne: false, out float combatYaw, out _), Is.True);
-            Assert.That(combatYaw, Is.EqualTo(45f).Within(0.01f), "Combat Lock must always orient body toward camera yaw regardless of WASD.");
+            Assert.That(aYaw, Is.EqualTo(0f).Within(0.01f), "Pressing A in 3P must stay facing camera yaw (0 deg) while strafing.");
+            Assert.That(ThirdPersonCameraDomain.ResolveTacticalThirdPersonBodyOrientation(0f, 90f, 0f, isFreeLooking: true, isCombatLocked: false, isProne: false, out float freeYaw, out _), Is.False);
+            Assert.That(freeYaw, Is.EqualTo(0f).Within(0.01f), "Free-Look must hold movement basis yaw until combat-locked.");
+            Assert.That(ThirdPersonCameraDomain.ResolveTacticalThirdPersonBodyOrientation(0f, 45f, 0f, isFreeLooking: true, isCombatLocked: true, isProne: false, out float combatYaw, out _), Is.True);
+            Assert.That(combatYaw, Is.EqualTo(45f).Within(0.01f), "Combat Lock must always orient body toward camera yaw regardless of Free-Look or WASD.");
 
             // Free-Look (Left Alt): camera orbits freely while MovementBasisYawDegrees stays anchored & crosshair subtly dims
             h.TpsCam.SetFreeLookState(true);
@@ -476,6 +479,173 @@ namespace LastSignal.CoopZombies.PlayModeTests
 #else
             yield return null;
 #endif
+        }
+
+        [UnityTest]
+        public IEnumerator ThirdPersonLocomotion_BackwardAndDiagonalBackpedal_KeepsForwardFacing_PlaysBackwardClips_AndZeroGc()
+        {
+#if UNITY_EDITOR
+            TpsHarness h = CreateTpsHarness("TpsBackwardParityHarness");
+            yield return null;
+
+            h.Vis.ApplyState(isLocalOwner: true, isThirdPersonDebugActive: true, isDeadOrSpectating: false, isFlashlightEnabled: true);
+            h.BodyCtrl.EquipWorldWeapon(new WeaponId("wpn_m870_pump"));
+            h.Vis.NotifyHierarchyChanged();
+            h.TpsCam.InitializeOrbitYaw(0f);
+
+            CoopTacticalAnimationRigDriver rig = h.BodyCtrl.TacticalRigDriver;
+            Animator anim = h.BodyCtrl.BodyAnimator;
+            int upperIdx = anim.GetLayerIndex("UpperBody");
+            Assert.That(rig, Is.Not.Null);
+            Assert.That(anim, Is.Not.Null);
+            Assert.That(upperIdx, Is.GreaterThanOrEqualTo(0));
+
+            var hipInput = new ThirdPersonCameraInput(1f / 60f, 0f, 0f, false, false, false, false, false, 78f);
+            h.TpsCam.StepThirdPersonCameraWithInput(in hipInput);
+
+            // 1. Standing Backward (S): character stays aligned with camera yaw and plays backward locomotion clip
+            bool shouldAlign = ThirdPersonCameraDomain.ResolveTacticalThirdPersonBodyOrientation(
+                h.Root.transform.eulerAngles.y,
+                h.TpsCam.CameraYawDegrees,
+                h.TpsCam.MovementBasisYawDegrees,
+                h.TpsCam.IsFreeLooking,
+                isCombatLocked: false,
+                isProne: false,
+                out float targetYaw,
+                out _);
+            Assert.That(shouldAlign, Is.True);
+            h.Root.transform.rotation = Quaternion.Euler(0f, targetYaw, 0f);
+            Vector3 camForwardXz = Vector3.ProjectOnPlane(h.MainCam.transform.forward, Vector3.up).normalized;
+            Assert.That(Vector3.Dot(h.Root.transform.forward, camForwardXz), Is.GreaterThan(0.99f),
+                "Standing backward in 3P must keep character facing forward along camera aim.");
+
+            for (int i = 0; i < 20; i++)
+            {
+                h.BodyCtrl.StepLocalPosture(
+                    -h.Root.transform.forward * 5.4f,
+                    7.83f,
+                    0f,
+                    ThirdPersonStanceFlags.None,
+                    0.05f,
+                    isThirdPersonFreeRoam: false,
+                    isThirdPersonCombatStrafe: true);
+                anim.Update(0.05f);
+            }
+            yield return null;
+
+            Assert.That(anim.GetFloat("MoveY"), Is.LessThan(-0.85f));
+            Assert.That(Mathf.Abs(anim.GetFloat("MoveX")), Is.LessThan(0.05f));
+            Assert.That(anim.GetBool(CoopPlayerAnimatorParams.IsAiming), Is.True);
+            AssertAnimatorClipContains(anim, 0, "Backward", "Standing backward movement in 3P must play backward clip.");
+            Assert.That(anim.GetLayerWeight(upperIdx), Is.GreaterThanOrEqualTo(0.95f));
+            Assert.That(rig.SpineAimConstraint.weight, Is.GreaterThan(0.1f));
+            Assert.That(rig.RightHandIk.weight, Is.EqualTo(1f).Within(0.01f));
+            Assert.That(rig.LeftHandIk.weight, Is.EqualTo(1f).Within(0.01f));
+
+            // 2. Diagonal Backward (S + A): drives negative MoveX and MoveY and plays BackwardLeft strafe clip
+            Vector3 backLeftVel = new Vector3(-3.82f, 0f, -3.82f);
+            for (int i = 0; i < 20; i++)
+            {
+                h.BodyCtrl.StepLocalPosture(
+                    backLeftVel,
+                    7.83f,
+                    0f,
+                    ThirdPersonStanceFlags.None,
+                    0.05f,
+                    isThirdPersonFreeRoam: false,
+                    isThirdPersonCombatStrafe: true);
+                anim.Update(0.05f);
+            }
+            yield return null;
+
+            Assert.That(anim.GetFloat("MoveX"), Is.LessThan(-0.55f));
+            Assert.That(anim.GetFloat("MoveY"), Is.LessThan(-0.55f));
+            Assert.That(anim.GetBool(CoopPlayerAnimatorParams.IsAiming), Is.True);
+            AssertAnimatorClipContains(anim, 0, "BackwardLeft", "Diagonal S+A movement in 3P must play BackwardLeft clip.");
+
+            // 3. Crouch Backward (Ctrl + S): drives IsCrouching + negative MoveY and plays Crouch01_Walk_Backward
+            for (int i = 0; i < 24; i++)
+            {
+                h.BodyCtrl.StepLocalPosture(
+                    new Vector3(0f, 0f, -2.7f),
+                    7.83f,
+                    0f,
+                    ThirdPersonStanceFlags.Crouching,
+                    0.05f,
+                    isThirdPersonFreeRoam: false,
+                    isThirdPersonCombatStrafe: true);
+                anim.Update(0.05f);
+            }
+            yield return null;
+
+            Assert.That(anim.GetBool("IsCrouching"), Is.True);
+            Assert.That(anim.GetFloat("MoveY"), Is.LessThan(-0.45f));
+            AssertAnimatorClipContains(anim, 0, "Crouch01_Walk_Backward", "Crouching backward movement in 3P must play Crouch01_Walk_Backward.");
+
+            // 4. Prone Backward (Z + S): drives IsProne + negative MoveY while keeping root aligned with camera yaw
+            for (int i = 0; i < 24; i++)
+            {
+                h.BodyCtrl.StepLocalPosture(
+                    new Vector3(0f, 0f, -1.6f),
+                    7.83f,
+                    0f,
+                    ThirdPersonStanceFlags.Prone,
+                    0.05f,
+                    isThirdPersonFreeRoam: false,
+                    isThirdPersonCombatStrafe: true);
+                anim.Update(0.05f);
+            }
+            yield return null;
+
+            Assert.That(anim.GetBool(CoopPlayerAnimatorParams.IsProne), Is.True);
+            Assert.That(anim.GetFloat("MoveY"), Is.LessThan(-0.15f));
+            Assert.That(ThirdPersonCameraDomain.DeltaAngleDegrees(h.Root.transform.eulerAngles.y, 0f), Is.EqualTo(0f).Within(0.01f));
+
+            // 5. Steady-state 0 B/frame GC across 60 consecutive backward/diagonal StepLocalPosture steps
+            h.BodyCtrl.StepLocalPosture(
+                -h.Root.transform.forward * 5.4f,
+                7.83f,
+                0f,
+                ThirdPersonStanceFlags.None,
+                1f / 60f,
+                isThirdPersonFreeRoam: false,
+                isThirdPersonCombatStrafe: true);
+
+            long beforeGc = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 60; i++)
+            {
+                Vector3 vel = (i % 2 == 0) ? (-h.Root.transform.forward * 5.4f) : backLeftVel;
+                h.BodyCtrl.StepLocalPosture(
+                    vel,
+                    7.83f,
+                    0f,
+                    ThirdPersonStanceFlags.None,
+                    1f / 60f,
+                    isThirdPersonFreeRoam: false,
+                    isThirdPersonCombatStrafe: true);
+            }
+            long afterGc = GC.GetAllocatedBytesForCurrentThread();
+            Assert.That(afterGc - beforeGc, Is.EqualTo(0L),
+                "60 consecutive 3P backward/diagonal posture updates must allocate 0 bytes.");
+#else
+            yield return null;
+#endif
+        }
+
+        private static void AssertAnimatorClipContains(Animator anim, int layerIndex, string substring, string message)
+        {
+            AnimatorClipInfo[] clips = anim.GetCurrentAnimatorClipInfo(layerIndex);
+            bool found = false;
+            for (int i = 0; i < clips.Length; i++)
+            {
+                AnimationClip clip = clips[i].clip;
+                if (clip != null && clip.name.IndexOf(substring, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    found = true;
+                    break;
+                }
+            }
+            Assert.That(found, Is.True, message);
         }
 
 #if UNITY_EDITOR

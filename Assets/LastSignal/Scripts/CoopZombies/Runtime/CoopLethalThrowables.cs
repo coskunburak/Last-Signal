@@ -344,13 +344,20 @@ namespace LastSignal.CoopZombies.Runtime
             if (!CoopGoreSettings.ReducedGoreEnabled)
             {
                 _vfxPool?.SpawnDismembermentBloodFountain(targetPos, dir, isHeadPop: killed);
-                CoopExpandingBloodDecalPool.EnsureInstance().SpawnGroundBloodSplatterCluster(
+                CoopArterialSprayPool.EnsureInstance().SpawnBallisticSprayBurst(
                     targetPos,
                     dir,
-                    killed ? 4 : 2,
-                    spreadRadiusM: 1.65f,
-                    VisceralBloodPersistenceDomain.ExplosiveFloorHoldSec,
-                    VisceralBloodPersistenceDomain.ExplosiveFloorFadeSec);
+                    killed ? 12 : 6,
+                    isCriticalOrSever: killed,
+                    holdSec: VisceralBloodPersistenceDomain.ExplosiveFloorHoldSec,
+                    fadeSec: VisceralBloodPersistenceDomain.ExplosiveFloorFadeSec);
+                CoopExpandingBloodDecalPool.EnsureInstance().ScheduleBallisticBloodSpray(
+                    targetPos,
+                    dir * 8.5f + Vector3.up * 1.4f,
+                    rayCount: killed ? 4 : 2,
+                    severity01: killed ? 1.0f : 0.72f,
+                    holdDurationSec: VisceralBloodPersistenceDomain.ExplosiveFloorHoldSec,
+                    fadeDurationSec: VisceralBloodPersistenceDomain.ExplosiveFloorFadeSec);
             }
         }
 

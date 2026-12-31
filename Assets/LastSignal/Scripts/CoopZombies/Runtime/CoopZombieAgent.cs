@@ -273,6 +273,9 @@ namespace LastSignal.CoopZombies.Runtime
         private bool _deferredDeathIsMelee;
         private float _deferredDeathDistToAttacker;
         private bool _deferredDeathWasHeadPopped;
+        private CoopZombieBleedTrailEmitter _bleedTrailEmitter;
+
+        public CoopZombieBleedTrailEmitter BleedTrailEmitter => _bleedTrailEmitter;
 
         private void Awake()
         {
@@ -547,6 +550,7 @@ namespace LastSignal.CoopZombies.Runtime
             _eyeGlowController.ConfigureForArchetype(archetype, eyeMult);
             _eyeGlowController.ResetForRespawn();
             _kineticMechanics.Reset();
+            EnsureBleedTrailEmitter().ResetTrail(transform.position);
 
             _externalDriver?.InitializeSpawn(entityId, archetype, MaxHealth, MoveSpeed, transform.position);
 
@@ -645,6 +649,7 @@ namespace LastSignal.CoopZombies.Runtime
             _regionalRagdollController?.ResetForPool();
             _crawlerTransition?.ResetForPool();
             _dismembermentNetSync?.ResetForPool();
+            EnsureBleedTrailEmitter().ResetTrail(spawnPosition);
             _externalDriver?.InitializeSpawn(entityId, archetype, MaxHealth, MoveSpeed, spawnPosition);
         }
 
@@ -1100,6 +1105,7 @@ namespace LastSignal.CoopZombies.Runtime
                     float blend = Mathf.Min(1f, dt * 15f);
                     transform.position = Vector3.Lerp(transform.position, _remoteTargetPos, blend);
                     transform.rotation = Quaternion.Slerp(transform.rotation, Quaternion.Euler(0f, _remoteTargetYaw, 0f), blend);
+                    TickBleedTrail(dt);
                 }
                 return;
             }
@@ -1221,6 +1227,7 @@ namespace LastSignal.CoopZombies.Runtime
 
             _archetypeBehaviors?.TickFrameUpdate(dt);
             _bossController?.TickFrameUpdate(dt);
+            TickBleedTrail(dt);
         }
 
         private void TickBarricadeStateOnSlice(float sliceDt, float effectiveSpeed)
@@ -1889,12 +1896,14 @@ namespace LastSignal.CoopZombies.Runtime
             int amount,
             CoopPlayerController attacker,
             float staggerSeconds = 0f,
-            Vector3 shoveDirection = default)
+            Vector3 shoveDirection = default,
+            HitZoneKind hitZone = HitZoneKind.Torso)
         {
+            bool isHeadMelee = hitZone == HitZoneKind.Head || hitZone == HitZoneKind.BossNodule;
             CommitDamageInternal(
                 amount,
-                HitZoneKind.Torso,
-                isHeadshot: false,
+                hitZone,
+                isHeadshot: isHeadMelee,
                 isMelee: true,
                 AmmoModType.None,
                 attacker,
@@ -2011,11 +2020,40 @@ namespace LastSignal.CoopZombies.Runtime
                 _eyeGlowController?.TriggerDeathExtinguish(CoopZombieEyeGlowController.DefaultDeathFadeSeconds);
                 _archetypeBehaviors?.OnOwnerDied();
                 _bossController?.OnOwnerDied();
+                if (!CoopGoreSettings.ReducedGoreEnabled)
+                {
+                    Transform woundTr = _organicDismembermentController != null
+                        ? (_organicDismembermentController.GetBoneTransform(LimbZone.Head) ?? transform)
+                        : transform;
+                    CoopArterialSprayPool.EnsureInstance().AcquireArterialFountain(
+                        woundTr,
+                        position + Vector3.up * 0.75f,
+                        Vector3.down * 0.5f + transform.forward * 0.5f,
+                        reducedGoreOverride: false,
+                        durationOverrideSec: 2.60f,
+                        isCorpseWoundBleed: true);
+                }
             }
             if ((DismemberMask & DismemberFlags.Head) != 0)
                 _eyeGlowController?.SetHeadPopped(true);
 
             _externalDriver?.ApplyRemoteSnapshot(position, yawDegrees, animState, dismemberMask, healthRatio, reducedGore);
+        }
+
+        private CoopZombieBleedTrailEmitter EnsureBleedTrailEmitter()
+        {
+            if (_bleedTrailEmitter == null)
+                _bleedTrailEmitter = GetComponent<CoopZombieBleedTrailEmitter>() ?? gameObject.AddComponent<CoopZombieBleedTrailEmitter>();
+            return _bleedTrailEmitter;
+        }
+
+        private void TickBleedTrail(float dt)
+        {
+            if (_bleedTrailEmitter == null)
+                return;
+
+            float hpRatio = MaxHealth > 0f ? CurrentHealth / MaxHealth : 1f;
+            _bleedTrailEmitter.StepTrail(transform.position, dt, hpRatio, IsDead, IsCrawler, DismemberMask);
         }
 
         public void NotifyDespawning()
@@ -2049,6 +2087,7 @@ namespace LastSignal.CoopZombies.Runtime
             _electroStunTimer = 0f;
             if (_electroStunVisualActive)
                 ApplyElectroStunVisual(false);
+            _bleedTrailEmitter?.ResetTrail(transform.position);
             IsDead = true;
             DisableAllHitboxColliders();
             if (gameObject.activeSelf)
@@ -2132,6 +2171,7 @@ namespace LastSignal.CoopZombies.Runtime
             _lastAttackTokenDenied = false;
             AttackTokensDeniedCount = 0;
             _dismemberState.Reset(Archetype, MaxHealth);
+            _bleedTrailEmitter?.ResetTrail(transform.position);
 
             transform.localRotation = Quaternion.identity;
             transform.localScale = Vector3.one;
@@ -2229,11 +2269,14 @@ namespace LastSignal.CoopZombies.Runtime
             if (_slowTimer > 0f && _cryoShatterBonus > 0f)
                 amount *= (1.0f + _cryoShatterBonus);
 
+            bool canKillZone = CoopDismembermentState.CanZoneCauseBrainDeath(effectiveDismemberZone, Archetype);
             bool externalKilled = false;
             if (notifyExternalBinder && _externalBinder != null)
             {
                 _externalBinder.NotifyDamageCommitted(amount, effectiveDismemberZone, isHeadshot, isMelee, ammoMod, attacker, out externalKilled);
             }
+            if (!canKillZone)
+                externalKilled = false;
 
             float dismemberDamage = externalKilled ? Mathf.Max(amount, _dismemberState.CurrentHealth) : amount;
             outcome = _dismemberState.ApplyHit(effectiveDismemberZone, dismemberDamage, armorMitigated, wasHowlerTelegraphing);
@@ -2311,7 +2354,7 @@ namespace LastSignal.CoopZombies.Runtime
             if (IsHostAuthority && outcome.LimbSevered)
                 _match?.NotifyHostZombieLimbSevered(this, in outcome, effectiveHitPoint, effectiveHitDir);
 
-            bool isLethal = outcome.Killed || CurrentHealth <= 0f || externalKilled;
+            bool isLethal = outcome.Killed || (canKillZone && (CurrentHealth <= 0f || externalKilled));
 
             EnsureOrganicDismembermentController();
             EnsureGore02Controllers();
@@ -2326,7 +2369,7 @@ namespace LastSignal.CoopZombies.Runtime
                 baseDismemberEnergy,
                 attackerDist,
                 weaponEffectiveRange,
-                allowFatalHeadObliteration: isLethal || outcome.HeadPopped);
+                allowFatalHeadObliteration: isLethal && (effectiveDismemberZone == HitZoneKind.Head || outcome.HeadPopped));
 
             BallisticKillRagdollPlan killPlan = default;
             Domain.DismembermentMask totalNewlySevered = organicResult.NewlySeveredFlags;
@@ -2409,6 +2452,12 @@ namespace LastSignal.CoopZombies.Runtime
                 CoopCameraDynamicsPresenter camDynamics = isLocalGoreShooter ? attacker.CameraDynamics : null;
                 Camera fallbackCam = isLocalGoreShooter ? attacker.ViewCamera : null;
                 Transform stumpTr = _organicDismembermentController.GetAttachedStumpTransform(organicZone);
+                if (stumpTr == null)
+                {
+                    stumpTr = _organicDismembermentController.GetBoneTransform(organicZone)
+                        ?? _organicDismembermentController.GetBoneTransform(LimbZone.Head)
+                        ?? _organicDismembermentController.GetBoneTransform(LimbZone.Torso);
+                }
 
                 CoopExplosiveGoreOrchestrator.EnsureInstance().ExecuteExplosiveKill(
                     bo6Type,
@@ -2428,6 +2477,29 @@ namespace LastSignal.CoopZombies.Runtime
                     scorePoints: isHeadObliterated ? 115 : (isLimbSevered ? 100 : 90),
                     distanceMeters: attackerDist);
 
+                if (!CoopGoreSettings.ReducedGoreEnabled && totalNewlySevered != Domain.DismembermentMask.None)
+                {
+                    int extraFountains = 0;
+                    CoopArterialSprayPool sprayPool = CoopArterialSprayPool.EnsureInstance();
+                    for (int z = 0; z < 7 && extraFountains < 3; z++)
+                    {
+                        LimbZone extraZone = (LimbZone)z;
+                        if (extraZone == organicZone)
+                            continue;
+                        Transform extraStump = _organicDismembermentController.GetAttachedStumpTransform(extraZone);
+                        if (extraStump != null && extraStump.gameObject.activeInHierarchy)
+                        {
+                            sprayPool.AcquireArterialFountain(
+                                extraStump,
+                                extraStump.position,
+                                effectiveHitDir,
+                                reducedGoreOverride: false,
+                                durationOverrideSec: 3.80f);
+                            extraFountains++;
+                        }
+                    }
+                }
+
                 if (_organicDismembermentController.CurrentMask != Domain.DismembermentMask.None)
                     _regionalRagdollController?.DisableSeveredBonePhysics(_organicDismembermentController.CurrentMask);
 
@@ -2442,18 +2514,17 @@ namespace LastSignal.CoopZombies.Runtime
             }
             else if (!CoopGoreSettings.ReducedGoreEnabled)
             {
-                bool heavyOrCloseHit = isMelee
+                bool heavyHit = isMelee
                     || isHeadshot
                     || attackerDist < 3.5f
                     || (MaxHealth > 0f && amount >= MaxHealth * 0.35f);
-                if (heavyOrCloseHit)
-                {
-                    CoopExpandingBloodDecalPool.EnsureInstance().SpawnGroundBloodSplatterCluster(
-                        effectiveHitPoint,
-                        effectiveHitDir,
-                        isMelee ? 2 : 1,
-                        spreadRadiusM: 0.75f);
-                }
+
+                CoopExpandingBloodDecalPool.EnsureInstance();
+                CoopArterialSprayPool.EnsureInstance().SpawnBallisticSprayBurst(
+                    effectiveHitPoint,
+                    effectiveHitDir,
+                    heavyHit ? 4 : 2,
+                    isCriticalOrSever: false);
             }
             _hitReactionPresenter = _hitReactionPresenter != null ? _hitReactionPresenter : (GetComponent<CoopZombieHitReactionPresenter>() ?? gameObject.AddComponent<CoopZombieHitReactionPresenter>());
             ZombieHitReactionPlan reactionPlan = _hitReactionPresenter.HandleDamageImpact(
@@ -2502,6 +2573,27 @@ namespace LastSignal.CoopZombies.Runtime
                     _archetypeBehaviors?.OnHeadshotInterrupt();
                 IsDead = true;
                 killed = true;
+                if (!CoopGoreSettings.ReducedGoreEnabled)
+                {
+                    bool hadDismemberSpurt = _organicDismembermentController != null
+                        && _organicDismembermentController.CurrentMask != Domain.DismembermentMask.None;
+                    if (!hadDismemberSpurt)
+                    {
+                        Transform woundTr = _organicDismembermentController != null
+                            ? (_organicDismembermentController.GetBoneTransform(LimbZone.Head) ?? transform)
+                            : transform;
+                        Vector3 bleedDir = (effectiveHitDir + Vector3.down * 0.35f).sqrMagnitude > 0.0001f
+                            ? (effectiveHitDir + Vector3.down * 0.35f).normalized
+                            : Vector3.forward;
+                        CoopArterialSprayPool.EnsureInstance().AcquireArterialFountain(
+                            woundTr,
+                            transform.position + Vector3.up * 0.85f,
+                            bleedDir,
+                            reducedGoreOverride: false,
+                            durationOverrideSec: 2.80f,
+                            isCorpseWoundBleed: true);
+                    }
+                }
                 _electroStunTimer = 0f;
                 if (_electroStunVisualActive)
                     ApplyElectroStunVisual(false);
@@ -2894,6 +2986,10 @@ namespace LastSignal.CoopZombies.Runtime
             bool isPointBlankOverkill = blastEval.IsFatalOverkill
                 && blastEval.NormalizedProximity >= 0.65f
                 && Archetype != ZombieArchetype.SignalHusk;
+            bool obliteratesHead = (blastEval.SeverMask & DismembermentMask.HeadObliterated) != 0 || isPointBlankOverkill;
+            if (obliteratesHead && Archetype != ZombieArchetype.SignalHusk)
+                targetHitZone = HitZoneKind.Head;
+
             int appliedDmg = isPointBlankOverkill
                 ? Mathf.Max(Mathf.RoundToInt(blastEval.Damage), Mathf.CeilToInt(CurrentHealth + 50f))
                 : Mathf.Max(1, Mathf.RoundToInt(blastEval.Damage));
@@ -3024,6 +3120,8 @@ namespace LastSignal.CoopZombies.Runtime
             }
             else
             {
+                if ((_organicDismembermentController.CurrentMask & (DismembermentMask.LeftLeg | DismembermentMask.RightLeg)) != 0)
+                    ApplyOrganicCrawlerTransition();
                 var pushVel = new Vector3(launchVel.x, 0f, launchVel.z) * 0.72f;
                 if (pushVel.sqrMagnitude > 0.04f)
                 {

@@ -407,7 +407,15 @@ namespace LastSignal.CoopZombies.Runtime
                     z.ForceStagger(staggerSecs);
 
                 if (damage > 0)
-                    z.ApplyDamage(damage, HitZoneKind.Torso, isHeadshot: false, AmmoModType.ArcChain, localPlayer);
+                {
+                    bool headArc = z.Archetype != ZombieArchetype.SignalHusk;
+                    z.ApplyDamage(
+                        damage,
+                        headArc ? HitZoneKind.Head : HitZoneKind.Torso,
+                        isHeadshot: headArc,
+                        AmmoModType.ArcChain,
+                        localPlayer);
+                }
             }
         }
 

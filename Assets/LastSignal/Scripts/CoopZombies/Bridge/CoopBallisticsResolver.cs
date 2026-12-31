@@ -16,10 +16,12 @@ namespace LastSignal.CoopZombies.Bridge
         private readonly RaycastHit[] _hitBuffer = new RaycastHit[16];
         private readonly int[] _hitEntityIds = new int[8];
         private readonly BallisticHitResult[] _pelletResults = new BallisticHitResult[16];
+        private readonly BallisticEnvironmentHit[] _environmentHits = new BallisticEnvironmentHit[16];
 
         public Vector3 LastShotEndPoint { get; private set; }
         public Vector3 LastShotEndNormal { get; private set; }
         public bool LastShotHitEnvironment { get; private set; }
+        public int LastEnvironmentHitCount { get; private set; }
         public CoopZombieAgent LastPrimaryHitAgent { get; private set; }
 
         public BallisticHitResult GetResult(int index)
@@ -27,6 +29,13 @@ namespace LastSignal.CoopZombies.Bridge
             if ((uint)index >= (uint)_pelletResults.Length)
                 return default;
             return _pelletResults[index];
+        }
+
+        public BallisticEnvironmentHit GetEnvironmentHit(int index)
+        {
+            if ((uint)index >= (uint)LastEnvironmentHitCount || (uint)index >= (uint)_environmentHits.Length)
+                return default;
+            return _environmentHits[index];
         }
 
         public void ResolveShot(
@@ -84,6 +93,7 @@ namespace LastSignal.CoopZombies.Bridge
             BuildBasis(forward, out Vector3 right, out Vector3 up);
 
             LastShotHitEnvironment = false;
+            LastEnvironmentHitCount = 0;
             LastPrimaryHitAgent = null;
             LastShotEndPoint = eyeOrigin + forward * spec.MaxRangeMeters;
             LastShotEndNormal = -forward;
@@ -107,7 +117,10 @@ namespace LastSignal.CoopZombies.Bridge
                 }
 
                 ResolveSinglePellet(
+                    p,
                     shotId,
+                    spec.WeaponId,
+                    overclockTier,
                     eyeOrigin,
                     pelletDir,
                     spec.MaxRangeMeters,
@@ -124,7 +137,10 @@ namespace LastSignal.CoopZombies.Bridge
         }
 
         private void ResolveSinglePellet(
+            int pelletIndex,
             uint shotId,
+            WeaponId weaponId,
+            OverclockTier overclockTier,
             Vector3 eyeOrigin,
             Vector3 pelletDir,
             float maxRangeMeters,
@@ -232,6 +248,28 @@ namespace LastSignal.CoopZombies.Bridge
                 // Hit solid non-damageable geometry. Ignore geometry closer than Swarm Grace if Pass 1 already hit a close zombie.
                 if (recordedEntityCount > 0 && hit.distance <= SwarmGraceDistance)
                     continue;
+
+                if (LastEnvironmentHitCount < _environmentHits.Length)
+                {
+                    float dot = Vector3.Dot(pelletDir, hit.normal);
+                    float grazingDeg = BallisticMaterialPhysicsDomain.ComputeGrazingAngleDegrees(dot);
+                    BallisticSurfaceKind surface = CoopBallisticSurfaceTag.Resolve(hit.collider);
+                    _environmentHits[LastEnvironmentHitCount++] = new BallisticEnvironmentHit(
+                        pelletIndex,
+                        shotId,
+                        weaponId,
+                        overclockTier,
+                        ammoMod,
+                        hit.point,
+                        hit.normal,
+                        pelletDir,
+                        hit.distance,
+                        grazingDeg,
+                        surface,
+                        recordedEntityCount > 0,
+                        hit.collider,
+                        hit.collider != null ? hit.collider.attachedRigidbody : null);
+                }
 
                 LastShotEndPoint = hit.point;
                 LastShotEndNormal = hit.normal;

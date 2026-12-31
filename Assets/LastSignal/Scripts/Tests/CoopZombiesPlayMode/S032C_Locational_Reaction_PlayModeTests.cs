@@ -99,11 +99,11 @@ namespace LastSignal.CoopZombies.PlayModeTests
 
             bool killed = zombie.ApplyDamage(
                 amount: 250,
-                hitZone: HitZoneKind.Torso,
-                isHeadshot: false,
+                hitZone: HitZoneKind.Head,
+                isHeadshot: true,
                 ammoMod: AmmoModType.None,
                 attacker: null,
-                hitPoint: zombie.BodyWorldCenter,
+                hitPoint: zombie.HeadWorldCenter,
                 hitDirection: Vector3.forward,
                 out DismemberHitOutcome outcome);
 

@@ -153,39 +153,72 @@ namespace LastSignal.CoopZombies.Runtime
                 var main = ps.main;
                 main.playOnAwake = false;
                 main.loop = false;
-                main.duration = 0.62f;
-                main.startLifetime = new ParticleSystem.MinMaxCurve(0.32f, 0.60f);
-                main.startSpeed = new ParticleSystem.MinMaxCurve(1.6f, 4.4f);
-                main.startSize = new ParticleSystem.MinMaxCurve(0.16f, 0.42f);
+                main.duration = 0.85f;
+                main.startLifetime = new ParticleSystem.MinMaxCurve(1.75f, 2.75f);
+                main.startSpeed = new ParticleSystem.MinMaxCurve(2.4f, 5.8f);
+                main.startSize = new ParticleSystem.MinMaxCurve(0.09f, 0.22f);
                 main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-                main.gravityModifier = 0.85f;
-                main.maxParticles = 48;
+                main.gravityModifier = 1.65f;
+                main.maxParticles = 96;
                 main.simulationSpace = ParticleSystemSimulationSpace.World;
                 main.startColor = new ParticleSystem.MinMaxGradient(
-                    new Color(0.68f, 0.58f, 0.58f, 0.82f),
-                    new Color(0.98f, 0.90f, 0.90f, 0.92f));
+                    new Color(0.68f, 0.58f, 0.58f, 0.90f),
+                    new Color(1.00f, 0.92f, 0.92f, 0.96f));
 
                 var emission = ps.emission;
                 emission.enabled = true;
                 emission.rateOverTime = 0f;
                 emission.SetBursts(new[]
                 {
-                    new ParticleSystem.Burst(0f, 20),
-                    new ParticleSystem.Burst(0.035f, 12)
+                    new ParticleSystem.Burst(0f, 34),
+                    new ParticleSystem.Burst(0.04f, 24),
+                    new ParticleSystem.Burst(0.09f, 16)
                 });
 
                 var shape = ps.shape;
                 shape.enabled = true;
                 shape.shapeType = ParticleSystemShapeType.Sphere;
-                shape.radius = 0.20f;
+                shape.radius = 0.18f;
+
+                var colOverLife = ps.colorOverLifetime;
+                colOverLife.enabled = true;
+                var alphaGrad = new Gradient();
+                alphaGrad.SetKeys(
+                    new[]
+                    {
+                        new GradientColorKey(Color.white, 0f),
+                        new GradientColorKey(Color.white, 1f)
+                    },
+                    new[]
+                    {
+                        new GradientAlphaKey(1f, 0f),
+                        new GradientAlphaKey(1f, 0.90f),
+                        new GradientAlphaKey(0f, 1f)
+                    });
+                colOverLife.color = new ParticleSystem.MinMaxGradient(alphaGrad);
+
+                int worldMask = ~((1 << 2) | (1 << 8) | (1 << 9) | (1 << 29) | (1 << 30) | (1 << 31));
+                var relay = go.AddComponent<CoopPhysicsBloodCollisionRelay>();
+                relay.Configure(
+                    ps,
+                    worldMask,
+                    volumeAreaPerHitM2: 0.022f,
+                    dropletSizeScale: 0.85f,
+                    minImpactIntervalSec: 0.008f,
+                    preferAnimatedWallDrip: true,
+                    bounce: 0.015f,
+                    dampen: 0.94f,
+                    lifetimeLoss: 0.84f);
 
                 CoopBloodAssetLibrary.ConfigureTextureSheet4x4(ps);
-                CoopBloodAssetLibrary.ApplyAirDrag(ps, 2.0f, 0.22f);
-                CoopBloodAssetLibrary.ApplyOrganicSizeOverLifetime(ps, 0.72f);
+                CoopBloodAssetLibrary.ApplyAirDrag(ps, 3.8f, 0.14f);
+                CoopBloodAssetLibrary.ApplyOrganicSizeOverLifetime(ps, 0.76f);
 
                 var psr = go.GetComponent<ParticleSystemRenderer>();
                 psr.sharedMaterial = _mistMat;
-                psr.renderMode = ParticleSystemRenderMode.Billboard;
+                psr.renderMode = ParticleSystemRenderMode.Stretch;
+                psr.velocityScale = 0.055f;
+                psr.lengthScale = 2.35f;
                 psr.shadowCastingMode = ShadowCastingMode.Off;
                 psr.receiveShadows = false;
 
@@ -318,12 +351,22 @@ namespace LastSignal.CoopZombies.Runtime
                 eyeGlowController.SetHeadPopped(true);
             }
 
-            // Wave 0 (0ms): Hydrostatic mist + 3-tier ballistic gibs + asymmetric ragdoll torque
+            // Wave 0 (0ms): Hydrostatic mist + 3-tier ballistic gibs + real physics blood droplets + ragdoll torque
             if (!reducedGore)
             {
                 SpawnHydrostaticMist(impactWorldPos);
                 if (isCrit)
                     SpawnHydrostaticMist(impactWorldPos + new Vector3(0.22f, 0.14f, -0.18f));
+
+                BloodSplatterEventKind wave0Kind = MapFeedbackTypeToSplatterKind(feedbackType);
+                FloorBloodPersistencePlan wave0Plan = VisceralBloodPersistenceDomain.EvaluateFloorPersistence(wave0Kind, reducedGore: false);
+                CoopArterialSprayPool.EnsureInstance().SpawnBallisticSprayBurst(
+                    impactWorldPos,
+                    bulletDirWorld,
+                    packetCount: isCrit ? 14 : (isLimbSever ? 12 : 8),
+                    isCriticalOrSever: isCrit || isLimbSever,
+                    holdSec: wave0Plan.HoldDurationSec,
+                    fadeSec: wave0Plan.FadeDurationSec);
 
                 if (isCrit || isLimbSever)
                 {
@@ -366,24 +409,21 @@ namespace LastSignal.CoopZombies.Runtime
             }
 
             // Wave 1 (+16ms) & Wave 2 (+150ms) across all kills (amplified for crits/overkills/severs)
-            if (isCrit || isLimbSever)
-            {
-                QueueWave(
-                    GoreWaveKind.ArterialAndWallDecal,
-                    feedbackType,
-                    Wave1ArterialDelaySec,
-                    stumpTransform,
-                    impactWorldPos,
-                    corpseWorldPos,
-                    bulletDirWorld,
-                    isCrit);
-            }
+            QueueWave(
+                GoreWaveKind.ArterialAndWallDecal,
+                feedbackType,
+                Wave1ArterialDelaySec,
+                stumpTransform,
+                impactWorldPos,
+                corpseWorldPos,
+                bulletDirWorld,
+                isCrit);
 
             QueueWave(
                 GoreWaveKind.ExpandingFloorPool,
                 feedbackType,
                 Wave2FloorPoolDelaySec,
-                null,
+                stumpTransform,
                 impactWorldPos,
                 corpseWorldPos,
                 bulletDirWorld,
@@ -449,19 +489,34 @@ namespace LastSignal.CoopZombies.Runtime
                     ? wave.StumpTransform
                     : null;
 
+                bool isSeverOrCrit = wave.FeedbackType == KillFeedbackType.CriticalHeadKill
+                    || wave.FeedbackType == KillFeedbackType.ExplosiveOverkill
+                    || wave.FeedbackType == KillFeedbackType.LimbSeverKill;
+
                 CoopArterialSprayPool.EnsureInstance().AcquireArterialFountain(
                     validStump,
                     wave.ImpactWorldPos,
                     wave.BulletDirWorld,
-                    reducedGoreOverride: reducedGore);
+                    reducedGoreOverride: reducedGore,
+                    durationOverrideSec: isSeverOrCrit ? 4.20f : 2.20f);
 
-                if (!reducedGore)
+                if (!reducedGore && CoopExpandingBloodDecalPool.Instance != null)
                 {
-                    CoopExpandingBloodDecalPool.EnsureInstance().ProjectWallExitSplatter(
+                    Vector3 exitDir = wave.BulletDirWorld.sqrMagnitude > 0.0001f
+                        ? wave.BulletDirWorld.normalized
+                        : Vector3.forward;
+                    Vector3 exitVel = exitDir * (wave.IsCritical ? 9.4f : 7.0f)
+                        + Vector3.up * (wave.IsCritical ? 1.05f : 0.60f);
+                    CoopExpandingBloodDecalPool.Instance.ScheduleBallisticBloodSpray(
                         wave.ImpactWorldPos,
-                        wave.BulletDirWorld,
-                        wave.IsCritical ? 1.25f : 0.90f);
+                        exitVel,
+                        rayCount: wave.IsCritical ? 4 : 2,
+                        severity01: wave.FeedbackType == KillFeedbackType.ExplosiveOverkill ? 1.0f : (wave.IsCritical ? 0.85f : 0.65f),
+                        seed: NextSeed(),
+                        isCastOffArc: wave.FeedbackType == KillFeedbackType.LimbSeverKill,
+                        isShotgunOrExplosive: wave.FeedbackType == KillFeedbackType.ExplosiveOverkill || wave.IsCritical);
                 }
+
                 TotalWave1Executed++;
             }
             else if (wave.Kind == GoreWaveKind.ExpandingFloorPool)
@@ -470,38 +525,19 @@ namespace LastSignal.CoopZombies.Runtime
                 {
                     BloodSplatterEventKind eventKind = MapFeedbackTypeToSplatterKind(wave.FeedbackType);
                     FloorBloodPersistencePlan floorPlan = VisceralBloodPersistenceDomain.EvaluateFloorPersistence(eventKind, reducedGore: false);
-                    CoopExpandingBloodDecalPool decalPool = CoopExpandingBloodDecalPool.EnsureInstance();
+                    Transform validStump = (wave.StumpTransform != null && wave.StumpTransform.gameObject.activeInHierarchy)
+                        ? wave.StumpTransform
+                        : null;
+                    Vector3 drainOrigin = validStump != null ? validStump.position : wave.ImpactWorldPos;
+                    Vector3 drainDir = (Vector3.down * 0.65f + (wave.BulletDirWorld.sqrMagnitude > 0.0001f ? wave.BulletDirWorld.normalized * 0.35f : Vector3.forward * 0.35f)).normalized;
 
-                    decalPool.SpawnExpandingFloorPool(
-                        wave.CorpseWorldPos,
-                        floorPlan.InitialRadiusM,
-                        floorPlan.MaxRadiusM,
-                        floorPlan.ExpandDurationSec,
-                        floorPlan.HoldDurationSec,
-                        floorPlan.FadeDurationSec);
-
-                    if (floorPlan.DripSubSplatterCount > 0)
-                    {
-                        decalPool.SpawnGroundBloodSplatterCluster(
-                            wave.CorpseWorldPos,
-                            wave.BulletDirWorld,
-                            floorPlan.DripSubSplatterCount,
-                            spreadRadiusM: wave.IsCritical ? 1.55f : 1.05f,
-                            holdDurationSec: floorPlan.HoldDurationSec,
-                            fadeDurationSec: floorPlan.FadeDurationSec);
-                    }
-
-                    if (wave.IsCritical)
-                    {
-                        Vector3 exitDir = wave.BulletDirWorld.sqrMagnitude > 0.0001f ? wave.BulletDirWorld.normalized : Vector3.forward;
-                        decalPool.SpawnGroundBloodSplatterCluster(
-                            wave.ImpactWorldPos + exitDir * 0.90f,
-                            exitDir,
-                            dropletCount: 3,
-                            spreadRadiusM: 1.35f,
-                            holdDurationSec: floorPlan.HoldDurationSec,
-                            fadeDurationSec: floorPlan.FadeDurationSec);
-                    }
+                    CoopArterialSprayPool.EnsureInstance().SpawnBallisticSprayBurst(
+                        drainOrigin,
+                        drainDir,
+                        packetCount: wave.IsCritical ? 10 : 6,
+                        isCriticalOrSever: wave.IsCritical,
+                        holdSec: floorPlan.HoldDurationSec,
+                        fadeSec: floorPlan.FadeDurationSec);
                 }
                 TotalWave2Executed++;
             }

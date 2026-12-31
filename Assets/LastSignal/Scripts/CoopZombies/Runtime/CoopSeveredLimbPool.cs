@@ -57,6 +57,8 @@ namespace LastSignal.CoopZombies.Runtime
             public Vector3 AngularVelocity;
             public float HalfHeight;
             public float AgeSec;
+            public float DripTimerSec;
+            public int DripsEmitted;
             public bool Settled;
         }
 
@@ -148,6 +150,8 @@ namespace LastSignal.CoopZombies.Runtime
                 slot.Velocity = Vector3.zero;
                 slot.AngularVelocity = Vector3.zero;
                 slot.AgeSec = 0f;
+                slot.DripTimerSec = 0f;
+                slot.DripsEmitted = 0;
                 slot.Settled = false;
                 if (slot.Body != null)
                 {
@@ -277,6 +281,8 @@ namespace LastSignal.CoopZombies.Runtime
                 360f * clampedImpulse,
                 -220f * lateralSign * clampedImpulse);
             slot.AgeSec = 0f;
+            slot.DripTimerSec = 0f;
+            slot.DripsEmitted = 0;
             slot.Settled = false;
             LastSpawnedVelocity = slot.Velocity;
 
@@ -308,6 +314,12 @@ namespace LastSignal.CoopZombies.Runtime
                 slot.Body.angularVelocity = slot.AngularVelocity * Mathf.Deg2Rad;
                 slot.Body.WakeUp();
             }
+
+            CoopArterialSprayPool.Instance?.SpawnBallisticSprayBurst(
+                worldPos,
+                slot.Velocity,
+                packetCount: 10,
+                isCriticalOrSever: true);
 
             spawnedRoot = slot.Root;
             return true;
@@ -408,6 +420,26 @@ namespace LastSignal.CoopZombies.Runtime
                         continue;
 
                     slot.AgeSec += clampedDt;
+                    if (!CoopGoreSettings.ReducedGoreEnabled && slot.AgeSec < 2.2f && slot.DripsEmitted < 16)
+                    {
+                        slot.DripTimerSec += clampedDt;
+                        while (slot.DripTimerSec >= 0.08f && slot.DripsEmitted < 16)
+                        {
+                            slot.DripTimerSec -= 0.08f;
+                            slot.DripsEmitted++;
+                            CoopArterialSprayPool sprayPool = CoopArterialSprayPool.Instance;
+                            if (sprayPool != null)
+                            {
+                                Vector3 curVel = slot.Body != null ? slot.Body.linearVelocity : slot.Velocity;
+                                sprayPool.SpawnDrippingBloodPacket(
+                                    slot.Transform.position,
+                                    curVel * 0.55f + Vector3.down * 0.8f,
+                                    volumeAreaM2: 0.085f);
+                            }
+                        }
+                    }
+
+                    bool justSettled = false;
                     if (slot.Body != null && !slot.Body.isKinematic)
                     {
                         if (slot.AgeSec >= LimbMinSettleDelaySec &&
@@ -420,11 +452,26 @@ namespace LastSignal.CoopZombies.Runtime
                             slot.Body.useGravity = false;
                             slot.Body.Sleep();
                             slot.Settled = true;
+                            justSettled = true;
                         }
                     }
                     else
                     {
                         slot.Settled = true;
+                        justSettled = true;
+                    }
+
+                    if (justSettled && !CoopGoreSettings.ReducedGoreEnabled)
+                    {
+                        CoopArterialSprayPool sprayPool = CoopArterialSprayPool.Instance;
+                        if (sprayPool != null)
+                        {
+                            Vector3 settleOrigin = slot.Transform.position + Vector3.up * 0.08f;
+                            sprayPool.SpawnDrippingBloodPacket(settleOrigin + new Vector3(0.05f, 0f, 0f), Vector3.down * 1.4f, volumeAreaM2: 0.11f);
+                            sprayPool.SpawnDrippingBloodPacket(settleOrigin + new Vector3(-0.05f, 0f, 0.04f), Vector3.down * 1.4f, volumeAreaM2: 0.11f);
+                            sprayPool.SpawnDrippingBloodPacket(settleOrigin + new Vector3(0.02f, 0f, -0.05f), Vector3.down * 1.4f, volumeAreaM2: 0.11f);
+                            sprayPool.SpawnDrippingBloodPacket(settleOrigin + new Vector3(-0.04f, 0f, -0.04f), Vector3.down * 1.4f, volumeAreaM2: 0.11f);
+                        }
                     }
                 }
             }

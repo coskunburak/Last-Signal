@@ -54,6 +54,7 @@ Shader "LastSignal/UI/BlackOpsLensBlood"
 
             HLSLPROGRAM
             #pragma target 3.0
+            #pragma editor_sync_compilation
             #pragma vertex Vert
             #pragma fragment Frag
 

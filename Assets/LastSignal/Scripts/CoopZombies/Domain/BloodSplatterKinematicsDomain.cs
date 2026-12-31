@@ -46,7 +46,7 @@ namespace LastSignal.CoopZombies.Domain
         {
             PositionOffset = positionOffset.Sanitized();
             Velocity = velocity.Sanitized();
-            LifetimeSec = BloodSplatterKinematicsDomain.SanitizeClamp(lifetimeSec, 0.08f, 2.5f, 0.35f);
+            LifetimeSec = BloodSplatterKinematicsDomain.SanitizeClamp(lifetimeSec, 0.08f, 3.2f, 0.35f);
             SizeMeters = BloodSplatterKinematicsDomain.SanitizeClamp(sizeMeters, 0.015f, 0.55f, 0.08f);
             RotationRad = float.IsNaN(rotationRad) || float.IsInfinity(rotationRad) ? 0f : rotationRad;
             AngularVelocityRad = float.IsNaN(angularVelocityRad) || float.IsInfinity(angularVelocityRad) ? 0f : angularVelocityRad;
@@ -155,13 +155,13 @@ namespace LastSignal.CoopZombies.Domain
             switch (clampedSeverity)
             {
                 case 2:
-                    targetCount = 44;
+                    targetCount = 56;
                     break;
                 case 1:
-                    targetCount = 30;
+                    targetCount = 40;
                     break;
                 default:
-                    targetCount = 20;
+                    targetCount = 26;
                     break;
             }
 
@@ -228,7 +228,7 @@ namespace LastSignal.CoopZombies.Domain
                     spawnOffset = dir * (0.02f + uOffset * 0.06f);
                     role = (i & 1) == 0 ? BloodParticleRole.StreakingDrop : BloodParticleRole.SplashCard;
                     sizeMeters = 0.032f + uSize * uSize * 0.062f;
-                    lifetimeSec = 0.22f + uLife * 0.18f;
+                    lifetimeSec = 1.15f + uLife * 0.65f;
                     alpha = 0.78f + 0.16f * uTone;
                     tileIndex = role == BloodParticleRole.SplashCard ? tileRoll : 12 + tileRoll;
                 }
@@ -264,7 +264,7 @@ namespace LastSignal.CoopZombies.Domain
                         spawnOffset = primaryDir * (0.04f + uOffset * 0.14f);
                         // Power-law mist size kept controlled (0.14m .. 0.34m max, never huge blurry clouds)
                         sizeMeters = (0.14f + (uSize * 0.65f + uRad * 0.35f) * 0.18f) * (1.0f + clampedSeverity * 0.12f);
-                        lifetimeSec = 0.36f + uLife * 0.30f;
+                        lifetimeSec = 1.40f + uLife * 0.75f;
                         alpha = 0.42f + 0.24f * (1f - uSize);
                         tileIndex = 8 + tileRoll; // Row 3 in 4x4 atlas: fine mist puffs
                     }
@@ -277,7 +277,7 @@ namespace LastSignal.CoopZombies.Domain
                         spawnOffset = primaryDir * (0.03f + uOffset * 0.10f);
                         // Power-law organic splash card size (0.07m .. 0.24m)
                         sizeMeters = (0.075f + (uSize * uSize) * 0.165f) * (1.0f + clampedSeverity * 0.10f);
-                        lifetimeSec = 0.26f + uLife * 0.26f;
+                        lifetimeSec = 1.40f + uLife * 0.75f;
                         alpha = 0.78f + 0.18f * uTone;
                         tileIndex = (archetype == BloodBurstArchetype.ArterialWhipArc || archetype == BloodBurstArchetype.AsymmetricLateralShear)
                             ? (4 + tileRoll) // Row 2: whipped ribbons/jets
@@ -292,7 +292,7 @@ namespace LastSignal.CoopZombies.Domain
                         spawnOffset = primaryDir * (0.02f + uOffset * 0.08f);
                         // Crisp fast-moving droplets (0.032m .. 0.095m)
                         sizeMeters = 0.032f + (uSize * uSize) * 0.063f;
-                        lifetimeSec = 0.30f + uLife * 0.32f;
+                        lifetimeSec = 1.70f + uLife * 0.85f;
                         alpha = 0.86f + 0.12f * uTone;
                         tileIndex = (i & 1) == 0 ? (12 + tileRoll) : (4 + tileRoll);
                     }

@@ -3,12 +3,13 @@ using UnityEngine;
 namespace LastSignal.CoopZombies.Runtime
 {
     /// <summary>
-    /// Generates a deterministic 256x256 procedural tactical LED spotlight cookie
-    /// with a bright center hot-spot, subtle optic corona ring, and smooth zero-border edge falloff.
+    /// Generates a deterministic 512x512 procedural tactical LED spotlight cookie
+    /// with a multi-zone parabolic reflector profile, subtle bezel diffraction harmonics,
+    /// and a 2-pixel zero-bleed border.
     /// </summary>
     public static class CoopFlashlightCookieFactory
     {
-        public const int CookieResolution = 256;
+        public const int CookieResolution = 512;
         public const float HotCoreRadius = 0.28f;
         public const float CoronaRingRadius = 0.62f;
         public const float EdgeCutoffRadius = 0.96f;
@@ -22,29 +23,60 @@ namespace LastSignal.CoopZombies.Runtime
             if (r >= EdgeCutoffRadius)
                 return 0f;
 
-            float edgeT = r / EdgeCutoffRadius;
-            float baseSpill = 0.5f * (1f + Mathf.Cos(edgeT * Mathf.PI));
-            baseSpill = Mathf.Pow(Mathf.Clamp01(baseSpill), 1.35f);
+            float coreT = Mathf.Clamp01(r / 0.34f);
+            float hotCore = 0.60f * Mathf.Pow(0.5f * (1f + Mathf.Cos(coreT * Mathf.PI)), 1.55f);
 
-            float coreT = Mathf.Clamp01(r / 0.36f);
-            float hotCore = 0.80f * Mathf.Pow(0.5f * (1f + Mathf.Cos(coreT * Mathf.PI)), 1.55f);
+            float primaryCorona = EvaluateRingPulse(r, 0.34f, 0.09f, 0.12f);
 
-            float ringDelta = Mathf.Abs(r - CoronaRingRadius);
-            float corona = 0f;
-            if (ringDelta < 0.16f)
+            float spillT = Mathf.Clamp01(r / 0.94f);
+            float wideSpill = 0.62f * Mathf.Pow(0.5f * (1f + Mathf.Cos(spillT * Mathf.PI)), 0.75f);
+
+            float bezelRing = EvaluateRingPulse(r, 0.66f, 0.11f, 0.06f);
+
+            float outerFade = 1f;
+            if (r > 0.78f)
             {
-                float ringT = ringDelta / 0.16f;
-                corona = 0.03f * 0.5f * (1f + Mathf.Cos(ringT * Mathf.PI));
+                float f = Mathf.Clamp01((r - 0.78f) / (EdgeCutoffRadius - 0.78f));
+                outerFade = 0.5f * (1f + Mathf.Cos(f * Mathf.PI));
             }
 
-            float fadeOut = 1f;
-            if (r > 0.76f)
-            {
-                float f = (r - 0.76f) / (EdgeCutoffRadius - 0.76f);
-                fadeOut = 0.5f * (1f + Mathf.Cos(Mathf.Clamp01(f) * Mathf.PI));
-            }
+            return Mathf.Clamp01((hotCore + primaryCorona + wideSpill + bezelRing) * outerFade);
+        }
 
-            return Mathf.Clamp01((baseSpill * 0.56f + hotCore + corona) * fadeOut);
+        public static float EvaluateAngularLensModulation(float normalizedRadius, float angleRadians)
+        {
+            if (float.IsNaN(normalizedRadius) || float.IsInfinity(normalizedRadius)
+                || float.IsNaN(angleRadians) || float.IsInfinity(angleRadians))
+                return 1f;
+
+            float r = Mathf.Abs(normalizedRadius);
+            if (r <= 0.14f || r >= 0.94f)
+                return 1f;
+
+            float innerMask = SmoothRange(r, 0.14f, 0.32f);
+            float outerMask = 1f - SmoothRange(r, 0.78f, 0.94f);
+            float radialMask = innerMask * outerMask;
+
+            float harmonic =
+                0.55f * Mathf.Cos(angleRadians * 6f + 0.4f) +
+                0.30f * Mathf.Sin(angleRadians * 10f - 0.9f) +
+                0.15f * Mathf.Cos(angleRadians * 14f + 1.7f);
+
+            return 1f + harmonic * 0.035f * radialMask;
+        }
+
+        public static float EvaluatePixelIntensity(float nx, float ny)
+        {
+            if (float.IsNaN(nx) || float.IsInfinity(nx) || float.IsNaN(ny) || float.IsInfinity(ny))
+                return 0f;
+
+            float radius = Mathf.Sqrt(nx * nx + ny * ny);
+            float radial = EvaluateRadialIntensity(radius);
+            if (radial <= 0f)
+                return 0f;
+
+            float angle = Mathf.Atan2(ny, nx);
+            return Mathf.Clamp01(radial * EvaluateAngularLensModulation(radius, angle));
         }
 
         public static Texture2D CreateTacticalCookie()
@@ -65,12 +97,18 @@ namespace LastSignal.CoopZombies.Runtime
             {
                 float ny = y * invHalf - 1f;
                 int rowOffset = y * CookieResolution;
+                bool borderRow = y <= 1 || y >= CookieResolution - 2;
 
                 for (int x = 0; x < CookieResolution; x++)
                 {
+                    if (borderRow || x <= 1 || x >= CookieResolution - 2)
+                    {
+                        pixels[rowOffset + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
+
                     float nx = x * invHalf - 1f;
-                    float radius = Mathf.Sqrt(nx * nx + ny * ny);
-                    float intensity = EvaluateRadialIntensity(radius);
+                    float intensity = EvaluatePixelIntensity(nx, ny);
                     byte value = (byte)Mathf.RoundToInt(intensity * 255f);
                     pixels[rowOffset + x] = new Color32(value, value, value, value);
                 }
@@ -79,6 +117,25 @@ namespace LastSignal.CoopZombies.Runtime
             texture.SetPixels32(pixels);
             texture.Apply(updateMipmaps: false, makeNoLongerReadable: false);
             return texture;
+        }
+
+        private static float EvaluateRingPulse(float r, float center, float halfWidth, float amplitude)
+        {
+            float d = Mathf.Abs(r - center);
+            if (d >= halfWidth || halfWidth <= 0f)
+                return 0f;
+
+            float t = d / halfWidth;
+            return amplitude * 0.5f * (1f + Mathf.Cos(t * Mathf.PI));
+        }
+
+        private static float SmoothRange(float value, float edge0, float edge1)
+        {
+            if (edge1 <= edge0)
+                return value >= edge1 ? 1f : 0f;
+
+            float t = Mathf.Clamp01((value - edge0) / (edge1 - edge0));
+            return t * t * (3f - 2f * t);
         }
 
         public static void DestroyCookie(ref Texture2D cookie)

@@ -616,8 +616,8 @@ namespace LastSignal.CoopZombies.Runtime
                     TotalSlamImpacts++;
                     if (!CoopGoreSettings.ReducedGoreEnabled)
                     {
-                        CoopExpandingBloodDecalPool.EnsureInstance().SpawnGroundBloodSplatterCluster(
-                            chestRb.worldCenterOfMass, Vector3.down, dropletCount: 2, spreadRadiusM: 0.45f);
+                        CoopArterialSprayPool.EnsureInstance().SpawnBallisticSprayBurst(
+                            chestRb.worldCenterOfMass, Vector3.down, 5, isCriticalOrSever: false);
                         CoopGoreCrunchAudioController.Instance?.TriggerWetFloorPlop(chestRb.worldCenterOfMass, 0.72f);
                     }
                 }

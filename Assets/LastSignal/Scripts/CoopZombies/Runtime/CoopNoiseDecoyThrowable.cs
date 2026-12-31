@@ -462,11 +462,14 @@ namespace LastSignal.CoopZombies.Runtime
             bool armorMitigated = agent.Archetype == ZombieArchetype.ArmoredRiot;
             int effectiveDamage = armorMitigated ? Mathf.RoundToInt(rawDamage * 0.40f) : rawDamage;
 
+            bool closeBrainBlast = agent.Archetype != ZombieArchetype.SignalHusk
+                && Vector3.Distance(transform.position, agent.BodyWorldCenter) <= 2.5f;
+
             LastDetonationDamageCount++;
             bool killed = agent.ApplyDamage(
                 effectiveDamage,
-                HitZoneKind.Torso,
-                isHeadshot: false,
+                closeBrainBlast ? HitZoneKind.Head : HitZoneKind.Torso,
+                isHeadshot: closeBrainBlast,
                 AmmoModType.None,
                 attacker);
 

@@ -358,18 +358,29 @@ namespace LastSignal.CoopZombies.PlayModeTests
             Assert.That(runner.Bridge.AreSeveredBonesCollapsed, Is.True);
             Assert.That(runner.LeftLegBone.localScale, Is.EqualTo(Vector3.zero));
 
-            // Verify 5%-HP leg kill dies cleanly without 0-HP Crawler
+            // Verify 5%-HP leg hit severs leg into living Crawler at 1 HP without dying (Brain-Death Only)
             TestZombieRig lowHpShambler = CreateHybridS014Zombie(
                 "WP02_LowHpShambler", new Vector3(3f, 0f, 5f), ZombieArchetype.Shambler, 100f, match);
             lowHpShambler.Agent.ApplyDamage(95, HitZoneKind.Torso, isHeadshot: false, AmmoModType.None, attacker: null);
-            bool lowHpKilled = lowHpShambler.Agent.ApplyDamage(
+            bool legHitKilled = lowHpShambler.Agent.ApplyDamage(
                 50, HitZoneKind.RightLeg, isHeadshot: false, AmmoModType.None, attacker: null,
-                lowHpShambler.Hitboxes[HitZoneKind.RightLeg].transform.position, Vector3.forward, out DismemberHitOutcome lethalLeg);
+                lowHpShambler.Hitboxes[HitZoneKind.RightLeg].transform.position, Vector3.forward, out DismemberHitOutcome legOutcome);
 
-            Assert.That(lowHpKilled, Is.True);
-            Assert.That(lethalLeg.Killed, Is.True);
-            Assert.That(lethalLeg.ConvertedToCrawler, Is.False);
-            Assert.That(lethalLeg.IsCrawler, Is.False);
+            Assert.That(legHitKilled, Is.False);
+            Assert.That(legOutcome.Killed, Is.False);
+            Assert.That(legOutcome.LimbSevered, Is.True);
+            Assert.That(legOutcome.ConvertedToCrawler, Is.True);
+            Assert.That(legOutcome.IsCrawler, Is.True);
+            Assert.That(lowHpShambler.Agent.IsAlive, Is.True);
+            Assert.That(lowHpShambler.Agent.IsCrawler, Is.True);
+            Assert.That(lowHpShambler.Agent.CurrentHealth, Is.EqualTo(CoopDismembermentState.MinNonBrainSurvivalHealth).Within(0.01f));
+
+            bool headFinish = lowHpShambler.Agent.ApplyDamage(
+                20, HitZoneKind.Head, isHeadshot: true, AmmoModType.None, attacker: null,
+                lowHpShambler.Hitboxes[HitZoneKind.Head].transform.position, Vector3.forward, out DismemberHitOutcome headKillOutcome);
+            Assert.That(headFinish, Is.True);
+            Assert.That(headKillOutcome.Killed, Is.True);
+            Assert.That(headKillOutcome.IsCrawler, Is.False);
             Assert.That(lowHpShambler.Agent.IsAlive, Is.False);
             Assert.That(lowHpShambler.Agent.IsCrawler, Is.False);
         }
@@ -666,6 +677,47 @@ namespace LastSignal.CoopZombies.PlayModeTests
             Assert.That(remoteGoreOff.Agent.IsCrawler, Is.True);
             Assert.That(remoteGoreOff.Bridge.DetachedLimbSpawnCount, Is.EqualTo(0));
             Assert.That(remoteGoreOff.Hitboxes[HitZoneKind.RightLeg].GetComponent<Collider>().enabled, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator BrainDeathOnly_RuntimeZombie_SurvivesMassiveTorsoAndAllLimbSevers_AndDiesOnlyOnBrainDestruction()
+        {
+            CoopZombieMatchController match = CreateMatchController("BrainDeathMatch");
+            yield return null;
+
+            TestZombieRig shambler = CreateHybridS014Zombie(
+                "BrainDeath_Shambler", new Vector3(0f, 0f, 5f), ZombieArchetype.Shambler, 200f, match, addNavMeshAgent: true);
+            yield return null;
+
+            // 1. Massive torso shots & torso melee reduce HP to 1f floor without killing
+            bool killedByTorso = shambler.Agent.ApplyDamage(
+                800, HitZoneKind.Torso, isHeadshot: false, AmmoModType.None, attacker: null,
+                shambler.Hitboxes[HitZoneKind.Torso].transform.position, Vector3.forward, out DismemberHitOutcome torsoOut);
+            Assert.That(killedByTorso, Is.False);
+            Assert.That(torsoOut.Killed, Is.False);
+            Assert.That(shambler.Agent.IsAlive, Is.True);
+            Assert.That(shambler.Agent.CurrentHealth, Is.EqualTo(CoopDismembermentState.MinNonBrainSurvivalHealth).Within(0.01f));
+
+            bool killedByTorsoMelee = shambler.Agent.ApplyMeleeDamage(250, attacker: null, staggerSeconds: 0.2f, Vector3.forward, HitZoneKind.Torso);
+            Assert.That(killedByTorsoMelee, Is.False);
+            Assert.That(shambler.Agent.IsAlive, Is.True);
+
+            // 2. Severing all 4 limbs leaves zombie alive as a Crawler with Head hitbox intact
+            Assert.That(shambler.Agent.ApplyDamage(120, HitZoneKind.LeftArm, false, AmmoModType.None, null), Is.False);
+            Assert.That(shambler.Agent.ApplyDamage(120, HitZoneKind.RightArm, false, AmmoModType.None, null), Is.False);
+            Assert.That(shambler.Agent.ApplyDamage(120, HitZoneKind.LeftLeg, false, AmmoModType.None, null), Is.False);
+            Assert.That(shambler.Agent.ApplyDamage(120, HitZoneKind.RightLeg, false, AmmoModType.None, null), Is.False);
+
+            Assert.That(shambler.Agent.IsAlive, Is.True);
+            Assert.That(shambler.Agent.IsCrawler, Is.True);
+            Assert.That(shambler.Agent.DismemberMask, Is.EqualTo((byte)(DismemberFlags.AllArms | DismemberFlags.AllLegs)));
+            Assert.That(shambler.Hitboxes[HitZoneKind.Head].GetComponent<Collider>().enabled, Is.True);
+
+            // 3. Brain destruction (head-targeted melee or headshot) kills cleanly
+            bool killedByHeadMelee = shambler.Agent.ApplyMeleeDamage(50, attacker: null, staggerSeconds: 0.2f, Vector3.forward, HitZoneKind.Head);
+            Assert.That(killedByHeadMelee, Is.True);
+            Assert.That(shambler.Agent.IsDead, Is.True);
+            Assert.That(shambler.Agent.WasHeadPopped, Is.True);
         }
     }
 }

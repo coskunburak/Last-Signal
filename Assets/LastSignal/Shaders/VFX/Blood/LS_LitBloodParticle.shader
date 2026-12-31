@@ -3,11 +3,11 @@ Shader "LastSignal/VFX/Blood/LitParticle"
     Properties
     {
         [MainTexture] _BaseMap("Base Map", 2D) = "white" {}
-        [MainColor] _BaseColor("Base Color", Color) = (0.65, 0.055, 0.06, 0.96)
+        [MainColor] _BaseColor("Base Color", Color) = (0.84, 0.065, 0.072, 0.98)
         _DarkCoreColor("Dark Core Color", Color) = (0.14, 0.01, 0.014, 1.0)
         _Smoothness("Wet Smoothness", Range(0.0, 1.0)) = 0.86
-        _AmbientFloor("Ambient Floor", Range(0.0, 0.5)) = 0.18
-        _SoftParticlesFarFadeDistance("Depth Fade Distance", Float) = 0.25
+        _AmbientFloor("Ambient Floor", Range(0.0, 0.5)) = 0.36
+        _SoftParticlesFarFadeDistance("Depth Fade Distance", Float) = 0.025
         _Cutoff("Alpha Cutoff", Range(0.0, 1.0)) = 0.01
     }
 
@@ -31,13 +31,14 @@ Shader "LastSignal/VFX/Blood/LitParticle"
 
             HLSLPROGRAM
             #pragma target 3.0
+            #pragma editor_sync_compilation
             #pragma vertex Vert
             #pragma fragment Frag
             #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE _MAIN_LIGHT_SHADOWS_SCREEN
-            #pragma multi_compile _ _ADDITIONAL_LIGHTS_VERTEX _ADDITIONAL_LIGHTS
+            #pragma multi_compile _ _ADDITIONAL_LIGHTS
             #pragma multi_compile _ _CLUSTER_LIGHT_LOOP
             #pragma multi_compile_fragment _ _ADDITIONAL_LIGHT_SHADOWS
-            #pragma multi_compile_fragment _ _SHADOWS_SOFT _SHADOWS_SOFT_LOW _SHADOWS_SOFT_MEDIUM _SHADOWS_SOFT_HIGH
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
             #pragma multi_compile_instancing
             #include_with_pragmas "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Fog.hlsl"
 
@@ -177,6 +178,10 @@ Shader "LastSignal/VFX/Blood/LitParticle"
                 LIGHT_LOOP_END
                 #endif
 
+                // Glossy wet arterial Fresnel rim highlight so airborne streams gleam dark wet crimson in dim rooms
+                half fresnel = pow(1.0h - saturate(dot(n, viewDirWS)), 2.4h) * smoothness * 0.24h;
+                litColor += half3(0.72h, 0.065h, 0.075h) * fresnel;
+
                 // Bloom-safe arterial ceiling: preserve wet dark arterial crimson at point-blank flashlight range.
                 litColor = max(litColor, ambientFloorColor);
                 litColor = min(litColor, half3(0.76h, 0.095h, 0.105h));
@@ -188,5 +193,5 @@ Shader "LastSignal/VFX/Blood/LitParticle"
         }
     }
 
-    Fallback "Universal Render Pipeline/Particles/Unlit"
+    Fallback Off
 }

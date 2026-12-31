@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!200 &20000000
+ShaderVariantCollection:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: SVC_LS_BloodPipeline
+  m_Shaders:
+  - first: {fileID: 4800000, guid: 0d85d3822c2094921acbfa1b2139bfe5, type: 3}
+    second:
+      variants:
+      - keywords: FOG_EXP2 INSTANCING_ON _ADDITIONAL_LIGHTS _CLUSTER_LIGHT_LOOP _MAIN_LIGHT_SHADOWS_CASCADE
+          _SHADOWS_SOFT
+        passType: 13
+      - keywords: FOG_EXP2 _ADDITIONAL_LIGHTS _ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP
+        passType: 13
+      - keywords: FOG_EXP2 _ADDITIONAL_LIGHTS _ADDITIONAL_LIGHT_SHADOWS _CLUSTER_LIGHT_LOOP
+          _MAIN_LIGHT_SHADOWS_CASCADE _SHADOWS_SOFT
+        passType: 13
+      - keywords: FOG_EXP2 _ADDITIONAL_LIGHTS _CLUSTER_LIGHT_LOOP
+        passType: 13
+      - keywords: _ADDITIONAL_LIGHTS _CLUSTER_LIGHT_LOOP
+        passType: 13
+  - first: {fileID: 4800000, guid: 4f0394e7093b149749b5c022539b40ea, type: 3}
+    second:
+      variants:
+      - keywords: FOG_EXP2 INSTANCING_ON _ADDITIONAL_LIGHTS _CLUSTER_LIGHT_LOOP
+        passType: 13
+      - keywords: FOG_EXP2 INSTANCING_ON _ADDITIONAL_LIGHTS _CLUSTER_LIGHT_LOOP _MAIN_LIGHT_SHADOWS_CASCADE
+          _SHADOWS_SOFT
+        passType: 13
+      - keywords: FOG_EXP2 _ADDITIONAL_LIGHTS _CLUSTER_LIGHT_LOOP
+        passType: 13
+      - keywords: INSTANCING_ON _ADDITIONAL_LIGHTS _CLUSTER_LIGHT_LOOP
+        passType: 13
+      - keywords: INSTANCING_ON _DBUFFER_MRT2
+        passType: 13
+      - keywords: _ADDITIONAL_LIGHTS _CLUSTER_LIGHT_LOOP
+        passType: 13
+      - keywords: _DBUFFER_MRT2
+        passType: 13

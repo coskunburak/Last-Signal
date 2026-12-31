@@ -425,9 +425,9 @@ namespace LastSignal.CoopZombies.Runtime
                 if (decalPool != null)
                 {
                     if (Mathf.Abs(hitNormal.y) < 0.55f)
-                        decalPool.ProjectWallExitSplatter(worldPos, -hitNormal, 0.72f);
+                        decalPool.StampPhysicsWallOrPropSplatter(worldPos, hitNormal, slot.Velocity, sizeScale: 0.88f);
                     else
-                        decalPool.SpawnGroundBloodSplatterCluster(worldPos, Vector3.down, dropletCount: 1, spreadRadiusM: 0.25f);
+                        decalPool.AccumulateFloorBloodAtHit(worldPos, hitNormal, addedAreaM2: 0.095f);
                 }
             }
 

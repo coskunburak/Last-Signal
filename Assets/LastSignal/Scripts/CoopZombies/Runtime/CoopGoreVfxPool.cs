@@ -18,11 +18,12 @@ namespace LastSignal.CoopZombies.Runtime
         public const int StumpPoolCapacity = 12;
         public const int BloodBurstPoolCapacity = 8;
         public const int DecalPoolCapacity = DismembermentFeelCalculator.DecalPoolCapacity; // 24
-        public const float WallDecalMaxDistanceMeters = 4.5f;
-        public const float FloorDecalMaxDistanceMeters = 3.5f;
+        public const float WallDecalMaxDistanceMeters = 5.5f;
+        public const float FloorDecalMaxDistanceMeters = 4.0f;
         public const float GibLifetimeSeconds = 4.20f;
         public const float GibShrinkSeconds = 0.65f;
         public const float NeckArterialSpurtSeconds = 2.00f;
+        private const int WorldCollisionExcludeMask = (1 << 2) | (1 << 8) | (1 << 9) | (1 << 29) | (1 << 30) | (1 << 31);
 
         private struct GibSlot
         {
@@ -359,9 +360,34 @@ namespace LastSignal.CoopZombies.Runtime
             if (CoopGoreSettings.ReducedGoreEnabled)
                 return -1;
 
+            Vector3 dir = exitDirection.sqrMagnitude > 0.0001f ? exitDirection.normalized : Vector3.forward;
+
+            CoopExpandingBloodDecalPool unifiedPool = CoopExpandingBloodDecalPool.Instance;
+            if (unifiedPool != null)
+            {
+                int delegatedSlot = unifiedPool.ProjectWallExitSplatter(
+                    origin,
+                    dir,
+                    sizeScale,
+                    holdDurationSec: -1f,
+                    fadeDurationSec: -1f,
+                    requireSolidSurface: true);
+
+                unifiedPool.ScheduleBallisticBloodSpray(
+                    origin,
+                    dir * 7.5f + Vector3.up * 0.65f,
+                    rayCount: 2,
+                    severity01: Mathf.Clamp01(sizeScale * 0.75f),
+                    seed: _rngSeed++,
+                    holdDurationSec: -1f,
+                    fadeDurationSec: -1f);
+
+                TotalDecalsPlaced++;
+                return delegatedSlot;
+            }
+
             EnsurePrewarmed();
 
-            Vector3 dir = exitDirection.sqrMagnitude > 0.0001f ? exitDirection.normalized : Vector3.forward;
             Vector3 placePos;
             Vector3 placeNormal;
 
@@ -408,9 +434,13 @@ namespace LastSignal.CoopZombies.Runtime
 
             if (slot.Projector != null)
             {
-                float s = Mathf.Clamp(sizeScale, 0.65f, 1.85f) * 1.25f;
-                slot.Projector.size = new Vector3(s, s, 0.55f);
-                slot.Projector.fadeFactor = 0.96f;
+                float s = Mathf.Clamp(sizeScale, 0.60f, 1.40f) * 0.95f;
+                slot.Projector.pivot = Vector3.zero;
+                slot.Projector.startAngleFade = 35.0f;
+                slot.Projector.endAngleFade = 65.0f;
+                slot.Projector.size = new Vector3(s, s, 0.45f);
+                slot.Projector.fadeFactor = 0.90f;
+                slot.Projector.drawDistance = 65f;
                 int tileIdx = BloodSplatterKinematicsDomain.SelectFloorDecalTile(_rngSeed + (uint)TotalDecalsPlaced, true);
                 Vector4 st = CoopBloodAssetLibrary.ComputeTileST(tileIdx, 2, 2);
                 slot.Projector.uvScale = new Vector2(st.x, st.y);
@@ -680,8 +710,10 @@ namespace LastSignal.CoopZombies.Runtime
             var spurtGo = new GameObject("ArterialSpurt");
             spurtGo.transform.SetParent(go.transform, false);
             spurtGo.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
-            ParticleSystem ps = ConfigureBloodParticleSystem(spurtGo, startSpeedMin: 1.8f, startSpeedMax: 4.0f, sizeMin: 0.04f, sizeMax: 0.095f, shapeAngle: 22f);
+            ParticleSystem ps = ConfigureBloodParticleSystem(spurtGo, startSpeedMin: 1.8f, startSpeedMax: 4.0f, sizeMin: 0.04f, sizeMax: 0.095f, shapeAngle: 22f, lifeMin: 1.75f, lifeMax: 2.65f, gravityMod: 1.60f, maxParticles: 96);
             CoopBloodAssetLibrary.ConfigureTextureSheet4x4(ps);
+            var spurtRelay = spurtGo.AddComponent<CoopPhysicsBloodCollisionRelay>();
+            spurtRelay.Configure(ps, ~WorldCollisionExcludeMask, volumeAreaPerHitM2: 0.018f, dropletSizeScale: 0.78f, minImpactIntervalSec: 0.008f, preferAnimatedWallDrip: true, bounce: 0.015f, dampen: 0.94f, lifetimeLoss: 0.84f);
             var psr = spurtGo.GetComponent<ParticleSystemRenderer>();
             if (psr != null)
             {
@@ -740,19 +772,23 @@ namespace LastSignal.CoopZombies.Runtime
 
                 var mistGo = new GameObject("BloodMist");
                 mistGo.transform.SetParent(go.transform, false);
-                ParticleSystem mistPs = ConfigureBloodParticleSystem(mistGo, startSpeedMin: 0.8f, startSpeedMax: 2.6f, sizeMin: 0.14f, sizeMax: 0.34f, shapeAngle: 60f);
+                ParticleSystem mistPs = ConfigureBloodParticleSystem(mistGo, startSpeedMin: 1.4f, startSpeedMax: 3.6f, sizeMin: 0.12f, sizeMax: 0.30f, shapeAngle: 52f, lifeMin: 1.65f, lifeMax: 2.55f, gravityMod: 1.60f, maxParticles: 96);
                 CoopBloodAssetLibrary.ConfigureTextureSheet4x4(mistPs);
-                CoopBloodAssetLibrary.ApplyAirDrag(mistPs, 2.0f, 0.20f);
-                CoopBloodAssetLibrary.ApplyOrganicSizeOverLifetime(mistPs, 0.68f);
+                CoopBloodAssetLibrary.ApplyAirDrag(mistPs, 2.8f, 0.16f);
+                CoopBloodAssetLibrary.ApplyOrganicSizeOverLifetime(mistPs, 0.72f);
+                var mistRelay = mistGo.AddComponent<CoopPhysicsBloodCollisionRelay>();
+                mistRelay.Configure(mistPs, ~WorldCollisionExcludeMask, volumeAreaPerHitM2: 0.020f, dropletSizeScale: 0.82f, minImpactIntervalSec: 0.008f, preferAnimatedWallDrip: true, bounce: 0.015f, dampen: 0.94f, lifetimeLoss: 0.84f);
                 var mistRend = mistGo.GetComponent<ParticleSystemRenderer>();
                 if (mistRend != null && _bloodParticleMat != null)
                     mistRend.sharedMaterial = _bloodParticleMat;
 
                 var sprayGo = new GameObject("ArterialSpray");
                 sprayGo.transform.SetParent(go.transform, false);
-                ParticleSystem sprayPs = ConfigureBloodParticleSystem(sprayGo, startSpeedMin: 4.5f, startSpeedMax: 9.2f, sizeMin: 0.045f, sizeMax: 0.11f, shapeAngle: 34f);
+                ParticleSystem sprayPs = ConfigureBloodParticleSystem(sprayGo, startSpeedMin: 4.5f, startSpeedMax: 9.2f, sizeMin: 0.045f, sizeMax: 0.11f, shapeAngle: 34f, lifeMin: 1.75f, lifeMax: 2.65f, gravityMod: 1.60f, maxParticles: 96);
                 CoopBloodAssetLibrary.ConfigureTextureSheet4x4(sprayPs);
-                CoopBloodAssetLibrary.ApplyOrganicSizeOverLifetime(sprayPs, 0.58f);
+                CoopBloodAssetLibrary.ApplyOrganicSizeOverLifetime(sprayPs, 0.72f);
+                var sprayRelay = sprayGo.AddComponent<CoopPhysicsBloodCollisionRelay>();
+                sprayRelay.Configure(sprayPs, ~WorldCollisionExcludeMask, volumeAreaPerHitM2: 0.016f, dropletSizeScale: 0.78f, minImpactIntervalSec: 0.008f, preferAnimatedWallDrip: true, bounce: 0.015f, dampen: 0.94f, lifetimeLoss: 0.84f);
                 var sprayRend = sprayGo.GetComponent<ParticleSystemRenderer>();
                 if (sprayRend != null)
                 {
@@ -786,8 +822,12 @@ namespace LastSignal.CoopZombies.Runtime
                 var proj = go.AddComponent<DecalProjector>();
                 if (_decalMaterial != null)
                     proj.material = _decalMaterial;
-                proj.size = new Vector3(1.1f, 1.1f, 0.55f);
-                proj.fadeFactor = 0.92f;
+                proj.pivot = Vector3.zero;
+                proj.startAngleFade = 35.0f;
+                proj.endAngleFade = 65.0f;
+                proj.size = new Vector3(0.95f, 0.95f, 0.45f);
+                proj.fadeFactor = 0.90f;
+                proj.drawDistance = 65f;
                 proj.enabled = false;
                 go.SetActive(false);
 
@@ -807,7 +847,11 @@ namespace LastSignal.CoopZombies.Runtime
             float startSpeedMax,
             float sizeMin,
             float sizeMax,
-            float shapeAngle)
+            float shapeAngle,
+            float lifeMin = 0.32f,
+            float lifeMax = 0.72f,
+            float gravityMod = 1.15f,
+            int maxParticles = 64)
         {
             var ps = host.AddComponent<ParticleSystem>();
             ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -815,12 +859,12 @@ namespace LastSignal.CoopZombies.Runtime
             main.playOnAwake = false;
             main.loop = false;
             main.duration = 0.65f;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.32f, 0.72f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(lifeMin, lifeMax);
             main.startSpeed = new ParticleSystem.MinMaxCurve(startSpeedMin, startSpeedMax);
             main.startSize = new ParticleSystem.MinMaxCurve(sizeMin, sizeMax);
             main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-            main.gravityModifier = 1.15f;
-            main.maxParticles = 64;
+            main.gravityModifier = gravityMod;
+            main.maxParticles = maxParticles;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             main.startColor = new ParticleSystem.MinMaxGradient(
                 new Color(0.66f, 0.56f, 0.56f, 0.88f),
@@ -884,25 +928,11 @@ namespace LastSignal.CoopZombies.Runtime
                 _mistTex,
                 new Color(0.22f, 0.22f, 0.24f, 0.55f));
 
-            Shader decalShader = Shader.Find("Shader Graphs/Decal");
-            if (decalShader == null)
-                decalShader = Shader.Find("Universal Render Pipeline/Decal");
-            if (decalShader == null)
-                decalShader = litShader;
-
             Texture2D activeDecalTex = loadedDecal != null ? loadedDecal : _decalTex;
-            Color decalTint = new Color(0.84f, 0.74f, 0.74f, 0.96f);
-            _decalMaterial = new Material(decalShader) { name = "SFeel08_WetBloodDecal", hideFlags = HideFlags.HideAndDontSave };
-            _decalMaterial.mainTexture = activeDecalTex;
-            _decalMaterial.color = decalTint;
-            if (_decalMaterial.HasProperty("_BaseMap"))
-                _decalMaterial.SetTexture("_BaseMap", activeDecalTex);
-            if (_decalMaterial.HasProperty("Base_Map"))
-                _decalMaterial.SetTexture("Base_Map", activeDecalTex);
-            if (_decalMaterial.HasProperty("_BaseColor"))
-                _decalMaterial.SetColor("_BaseColor", decalTint);
-            if (_decalMaterial.HasProperty("_Smoothness"))
-                _decalMaterial.SetFloat("_Smoothness", 0.94f);
+            _decalMaterial = CoopBloodAssetLibrary.CreateRuntimeWetBloodDecalMaterial(
+                "SFeel08_WetBloodDecal",
+                isWallDrip: false,
+                fallbackTex: activeDecalTex);
         }
 
         private static Material CreateTransparentParticleMaterial(Shader shader, string matName, Texture2D tex, Color tint)

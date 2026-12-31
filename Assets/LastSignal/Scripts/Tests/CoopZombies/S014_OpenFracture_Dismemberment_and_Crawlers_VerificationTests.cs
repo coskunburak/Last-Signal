@@ -165,32 +165,47 @@ namespace LastSignal.CoopZombies.Tests
         }
 
         [Test]
-        public void S014_FivePercentHpLegKill_DiesCleanlyWithoutZeroHpCrawler()
+        public void S014_FivePercentHpLegKill_SurvivesAtOneHpFloor_UntilBrainDestruction()
         {
-            // Case A: Lethal leg hit below 45% threshold when zombie is at 5% HP
-            var stateSmallKill = new CoopDismembermentState(ZombieArchetype.Shambler, 100f);
-            stateSmallKill.ApplyHit(HitZoneKind.Torso, 95f);
-            Assert.That(stateSmallKill.CurrentHealth, Is.EqualTo(5f).Within(0.0001f));
+            // Case A: Non-brain leg hit when zombie is at 5% HP clamps at 1 HP and keeps zombie alive (Brain-Death Only)
+            var stateSmall = new CoopDismembermentState(ZombieArchetype.Shambler, 100f);
+            stateSmall.ApplyHit(HitZoneKind.Torso, 95f);
+            Assert.That(stateSmall.CurrentHealth, Is.EqualTo(5f).Within(0.0001f));
 
-            DismemberHitOutcome smallKill = stateSmallKill.ApplyHit(HitZoneKind.LeftLeg, 5f);
-            Assert.That(smallKill.Killed, Is.True);
-            Assert.That(smallKill.ConvertedToCrawler, Is.False);
-            Assert.That(smallKill.IsCrawler, Is.False);
-            Assert.That(stateSmallKill.IsDead, Is.True);
-            Assert.That(stateSmallKill.IsCrawler, Is.False);
-            Assert.That(stateSmallKill.GetEffectiveMoveSpeed(1.8f, false), Is.EqualTo(0f));
+            DismemberHitOutcome smallLeg = stateSmall.ApplyHit(HitZoneKind.LeftLeg, 5f);
+            Assert.That(smallLeg.Killed, Is.False);
+            Assert.That(smallLeg.RemainingHealth, Is.EqualTo(CoopDismembermentState.MinNonBrainSurvivalHealth).Within(0.0001f));
+            Assert.That(smallLeg.ConvertedToCrawler, Is.False);
+            Assert.That(stateSmall.IsDead, Is.False);
+            Assert.That(stateSmall.GetEffectiveMoveSpeed(1.8f, false), Is.GreaterThan(0f));
 
-            // Case B: Overkill leg hit >= 45% threshold when zombie is at 5% HP -> still dies cleanly with IsCrawler = false
-            var stateOverkill = new CoopDismembermentState(ZombieArchetype.Shambler, 100f);
-            stateOverkill.ApplyHit(HitZoneKind.Torso, 95f);
+            // Subsequent headshot destroys the brain and kills cleanly
+            DismemberHitOutcome headFinish = stateSmall.ApplyHit(HitZoneKind.Head, 5f);
+            Assert.That(headFinish.Killed, Is.True);
+            Assert.That(headFinish.HeadPopped, Is.True);
+            Assert.That(stateSmall.IsDead, Is.True);
+            Assert.That(stateSmall.IsCrawler, Is.False);
+            Assert.That(stateSmall.GetEffectiveMoveSpeed(1.8f, false), Is.EqualTo(0f));
 
-            DismemberHitOutcome overkill = stateOverkill.ApplyHit(HitZoneKind.RightLeg, 50f);
-            Assert.That(overkill.Killed, Is.True);
-            Assert.That(overkill.NewlySeveredFlag, Is.EqualTo(DismemberFlags.RLeg));
-            Assert.That(overkill.ConvertedToCrawler, Is.False);
-            Assert.That(overkill.IsCrawler, Is.False);
-            Assert.That(stateOverkill.IsDead, Is.True);
-            Assert.That(stateOverkill.IsCrawler, Is.False);
+            // Case B: Overkill leg hit >= 45% threshold on 5%-HP zombie severs leg into living Crawler at 1 HP
+            var stateCrawler = new CoopDismembermentState(ZombieArchetype.Shambler, 100f);
+            stateCrawler.ApplyHit(HitZoneKind.Torso, 95f);
+
+            DismemberHitOutcome legSever = stateCrawler.ApplyHit(HitZoneKind.RightLeg, 50f);
+            Assert.That(legSever.Killed, Is.False);
+            Assert.That(legSever.NewlySeveredFlag, Is.EqualTo(DismemberFlags.RLeg));
+            Assert.That(legSever.ConvertedToCrawler, Is.True);
+            Assert.That(legSever.IsCrawler, Is.True);
+            Assert.That(stateCrawler.IsDead, Is.False);
+            Assert.That(stateCrawler.CurrentHealth, Is.EqualTo(CoopDismembermentState.MinNonBrainSurvivalHealth).Within(0.0001f));
+
+            // Headshot finishes the Crawler cleanly (IsCrawler -> false on death)
+            DismemberHitOutcome crawlerHeadKill = stateCrawler.ApplyHit(HitZoneKind.Head, 10f);
+            Assert.That(crawlerHeadKill.Killed, Is.True);
+            Assert.That(crawlerHeadKill.HeadPopped, Is.True);
+            Assert.That(crawlerHeadKill.IsCrawler, Is.False);
+            Assert.That(stateCrawler.IsDead, Is.True);
+            Assert.That(stateCrawler.IsCrawler, Is.False);
         }
 
         [Test]
@@ -402,6 +417,49 @@ namespace LastSignal.CoopZombies.Tests
             Assert.That(bossDelta, Is.EqualTo(DismemberFlags.AllLegs));
             Assert.That(bossConv, Is.False);
             Assert.That(clientBoss.IsCrawler, Is.False);
+        }
+
+        [Test]
+        public void BrainDeathOnly_BodyAndLimbHits_NeverKill_SeverAllFourLimbs_AndOnlyHeadDestructionKills()
+        {
+            var shambler = new CoopDismembermentState(ZombieArchetype.Shambler, 200f);
+
+            // Massive torso & armor hits deal damage down to 1 HP floor but NEVER kill
+            DismemberHitOutcome torsoBlast = shambler.ApplyHit(HitZoneKind.Torso, 999f);
+            Assert.That(torsoBlast.Killed, Is.False);
+            Assert.That(shambler.IsDead, Is.False);
+            Assert.That(shambler.CurrentHealth, Is.EqualTo(CoopDismembermentState.MinNonBrainSurvivalHealth).Within(0.0001f));
+
+            DismemberHitOutcome armorHit = shambler.ApplyHit(HitZoneKind.ArmorVest, 500f, armorMitigated: true);
+            Assert.That(armorHit.Killed, Is.False);
+            Assert.That(shambler.IsDead, Is.False);
+
+            // All 4 limbs can be severed while staying alive as a Crawler
+            Assert.That(shambler.ApplyHit(HitZoneKind.LeftArm, 100f).Killed, Is.False);
+            Assert.That(shambler.ApplyHit(HitZoneKind.RightArm, 100f).Killed, Is.False);
+            DismemberHitOutcome lLeg = shambler.ApplyHit(HitZoneKind.LeftLeg, 100f);
+            Assert.That(lLeg.Killed, Is.False);
+            Assert.That(lLeg.ConvertedToCrawler, Is.True);
+            Assert.That(shambler.ApplyHit(HitZoneKind.RightLeg, 100f).Killed, Is.False);
+
+            Assert.That(shambler.IsDead, Is.False);
+            Assert.That(shambler.IsCrawler, Is.True);
+            Assert.That(shambler.DismemberMask, Is.EqualTo((byte)(DismemberFlags.AllArms | DismemberFlags.AllLegs)));
+
+            // Only brain destruction kills
+            DismemberHitOutcome headKill = shambler.ApplyHit(HitZoneKind.Head, 1f);
+            Assert.That(headKill.Killed, Is.True);
+            Assert.That(headKill.HeadPopped, Is.True);
+            Assert.That(shambler.IsDead, Is.True);
+            Assert.That(shambler.IsCrawler, Is.False);
+
+            // SignalHusk boss survives torso damage too, but can die from Head or BossNodule destruction
+            var boss = new CoopDismembermentState(ZombieArchetype.SignalHusk, 500f);
+            Assert.That(boss.ApplyHit(HitZoneKind.Torso, 1000f).Killed, Is.False);
+            Assert.That(boss.CurrentHealth, Is.EqualTo(CoopDismembermentState.MinNonBrainSurvivalHealth).Within(0.0001f));
+            DismemberHitOutcome noduleKill = boss.ApplyHit(HitZoneKind.BossNodule, 10f);
+            Assert.That(noduleKill.Killed, Is.True);
+            Assert.That(boss.IsDead, Is.True);
         }
     }
 }

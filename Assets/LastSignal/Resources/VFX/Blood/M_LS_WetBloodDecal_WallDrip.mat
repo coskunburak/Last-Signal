@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_LS_WetBloodDecal_WallDrip
+  m_Shader: {fileID: 4800000, guid: 4f0394e7093b149749b5c022539b40ea, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _BaseMap:
+        m_Texture: {fileID: 2800000, guid: 69a4c56174177433a813a3d38dcd95fc, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _WallDripAtlas:
+        m_Texture: {fileID: 2800000, guid: a24488c3bd31d4ceda84391a0ced7c32, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _AlphaCutoff: 0.04
+    - _AtlasGridSize: 4
+    - _DecalAngleFadeSupported: 1
+    - _DecalMeshBiasType: 0
+    - _DecalMeshDepthBias: 0
+    - _DecalMeshViewBias: 0
+    - _DrawOrder: 0
+    - _DripMaxReach: 1
+    - _DripProgress: 1
+    - _DripSoftness: 0.08
+    - _DryProgress: 0
+    - _DrySmoothness: 0.26
+    - _EdgeBreakupStrength: 0.42
+    - _EnableWallDrip: 1
+    - _MeniscusNormalStrength: 0.95
+    - _Opacity: 0.96
+    - _OrganicSeedOffset: 0
+    - _VelocitySkew: 0
+    - _WarpScale: 3.4
+    - _WarpStrength: 0.026
+    - _WetSmoothness: 0.93
+    m_Colors:
+    - _DryCoreColor: {r: 0.105, g: 0.01, b: 0.01, a: 1}
+    - _DryEdgeColor: {r: 0.2, g: 0.018, b: 0.016, a: 1}
+    - _FreshCoreColor: {r: 0.26, g: 0.012, b: 0.014, a: 1}
+    - _FreshEdgeColor: {r: 0.5, g: 0.024, b: 0.028, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
