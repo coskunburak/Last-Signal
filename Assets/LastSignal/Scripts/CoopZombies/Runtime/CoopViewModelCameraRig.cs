@@ -9,13 +9,25 @@ namespace LastSignal.CoopZombies.Runtime
     /// </summary>
     public sealed class CoopViewModelCameraRig : MonoBehaviour
     {
+        public const float DefaultDarknessRimIntensity = 0.08f;
+        public const float DefaultFlashlightOpenBounceIntensity = 0.16f;
+        public const float DefaultFlashlightWallBounceIntensity = 0.28f;
+
         private const string ViewModelCameraName = "ViewModelCamera";
         private const string ViewModelFillLightName = "ViewModelFillLight";
+        private static readonly Color DarknessRimColor = new Color(0.62f, 0.68f, 0.78f, 1f);
+        private static readonly Color WarmBounceColor = new Color(0.96f, 0.90f, 0.80f, 1f);
 
         [SerializeField] private Camera _baseCamera;
         [SerializeField] private Camera _viewModelCamera;
         [SerializeField] private Light _viewModelFillLight;
         [SerializeField] private float _baseFovDegrees = 90f;
+        [SerializeField, Range(0f, 0.5f)] private float _darknessRimIntensity = DefaultDarknessRimIntensity;
+        [SerializeField, Range(0f, 0.6f)] private float _flashlightOpenBounceIntensity = DefaultFlashlightOpenBounceIntensity;
+        [SerializeField, Range(0f, 0.8f)] private float _flashlightWallBounceIntensity = DefaultFlashlightWallBounceIntensity;
+
+        private float _lastAppliedFillIntensity = -1f;
+        private float _lastAppliedFillWarmth = -1f;
 
         public Camera BaseCamera => _baseCamera;
         public Camera ViewModelCamera => _viewModelCamera;
@@ -148,11 +160,42 @@ namespace LastSignal.CoopZombies.Runtime
             _viewModelFillLight.transform.localPosition = new Vector3(-0.22f, 0.24f, 0.16f);
             _viewModelFillLight.transform.localRotation = Quaternion.Euler(28f, 22f, 0f);
             _viewModelFillLight.type = LightType.Point;
-            _viewModelFillLight.range = 2.0f;
-            _viewModelFillLight.intensity = 0.42f;
-            _viewModelFillLight.color = new Color(0.86f, 0.88f, 0.92f);
+            _viewModelFillLight.range = 1.8f;
+            _viewModelFillLight.intensity = _darknessRimIntensity;
+            _viewModelFillLight.color = DarknessRimColor;
             _viewModelFillLight.shadows = LightShadows.None;
             _viewModelFillLight.cullingMask = vmLayerMask;
+            _lastAppliedFillIntensity = _darknessRimIntensity;
+            _lastAppliedFillWarmth = 0f;
+        }
+
+        public void SetFlashlightBounceContribution(float effectiveFlashlightIntensity01, float wallProximity01)
+        {
+            if (_viewModelFillLight == null)
+                return;
+
+            float fl = (float.IsNaN(effectiveFlashlightIntensity01) || float.IsInfinity(effectiveFlashlightIntensity01))
+                ? 0f
+                : Mathf.Clamp01(effectiveFlashlightIntensity01);
+            float prox = (float.IsNaN(wallProximity01) || float.IsInfinity(wallProximity01))
+                ? 0f
+                : Mathf.Clamp01(wallProximity01);
+
+            float activeBounce = Mathf.Lerp(_flashlightOpenBounceIntensity, _flashlightWallBounceIntensity, prox);
+            float targetIntensity = Mathf.Lerp(_darknessRimIntensity, activeBounce, fl);
+            float targetWarmth = fl * Mathf.Lerp(0.45f, 1.0f, prox);
+
+            if (Mathf.Abs(targetIntensity - _lastAppliedFillIntensity) > 0.002f)
+            {
+                _viewModelFillLight.intensity = targetIntensity;
+                _lastAppliedFillIntensity = targetIntensity;
+            }
+
+            if (Mathf.Abs(targetWarmth - _lastAppliedFillWarmth) > 0.005f)
+            {
+                _viewModelFillLight.color = Color.Lerp(DarknessRimColor, WarmBounceColor, targetWarmth);
+                _lastAppliedFillWarmth = targetWarmth;
+            }
         }
 
         private void OnDestroy()

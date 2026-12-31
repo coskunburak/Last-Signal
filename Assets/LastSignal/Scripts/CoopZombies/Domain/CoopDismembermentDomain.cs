@@ -59,8 +59,18 @@ namespace LastSignal.CoopZombies.Domain
     /// </summary>
     public sealed class CoopDismembermentState
     {
+        public const float MinNonBrainSurvivalHealth = 1.0f;
         private const float ThresholdEpsilon = 1e-5f;
         private const int MaxBossNodules = 2;
+
+        public static bool CanZoneCauseBrainDeath(HitZoneKind zone, ZombieArchetype archetype)
+        {
+            if (zone == HitZoneKind.Head)
+                return true;
+            if (zone == HitZoneKind.BossNodule && archetype == ZombieArchetype.SignalHusk)
+                return true;
+            return false;
+        }
 
         private float _leftArmDamage;
         private float _rightArmDamage;
@@ -196,8 +206,19 @@ namespace LastSignal.CoopZombies.Domain
                     feedbackTier: HitFeedbackTier.None);
             }
 
-            CurrentHealth = Math.Max(0f, CurrentHealth - finalDamage);
-            bool killed = CurrentHealth <= 0f;
+            bool canKill = CanZoneCauseBrainDeath(zone, Archetype);
+            bool killed;
+            if (canKill)
+            {
+                CurrentHealth = Math.Max(0f, CurrentHealth - finalDamage);
+                killed = CurrentHealth <= 0f;
+            }
+            else
+            {
+                float surviveFloor = Math.Min(MaxHealth, MinNonBrainSurvivalHealth);
+                CurrentHealth = Math.Max(surviveFloor, CurrentHealth - finalDamage);
+                killed = false;
+            }
 
             byte newlySevered = DismemberFlags.None;
             bool headPopped = false;

@@ -992,7 +992,7 @@ namespace LastSignal.CoopZombies.PlayModeTests
             adapter.EquipWeapon(new WeaponId("wpn_m9_9mm"), OverclockTier.Tier0, AmmoModType.Incendiary, 0);
             processor.SetForceNextProcForTest(true);
             int beforeIncendiary = processor.IncendiaryProcCount;
-            Vector3 lowCenter = fragTarget.BodyWorldCenter;
+            Vector3 lowCenter = fragTarget.HeadWorldCenter;
             bool lethalFired = adapter.TryFire(2u, new Vector3(lowCenter.x, lowCenter.y, 0f), Vector3.forward, out _);
             yield return null;
             Assert.That(lethalFired, Is.True);

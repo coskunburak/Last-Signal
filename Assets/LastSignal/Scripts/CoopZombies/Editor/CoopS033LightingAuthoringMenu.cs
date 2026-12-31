@@ -22,6 +22,7 @@ namespace LastSignal.CoopZombies.Editor
     {
         private const string MenuPath = "Last Signal/Coop Zombies/16. Build S033 Night & Blackout Lighting Profiles & Validate";
         public const string ProfilesDir = "Assets/LastSignal/Settings/Rendering/LightingProfiles";
+        public const string DefaultVolumeProfilePath = "Assets/LastSignal/Settings/Rendering/DefaultVolumeProfile.asset";
         public const string ArenaScenePath = "Assets/LastSignal/Scenes/Arena/CZ_Arena_AshCreek.unity";
 
         public const string PowerOffProfilePath = ProfilesDir + "/VP_S033_PowerOff.asset";
@@ -38,10 +39,43 @@ namespace LastSignal.CoopZombies.Editor
         public const string ExitSignTexPath = TexturesDir + "/T_EmergencyExitSign.png";
         public const string FlashlightConeMatPath = MaterialsDir + "/M_FlashlightVolumetricCone.mat";
         public const string FlashlightBeamMatPath = MaterialsDir + "/M_FlashlightVolumetricBeam.mat";
+        public const string InteriorTubeCoolMatPath = MaterialsDir + "/M_InteriorTubeCool_URPLit.mat";
+        public const string InteriorTubeWarmMatPath = MaterialsDir + "/M_InteriorTubeWarm_URPLit.mat";
         public const string FlashlightConeShaderName = "LastSignal/FlashlightCone";
 
         private static readonly Color EmergencyAmberColor = new Color(1.0f, 0.702f, 0.361f, 1f); // #FFB35C
         private static readonly Color EmergencyExitRedColor = new Color(1.0f, 0.133f, 0.133f, 1f); // #FF2222
+        private static readonly Color InteriorTubeCoolColor = new Color(0.839f, 0.910f, 1.000f, 1f); // #D6E8FF
+        private static readonly Color InteriorTubeWarmColor = new Color(1.000f, 0.878f, 0.698f, 1f); // #FFE0B2
+
+        private static readonly (string Name, Vector3 Pos, float YawDeg, bool IsWarm, float SpotIntensity, float SpotAngle, float SpotRange, float BounceIntensity, float BounceRange)[] InteriorBunkerLightSpecs =
+        {
+            // Z0_StartOutpost (Spawn Zone — leaves West/SW pocket X:[-56..-46], Z:[-16..-4] dark for flashlight testing)
+            ("BayLight_Z0_SpawnCenter",       new Vector3(-34.0f, 4.30f,   0.5f),  0f, false,  95f, 136f, 20f, 56f, 22.0f),
+            ("BayLight_Z0_NorthDoorAndPerk",  new Vector3(-32.0f, 4.30f,  10.5f),  0f,  true,  85f, 132f, 19f, 48f, 20.0f),
+            ("BayLight_Z0_EastWallBuy",       new Vector3(-24.0f, 4.30f,  -4.5f), 90f,  true,  85f, 132f, 19f, 48f, 20.0f),
+
+            // Z1_NorthDepot (leaves NW pocket X:[-56..-44], Z:[+44..+56] dark)
+            ("BayLight_Z1_CenterRelay",       new Vector3(-35.0f, 4.30f,  34.0f),  0f, false,  95f, 136f, 20f, 54f, 22.0f),
+            ("BayLight_Z1_EastDoor",          new Vector3(-25.0f, 4.30f,  23.0f), 90f,  true,  85f, 132f, 19f, 46f, 20.0f),
+
+            // Z2_SouthGas (leaves SW pocket X:[-56..-44], Z:[-56..-44] dark)
+            ("BayLight_Z2_CenterPump",        new Vector3(-35.0f, 4.30f, -34.0f),  0f,  true,  95f, 136f, 20f, 54f, 22.0f),
+            ("BayLight_Z2_EastDoor",          new Vector3(-25.0f, 4.30f, -23.0f), 90f, false,  85f, 132f, 19f, 46f, 20.0f),
+
+            // Z3_PowerCourtyard (leaves SW Showcase Corner & NW Courtyard dark)
+            ("BayLight_Z3_GeneratorHub",      new Vector3( 18.0f, 3.66f,   0.5f),  0f, false, 105f, 138f, 22f, 60f, 25.0f),
+            ("BayLight_Z3_Workbench",         new Vector3(  4.5f, 3.66f,   3.0f),  0f,  true,  85f, 132f, 19f, 48f, 20.0f),
+            ("BayLight_Z3_EastPerk",          new Vector3( 38.0f, 4.30f,   0.0f), 90f,  true,  90f, 134f, 20f, 50f, 22.0f),
+
+            // Z4_NorthRelayExfil (leaves West Exfil Wing X:[-20..-4], Z:[+26..+56] dark)
+            ("BayLight_Z4_ExfilPad",          new Vector3( 18.0f, 4.30f,  40.0f),  0f, false,  95f, 136f, 22f, 56f, 24.0f),
+            ("BayLight_Z4_EastLane",          new Vector3( 38.0f, 4.30f,  38.0f), 90f,  true,  85f, 132f, 19f, 48f, 21.0f),
+
+            // Z5_SublevelBunker (under BunkerCeiling_Z5 Y=3.72m; leaves West Bunker Wing X:[-20..0], Z:[-56..-24] dark)
+            ("BayLight_Z5_SupplyBoxCenter",   new Vector3( 18.0f, 3.72f, -40.0f),  0f,  true,  95f, 136f, 20f, 54f, 22.0f),
+            ("BayLight_Z5_EastRelay",         new Vector3( 36.0f, 3.72f, -38.0f), 90f, false,  85f, 132f, 19f, 46f, 20.0f),
+        };
 
         private static readonly (string Name, Vector3 Pos, Vector3 Forward)[] EmergencyExitSpecs =
         {
@@ -66,6 +100,7 @@ namespace LastSignal.CoopZombies.Editor
         [MenuItem(MenuPath)]
         public static void BuildAndValidateS033Lighting()
         {
+            SanitizeDefaultVolumeProfile();
             VolumeProfile[] profiles = GenerateOrUpdateVolumeProfiles();
 
             Scene scene = EditorSceneManager.OpenScene(ArenaScenePath, OpenSceneMode.Single);
@@ -84,9 +119,152 @@ namespace LastSignal.CoopZombies.Editor
             Debug.Log("[CoopZombies][S033] Generated/updated 4 URP VolumeProfile assets and wired CoopLightingController in CZ_Arena_AshCreek.unity.");
         }
 
+        public static void SanitizeDefaultVolumeProfile()
+        {
+            bool needsRebuild = !File.Exists(DefaultVolumeProfilePath);
+            VolumeProfile existing = null;
+
+            if (!needsRebuild)
+            {
+                string rawText = File.ReadAllText(DefaultVolumeProfilePath);
+                if (rawText.Contains("m_Script: {fileID: 0}")
+                    || rawText.Contains("CopyPasteTestComponent")
+                    || rawText.Contains("TestAnimationCurveVolumeComponent")
+                    || rawText.Contains("VolumeComponentSupportedEverywhere")
+                    || rawText.Contains("OasisFogVolumeComponent")
+                    || rawText.Contains("OutlineVolumeComponent"))
+                {
+                    needsRebuild = true;
+                }
+                else
+                {
+                    existing = AssetDatabase.LoadAssetAtPath<VolumeProfile>(DefaultVolumeProfilePath);
+                    if (existing == null || existing.components == null)
+                    {
+                        needsRebuild = true;
+                    }
+                    else
+                    {
+                        Object[] allAssets = AssetDatabase.LoadAllAssetsAtPath(DefaultVolumeProfilePath);
+                        for (int i = 0; i < allAssets.Length; i++)
+                        {
+                            if (allAssets[i] == null || IsCorruptedOrTestVolumeComponent(allAssets[i]))
+                            {
+                                needsRebuild = true;
+                                break;
+                            }
+                        }
+
+                        if (!needsRebuild)
+                        {
+                            for (int i = 0; i < existing.components.Count; i++)
+                            {
+                                if (existing.components[i] == null || IsCorruptedOrTestVolumeComponent(existing.components[i]))
+                                {
+                                    needsRebuild = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (needsRebuild)
+            {
+                const string tempAssetPath = "Assets/LastSignal/Settings/Rendering/_TempCleanDefaultVolumeProfile.asset";
+                if (AssetDatabase.LoadAssetAtPath<VolumeProfile>(tempAssetPath) != null)
+                    AssetDatabase.DeleteAsset(tempAssetPath);
+
+                VolumeProfile cleanProfile = ScriptableObject.CreateInstance<VolumeProfile>();
+                cleanProfile.name = "DefaultVolumeProfile";
+                AssetDatabase.CreateAsset(cleanProfile, tempAssetPath);
+                PopulateNeutralFallbackComponents(cleanProfile);
+                AssetDatabase.SaveAssets();
+
+                File.Copy(tempAssetPath, DefaultVolumeProfilePath, overwrite: true);
+                AssetDatabase.DeleteAsset(tempAssetPath);
+                AssetDatabase.ImportAsset(DefaultVolumeProfilePath, ImportAssetOptions.ForceUpdate);
+                VolumeProfile reloaded = AssetDatabase.LoadAssetAtPath<VolumeProfile>(DefaultVolumeProfilePath);
+                if (reloaded != null && reloaded.name != "DefaultVolumeProfile")
+                {
+                    reloaded.name = "DefaultVolumeProfile";
+                    EditorUtility.SetDirty(reloaded);
+                    AssetDatabase.SaveAssets();
+                }
+                return;
+            }
+
+            PopulateNeutralFallbackComponents(existing);
+            EditorUtility.SetDirty(existing);
+            AssetDatabase.SaveAssets();
+        }
+
+        private static void PopulateNeutralFallbackComponents(VolumeProfile profile)
+        {
+            if (profile == null)
+                return;
+
+            Tonemapping tonemapping = GetOrAddComponent<Tonemapping>(profile);
+            tonemapping.active = true;
+            tonemapping.mode.overrideState = true;
+            tonemapping.mode.value = TonemappingMode.ACES;
+            EditorUtility.SetDirty(tonemapping);
+
+            ColorAdjustments colorAdjustments = GetOrAddComponent<ColorAdjustments>(profile);
+            colorAdjustments.active = true;
+            colorAdjustments.postExposure.overrideState = true;
+            colorAdjustments.postExposure.value = 0f;
+            colorAdjustments.contrast.overrideState = true;
+            colorAdjustments.contrast.value = 0f;
+            colorAdjustments.saturation.overrideState = true;
+            colorAdjustments.saturation.value = 0f;
+            colorAdjustments.colorFilter.overrideState = true;
+            colorAdjustments.colorFilter.value = Color.white;
+            EditorUtility.SetDirty(colorAdjustments);
+
+            Bloom bloom = GetOrAddComponent<Bloom>(profile);
+            bloom.active = true;
+            bloom.threshold.overrideState = true;
+            bloom.threshold.value = 1.10f;
+            bloom.intensity.overrideState = true;
+            bloom.intensity.value = 0f;
+            EditorUtility.SetDirty(bloom);
+
+            Vignette vignette = GetOrAddComponent<Vignette>(profile);
+            vignette.active = true;
+            vignette.intensity.overrideState = true;
+            vignette.intensity.value = 0f;
+            EditorUtility.SetDirty(vignette);
+
+            EditorUtility.SetDirty(profile);
+        }
+
+        private static bool IsCorruptedOrTestVolumeComponent(Object obj)
+        {
+            if (obj == null)
+                return true;
+
+            System.Type type = obj.GetType();
+            string ns = type.Namespace ?? string.Empty;
+            string typeName = type.Name ?? string.Empty;
+            string objName = obj.name ?? string.Empty;
+
+            if (ns.Contains("Tests"))
+                return true;
+
+            return typeName.StartsWith("CopyPasteTestComponent", System.StringComparison.Ordinal)
+                || objName.StartsWith("CopyPasteTestComponent", System.StringComparison.Ordinal)
+                || typeName == "TestAnimationCurveVolumeComponent"
+                || typeName == "VolumeComponentSupportedEverywhere"
+                || typeName == "OasisFogVolumeComponent"
+                || typeName == "OutlineVolumeComponent";
+        }
+
         public static VolumeProfile[] GenerateOrUpdateVolumeProfiles()
         {
             EnsureDirectory(ProfilesDir);
+            SanitizeDefaultVolumeProfile();
 
             VolumeProfile[] profiles = new VolumeProfile[4];
             profiles[(int)ArenaLightingState.PowerOff] = CreateOrUpdateProfile(PowerOffProfilePath, ArenaLightingState.PowerOff);
@@ -139,6 +317,7 @@ namespace LastSignal.CoopZombies.Editor
             Light[] sceneFloodlights = FindFacilityFloodlights();
             (Light[] sconceLights, Renderer[] sconceRenderers) = BuildOrUpdateEmergencySconces();
             BuildOrUpdateEmergencyExitSigns();
+            BuildOrUpdateInteriorBunkerLights();
             Material beamMat = BuildOrUpdateFlashlightConeMaterial();
             ConfigureScenePlayerViewModelAndFlashlight(mainCam, beamMat);
             ApplyScenePowerOffRenderSettings(directional);
@@ -188,7 +367,7 @@ namespace LastSignal.CoopZombies.Editor
                 bulbMat.shader = urpLit;
             }
             bulbMat.SetColor("_BaseColor", EmergencyAmberColor);
-            bulbMat.SetColor("_EmissionColor", EmergencyAmberColor.linear * 2.2f);
+            bulbMat.SetColor("_EmissionColor", EmergencyAmberColor.linear * 2.6f);
             bulbMat.EnableKeyword("_EMISSION");
             bulbMat.SetFloat("_Smoothness", 0.2f);
             EditorUtility.SetDirty(bulbMat);
@@ -253,10 +432,10 @@ namespace LastSignal.CoopZombies.Editor
                 Light pt = lightGo.AddComponent<Light>();
                 pt.type = LightType.Point;
                 pt.color = EmergencyAmberColor;
-                pt.range = 9.5f;
-                pt.intensity = 3.8f;
+                pt.range = 7.2f;
+                pt.intensity = 2.6f;
                 pt.shadows = LightShadows.None;
-                pt.cullingMask &= ~(1 << CoopWeaponViewModelRig.ViewModelLayer);
+                pt.cullingMask = ResolveEnvironmentLightCullingMask();
                 lights[i] = pt;
             }
 
@@ -287,7 +466,7 @@ namespace LastSignal.CoopZombies.Editor
                 exitMat.SetTexture("_EmissionMap", exitTex);
             }
             exitMat.SetColor("_BaseColor", Color.white);
-            exitMat.SetColor("_EmissionColor", Color.white * 2.8f);
+            exitMat.SetColor("_EmissionColor", Color.white * 3.2f);
             exitMat.EnableKeyword("_EMISSION");
             exitMat.SetFloat("_Smoothness", 0.15f);
             EditorUtility.SetDirty(exitMat);
@@ -347,11 +526,135 @@ namespace LastSignal.CoopZombies.Editor
                 Light pt = lightGo.AddComponent<Light>();
                 pt.type = LightType.Point;
                 pt.color = EmergencyExitRedColor;
-                pt.range = 3.2f;
-                pt.intensity = 1.4f;
+                pt.range = 2.8f;
+                pt.intensity = 1.25f;
                 pt.shadows = LightShadows.None;
-                pt.cullingMask &= ~(1 << CoopWeaponViewModelRig.ViewModelLayer);
+                pt.cullingMask = ResolveEnvironmentLightCullingMask();
             }
+        }
+
+        private static void BuildOrUpdateInteriorBunkerLights()
+        {
+            EnsureDirectory(MaterialsDir);
+            Shader urpLit = RenderPipelineAdapter.FindStandardLitShader() ?? Shader.Find("Universal Render Pipeline/Lit");
+
+            Material housingMat = AssetDatabase.LoadAssetAtPath<Material>(SconceHousingMatPath);
+            if (housingMat == null)
+            {
+                housingMat = new Material(urpLit) { name = "M_EmergencySconceHousing_URPLit" };
+                AssetDatabase.CreateAsset(housingMat, SconceHousingMatPath);
+            }
+
+            Material coolTubeMat = CreateOrUpdateInteriorTubeMaterial(
+                InteriorTubeCoolMatPath,
+                "M_InteriorTubeCool_URPLit",
+                InteriorTubeCoolColor,
+                urpLit);
+            Material warmTubeMat = CreateOrUpdateInteriorTubeMaterial(
+                InteriorTubeWarmMatPath,
+                "M_InteriorTubeWarm_URPLit",
+                InteriorTubeWarmColor,
+                urpLit);
+
+            GameObject root = GameObject.Find("Environment_InteriorBunkerLights");
+            if (root != null)
+                Object.DestroyImmediate(root);
+            root = new GameObject("Environment_InteriorBunkerLights");
+
+            int lightMask = ResolveEnvironmentLightCullingMask();
+
+            for (int i = 0; i < InteriorBunkerLightSpecs.Length; i++)
+            {
+                var spec = InteriorBunkerLightSpecs[i];
+                Color lightColor = spec.IsWarm ? InteriorTubeWarmColor : InteriorTubeCoolColor;
+                Material tubeMat = spec.IsWarm ? warmTubeMat : coolTubeMat;
+
+                var fixtureGo = new GameObject(spec.Name);
+                fixtureGo.transform.SetParent(root.transform, false);
+                fixtureGo.transform.position = spec.Pos;
+                fixtureGo.transform.rotation = Quaternion.Euler(0f, spec.YawDeg, 0f);
+
+                GameObject housing = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                housing.name = "Housing";
+                housing.transform.SetParent(fixtureGo.transform, false);
+                housing.transform.localScale = new Vector3(1.24f, 0.08f, 0.22f);
+                Object.DestroyImmediate(housing.GetComponent<Collider>());
+                Renderer housingRend = housing.GetComponent<Renderer>();
+                housingRend.sharedMaterial = housingMat;
+                housingRend.shadowCastingMode = ShadowCastingMode.Off;
+
+                GameObject tube = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                tube.name = "EmissiveTube";
+                tube.transform.SetParent(fixtureGo.transform, false);
+                tube.transform.localPosition = new Vector3(0f, -0.045f, 0f);
+                tube.transform.localScale = new Vector3(1.10f, 0.045f, 0.10f);
+                Object.DestroyImmediate(tube.GetComponent<Collider>());
+                Renderer tubeRend = tube.GetComponent<Renderer>();
+                tubeRend.sharedMaterial = tubeMat;
+                tubeRend.shadowCastingMode = ShadowCastingMode.Off;
+                tubeRend.receiveShadows = false;
+
+                var spotGo = new GameObject("BayDownSpotLight");
+                spotGo.transform.SetParent(fixtureGo.transform, false);
+                spotGo.transform.localPosition = new Vector3(0f, -0.08f, 0f);
+                spotGo.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                Light spot = spotGo.AddComponent<Light>();
+                spot.type = LightType.Spot;
+                spot.color = lightColor;
+                spot.spotAngle = spec.SpotAngle;
+                spot.innerSpotAngle = spec.SpotAngle * 0.48f;
+                spot.range = spec.SpotRange;
+                spot.intensity = spec.SpotIntensity;
+                spot.shadows = LightShadows.None;
+                spot.cullingMask = lightMask;
+
+                var bounceGo = new GameObject("BayCeilingBounceLight");
+                bounceGo.transform.SetParent(fixtureGo.transform, false);
+                bounceGo.transform.localPosition = new Vector3(0f, -0.95f, 0f);
+                Light bounce = bounceGo.AddComponent<Light>();
+                bounce.type = LightType.Point;
+                bounce.color = lightColor;
+                bounce.range = spec.BounceRange;
+                bounce.intensity = spec.BounceIntensity;
+                bounce.shadows = LightShadows.None;
+                bounce.cullingMask = lightMask;
+            }
+        }
+
+        private static Material CreateOrUpdateInteriorTubeMaterial(
+            string assetPath,
+            string matName,
+            Color tint,
+            Shader urpLit)
+        {
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(assetPath);
+            if (mat == null)
+            {
+                mat = new Material(urpLit) { name = matName };
+                AssetDatabase.CreateAsset(mat, assetPath);
+            }
+            else if (mat.shader != urpLit)
+            {
+                mat.shader = urpLit;
+            }
+
+            mat.SetColor("_BaseColor", tint);
+            mat.SetColor("_EmissionColor", tint.linear * 3.0f);
+            mat.EnableKeyword("_EMISSION");
+            mat.SetFloat("_Smoothness", 0.25f);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static int ResolveEnvironmentLightCullingMask()
+        {
+            CoopDualRigLayers.RefreshCache();
+            int excluded = 1 << CoopWeaponViewModelRig.ViewModelLayer;
+            if (CoopDualRigLayers.FpViewModelMask != 0)
+                excluded |= CoopDualRigLayers.FpViewModelMask;
+            if (CoopDualRigLayers.LegacyViewModelMask != 0)
+                excluded |= CoopDualRigLayers.LegacyViewModelMask;
+            return ~excluded;
         }
 
         private static Texture2D CreateOrUpdateExitSignTexture()
@@ -437,6 +740,7 @@ namespace LastSignal.CoopZombies.Editor
 
             Material beamMat = CreateOrUpdateSingleConeMaterial(FlashlightBeamMatPath, "M_FlashlightVolumetricBeam", coneShader);
             CreateOrUpdateSingleConeMaterial(FlashlightConeMatPath, "M_FlashlightVolumetricCone", coneShader);
+            AssetDatabase.SaveAssets();
             return beamMat;
         }
 
@@ -453,11 +757,21 @@ namespace LastSignal.CoopZombies.Editor
                 mat.shader = coneShader;
             }
 
-            mat.SetColor("_Color", new Color(1.0f, 0.949f, 0.863f, 1.0f)); // #FFF2DC
+            mat.SetColor("_Color", new Color(1.0f, 0.953f, 0.871f, 1.0f)); // #FFF3DE
             mat.SetFloat("_Intensity", CoopTacticalFlashlightController.DefaultConeBaseIntensity);
-            mat.SetFloat("_FresnelPower", 1.55f);
-            mat.SetFloat("_LengthFadePower", 1.35f);
-            mat.SetFloat("_NearFadeDistance", 0.14f);
+            mat.SetFloat("_FirstPersonIntensityScale", 0.14f);
+            mat.SetFloat("_FresnelPower", 2.85f);
+            mat.SetFloat("_LengthFadePower", 1.85f);
+            mat.SetFloat("_OriginStartUv", 0.015f);
+            mat.SetFloat("_OriginFadeEndUv", 0.11f);
+            mat.SetFloat("_NearFadeDistance", 0.42f);
+            mat.SetFloat("_SoftDepthRange", 0.85f);
+            mat.SetFloat("_AxialFadeStrength", 0.82f);
+            mat.SetFloat("_NoiseScale", 0.85f);
+            mat.SetFloat("_NoiseStrength", 0.26f);
+            mat.SetFloat("_NoiseScrollSpeed", 0.18f);
+            mat.SetFloat("_IsFirstPerson", 0.0f);
+            mat.SetFloat("_BeamClampUvMax", 1.0f);
             EditorUtility.SetDirty(mat);
             return mat;
         }
@@ -485,6 +799,35 @@ namespace LastSignal.CoopZombies.Editor
             if (coneMat != null)
                 flashlightCtrl.SetVolumetricConeMaterial(coneMat);
 
+            using (var ctrlSo = new SerializedObject(flashlightCtrl))
+            {
+                SerializedProperty baseIntProp = ctrlSo.FindProperty("_baseIntensity");
+                if (baseIntProp != null)
+                    baseIntProp.floatValue = CoopTacticalFlashlightController.DefaultBaseIntensity;
+
+                SerializedProperty bounceBaseProp = ctrlSo.FindProperty("_bounceBaseIntensity");
+                if (bounceBaseProp != null)
+                    bounceBaseProp.floatValue = CoopTacticalFlashlightController.DefaultBounceBaseIntensity;
+
+                SerializedProperty bounceWallProp = ctrlSo.FindProperty("_bounceMaxWallBoostIntensity");
+                if (bounceWallProp != null)
+                    bounceWallProp.floatValue = CoopTacticalFlashlightController.DefaultBounceMaxWallBoostIntensity;
+
+                SerializedProperty bounceRangeProp = ctrlSo.FindProperty("_bounceRangeMeters");
+                if (bounceRangeProp != null)
+                    bounceRangeProp.floatValue = CoopTacticalFlashlightController.DefaultBounceRangeMeters;
+
+                SerializedProperty bounceOffsetProp = ctrlSo.FindProperty("_bounceForwardOffsetMeters");
+                if (bounceOffsetProp != null)
+                    bounceOffsetProp.floatValue = CoopTacticalFlashlightController.DefaultBounceForwardOffsetMeters;
+
+                SerializedProperty coneIntProp = ctrlSo.FindProperty("_volumetricConeIntensity");
+                if (coneIntProp != null)
+                    coneIntProp.floatValue = CoopTacticalFlashlightController.DefaultConeBaseIntensity;
+
+                ctrlSo.ApplyModifiedPropertiesWithoutUndo();
+            }
+
             flashlightCtrl.Configure(mainCam, player, spot);
             if (spot != null)
             {
@@ -492,18 +835,31 @@ namespace LastSignal.CoopZombies.Editor
                 spot.spotAngle = TacticalFlashlightDomain.HipSpotAngleDegrees;
                 spot.innerSpotAngle = TacticalFlashlightDomain.HipSpotAngleDegrees * 0.40f;
                 spot.intensity = CoopTacticalFlashlightController.DefaultBaseIntensity;
-                spot.color = new Color(1.0f, 0.949f, 0.863f, 1.0f); // #FFF2DC
+                spot.color = new Color(1.0f, 0.953f, 0.871f, 1.0f); // #FFF3DE
                 spot.shadows = LightShadows.Soft;
-                spot.shadowBias = 0.05f;
-                spot.shadowNormalBias = 0.40f;
+                spot.shadowBias = CoopTacticalFlashlightController.DefaultShadowBias;
+                spot.shadowNormalBias = CoopTacticalFlashlightController.DefaultShadowNormalBias;
+                spot.shadowNearPlane = CoopTacticalFlashlightController.DefaultShadowNearPlane;
                 spot.cullingMask &= ~(1 << CoopWeaponViewModelRig.ViewModelLayer);
                 if (spot.GetComponent<UniversalAdditionalLightData>() == null)
                     spot.gameObject.AddComponent<UniversalAdditionalLightData>();
                 EditorUtility.SetDirty(spot);
             }
 
+            Light bounce = flashlightCtrl.BounceFillLight;
+            if (bounce != null)
+            {
+                bounce.intensity = CoopTacticalFlashlightController.DefaultBounceBaseIntensity;
+                bounce.range = CoopTacticalFlashlightController.DefaultBounceRangeMeters;
+                bounce.transform.localPosition = new Vector3(0f, 0f, CoopTacticalFlashlightController.DefaultBounceForwardOffsetMeters);
+                EditorUtility.SetDirty(bounce);
+            }
+
             if (mainCam != null)
-                mainCam.backgroundColor = new Color(0.047f, 0.067f, 0.094f, 1f);
+            {
+                mainCam.clearFlags = CameraClearFlags.SolidColor;
+                mainCam.backgroundColor = new Color(0.024f, 0.031f, 0.044f, 1f);
+            }
 
             EditorUtility.SetDirty(flashlightCtrl);
             EditorUtility.SetDirty(player);
@@ -515,12 +871,14 @@ namespace LastSignal.CoopZombies.Editor
             Color ambientColor = new Color(spec.AmbientColor.R, spec.AmbientColor.G, spec.AmbientColor.B, 1f);
             Color fogColor = new Color(spec.FogColor.R, spec.FogColor.G, spec.FogColor.B, 1f);
 
+            RenderSettings.skybox = null;
+            RenderSettings.reflectionIntensity = 0.20f;
             RenderSettings.ambientMode = AmbientMode.Trilight;
             RenderSettings.ambientIntensity = spec.AmbientIntensity;
             RenderSettings.ambientLight = ambientColor;
             RenderSettings.ambientSkyColor = ambientColor;
-            RenderSettings.ambientEquatorColor = ambientColor * 0.75f;
-            RenderSettings.ambientGroundColor = ambientColor * 0.46f;
+            RenderSettings.ambientEquatorColor = ambientColor * 0.68f;
+            RenderSettings.ambientGroundColor = ambientColor * 0.35f;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.ExponentialSquared;
             RenderSettings.fogColor = fogColor;
@@ -581,10 +939,41 @@ namespace LastSignal.CoopZombies.Editor
             bloom.intensity.value = spec.BloomIntensity;
             bloom.scatter.overrideState = true;
             bloom.scatter.value = spec.BloomScatter;
+            bloom.highQualityFiltering.overrideState = true;
+            bloom.highQualityFiltering.value = true;
+            bloom.clamp.overrideState = true;
+            bloom.clamp.value = 65472f;
             EditorUtility.SetDirty(bloom);
+
+            SplitToning splitToning = GetOrAddComponent<SplitToning>(profile);
+            splitToning.active = true;
+            (Color shadows, Color highlights, float balance) = GetSplitToningSpec(state);
+            splitToning.shadows.overrideState = true;
+            splitToning.shadows.value = shadows;
+            splitToning.highlights.overrideState = true;
+            splitToning.highlights.value = highlights;
+            splitToning.balance.overrideState = true;
+            splitToning.balance.value = balance;
+            EditorUtility.SetDirty(splitToning);
 
             EditorUtility.SetDirty(profile);
             return profile;
+        }
+
+        private static (Color Shadows, Color Highlights, float Balance) GetSplitToningSpec(ArenaLightingState state)
+        {
+            switch (state)
+            {
+                case ArenaLightingState.PowerOn:
+                    return (new Color(0.13f, 0.18f, 0.24f, 1f), new Color(0.94f, 0.98f, 1.00f, 1f), 0f);
+                case ArenaLightingState.Blackout:
+                    return (new Color(0.09f, 0.12f, 0.19f, 1f), new Color(0.98f, 0.92f, 0.82f, 1f), -16f);
+                case ArenaLightingState.Exfil:
+                    return (new Color(0.09f, 0.16f, 0.14f, 1f), new Color(0.85f, 1.00f, 0.90f, 1f), -5f);
+                case ArenaLightingState.PowerOff:
+                default:
+                    return (new Color(0.11f, 0.15f, 0.21f, 1f), new Color(1.00f, 0.93f, 0.84f, 1f), -12f);
+            }
         }
 
         private static T GetOrAddComponent<T>(VolumeProfile profile) where T : VolumeComponent

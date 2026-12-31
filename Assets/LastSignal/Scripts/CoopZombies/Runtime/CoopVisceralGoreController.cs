@@ -363,6 +363,19 @@ namespace LastSignal.CoopZombies.Runtime
                     pool.SpawnGibBurst(impactWorldPos, bulletDirectionWorld, plan.GibCount, baseSpeed, transform.position.y, seed);
                     pool.SpawnBloodLayers(impactWorldPos, bulletDirectionWorld, isHeadPop: true, reducedGore: false);
                     pool.ProjectBloodDecal(impactWorldPos, bulletDirectionWorld, sizeScale: 1.25f);
+
+                    if (CoopExpandingBloodDecalPool.Instance != null)
+                    {
+                        Vector3 exitDir = bulletDirectionWorld.sqrMagnitude > 0.0001f
+                            ? bulletDirectionWorld.normalized
+                            : Vector3.forward;
+                        CoopExpandingBloodDecalPool.Instance.ScheduleBallisticBloodSpray(
+                            impactWorldPos,
+                            exitDir * 9.5f + Vector3.up * 1.05f,
+                            rayCount: 4,
+                            severity01: 1.0f,
+                            seed: seed);
+                    }
                 }
                 else
                 {
@@ -401,6 +414,19 @@ namespace LastSignal.CoopZombies.Runtime
                     pool.SpawnGibBurst(impactWorldPos, bulletDirectionWorld, plan.GibCount, baseSpeed, transform.position.y, seed);
                     pool.SpawnBloodLayers(impactWorldPos, bulletDirectionWorld, isHeadPop: false, reducedGore: false);
                     pool.ProjectBloodDecal(impactWorldPos, bulletDirectionWorld, sizeScale: 0.90f);
+
+                    if (CoopExpandingBloodDecalPool.Instance != null)
+                    {
+                        Vector3 exitDir = bulletDirectionWorld.sqrMagnitude > 0.0001f
+                            ? bulletDirectionWorld.normalized
+                            : Vector3.forward;
+                        CoopExpandingBloodDecalPool.Instance.ScheduleBallisticBloodSpray(
+                            impactWorldPos,
+                            exitDir * 7.2f + Vector3.up * 0.70f,
+                            rayCount: 2,
+                            severity01: 0.75f,
+                            seed: seed);
+                    }
                 }
                 else
                 {

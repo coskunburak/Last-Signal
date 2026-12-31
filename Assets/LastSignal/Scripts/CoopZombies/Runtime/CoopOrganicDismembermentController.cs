@@ -566,10 +566,35 @@ namespace LastSignal.CoopZombies.Runtime
                 transform.position.y,
                 NextSeed());
 
-            CoopExpandingBloodDecalPool decalPool = CoopExpandingBloodDecalPool.EnsureInstance();
-            decalPool.ProjectWallExitSplatter(impactWorldPos, bulletDirWorld, isHeadPop ? 1.25f : 0.90f);
-            if (isHeadPop || (newlySevered & (DismembermentMask.LeftLeg | DismembermentMask.RightLeg)) != 0)
-                decalPool.SpawnExpandingFloorPool(transform.position);
+            if (!CoopGoreSettings.ReducedGoreEnabled)
+            {
+                CoopArterialSprayPool.EnsureInstance().SpawnBallisticSprayBurst(
+                    impactWorldPos,
+                    bulletDirWorld,
+                    isHeadPop ? 8 : 6,
+                    isCriticalOrSever: true);
+
+                CoopExpandingBloodDecalPool decalPool = CoopExpandingBloodDecalPool.Instance;
+                if (decalPool != null)
+                {
+                    decalPool.ProjectWallExitSplatter(
+                        impactWorldPos,
+                        bulletDirWorld,
+                        isHeadPop ? 1.25f : 0.90f,
+                        requireSolidSurface: true);
+
+                    Vector3 exitDir = bulletDirWorld.sqrMagnitude > 0.0001f ? bulletDirWorld.normalized : Vector3.forward;
+                    Vector3 exitVel = exitDir * (isHeadPop ? 9.5f : 7.2f) + Vector3.up * (isHeadPop ? 1.05f : 0.65f);
+                    decalPool.ScheduleBallisticBloodSpray(
+                        impactWorldPos,
+                        exitVel,
+                        rayCount: isHeadPop ? 4 : 2,
+                        severity01: isHeadPop ? 1.0f : 0.75f,
+                        seed: NextSeed(),
+                        isCastOffArc: !isHeadPop,
+                        isShotgunOrExplosive: isHeadPop);
+                }
+            }
 
             CoopGoreCrunchAudioController.EnsureInstance().TriggerCrunch(
                 impactWorldPos,

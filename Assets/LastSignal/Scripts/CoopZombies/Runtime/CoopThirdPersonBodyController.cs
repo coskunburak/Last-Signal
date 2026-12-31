@@ -1122,7 +1122,9 @@ namespace LastSignal.CoopZombies.Runtime
             float speed = Mathf.Clamp01(Mathf.Sqrt(snapshot.SmoothedMoveX * snapshot.SmoothedMoveX + snapshot.SmoothedMoveY * snapshot.SmoothedMoveY));
 
             bool reachSprintRing = isSprinting && !isAds && !isCrouching && !isProne && !isDowned;
-            bool useStrafeLocomotion = (isAds || _isThirdPersonCombatStrafe || _combatFireAimGraceTimer > 0f)
+            bool useStrafeLocomotion = (isAds
+                || _combatFireAimGraceTimer > 0f
+                || ((!_isThirdPersonFreeRoam || _isThirdPersonCombatStrafe) && speed > 0.05f))
                 && !isDowned
                 && !isSprinting;
 

@@ -13,7 +13,7 @@ namespace LastSignal.CoopZombies.Runtime
     /// using Layer 2, ShadowCastingMode.Off, sharedMaterial + pre-allocated MaterialPropertyBlocks,
     /// RaycastNonAlloc, and ParticleSystem.Emit for 0 B/frame steady-state GC.
     /// </summary>
-    public sealed class CoopVfxPoolManager : MonoBehaviour, ICoopShotFeedbackSink
+    public sealed class CoopVfxPoolManager : MonoBehaviour, ICoopShotFeedbackSink, IBallisticSurfaceImpactListener
     {
         public const int MaxCasings = BalanceCatalog.VfxCasingPoolCap;
         public const int MaxMuzzleTracers = BalanceCatalog.VfxMuzzleTracerPoolCap;
@@ -42,12 +42,12 @@ namespace LastSignal.CoopZombies.Runtime
         private const float MuzzleFlashDurationSeconds = 0.045f;
         private const float TracerDurationSeconds = 0.060f;
         private const float SparkDurationSeconds = 0.35f;
-        private const float BloodBurstDurationSeconds = 2.4f;
+        private const float BloodBurstDurationSeconds = 3.4f;
         private const float DustBurstDurationSeconds = 0.45f;
-        private const float BloodDecalDurationSeconds = 7.5f;
+        private const float BloodDecalDurationSeconds = 150.0f;
         private const float SeveredLimbDurationSeconds = 12.0f;
         private const float ExplosionDurationSeconds = 0.38f;
-        public const float ExitWoundMaxDistanceMeters = 2.8f;
+        public const float ExitWoundMaxDistanceMeters = 5.0f;
         public const float ExitWoundSurfaceOffsetMeters = 0.015f;
 
         private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
@@ -71,7 +71,7 @@ namespace LastSignal.CoopZombies.Runtime
         private static readonly Color BrightArterialBloodColor = new Color(0.98f, 0.92f, 0.92f, 0.96f);
         private static readonly Color DeepBloodMistColor = new Color(0.66f, 0.56f, 0.56f, 0.72f);
         private static readonly Color ReducedGoreDustColor = new Color(0.360f, 0.340f, 0.320f, 0.85f);
-        private static readonly Color BloodDecalBaseColor = new Color(0.62f, 0.48f, 0.48f, 0.88f);
+        private static readonly Color BloodDecalBaseColor = new Color(0.32f, 0.032f, 0.038f, 0.92f);
         private static readonly Color ExplosionFlashBaseColor = new Color(1.000f, 0.720f, 0.250f, 0.90f);
         private static readonly Color ExplosionRingBaseColor = new Color(0.950f, 0.820f, 0.450f, 0.85f);
         private static readonly Color IncendiaryFlameColor = new Color(1.000f, 0.420f, 0.080f, 1.0f);
@@ -192,6 +192,7 @@ namespace LastSignal.CoopZombies.Runtime
         private readonly BloodParticleEmissionSample[] _bloodSampleBuffer = new BloodParticleEmissionSample[64];
         private uint _decalRollSeed = 0x51A7F00Du;
         private uint _bloodBurstSeed = 0x7A4D2E19u;
+        private uint _ballisticSeed = 0x7A31C5E9u;
         private int _lastBloodArchetype = -1;
         private Color _activeDecalTint = BloodDecalBaseColor;
 
@@ -201,6 +202,7 @@ namespace LastSignal.CoopZombies.Runtime
         private float _lastShotSimulatedTime = -10f;
         private int _rapidShotHeatCount;
         private bool _isLowQualityPreset;
+        private bool _lastFiredWasShotgunOrHeavy;
         private ParticleSystem _muzzleSmokePuffPs;
         private ParticleSystemRenderer _muzzleSmokePuffRenderer;
         private ParticleSystem _muzzleSmokeWispPs;
@@ -274,6 +276,8 @@ namespace LastSignal.CoopZombies.Runtime
         public bool LastSparkWasArmorRicochet { get; private set; }
         public int ExitWoundDecalCount { get; private set; }
         public int HeadPopBloodBurstCount { get; private set; }
+        public int SurfaceEnvironmentVfxCount { get; private set; }
+        public BallisticSurfaceKind LastEnvironmentVfxSurface { get; private set; }
         public bool IsInitialized { get; private set; }
         public float SimulatedTime { get; private set; }
 
@@ -292,12 +296,14 @@ namespace LastSignal.CoopZombies.Runtime
                 Initialize(_themeCatalog);
 
             SubscribeEvents();
+            CoopBallisticProjectilePool.Instance?.RegisterImpactListener(this);
             if (CoopGoreSettings.ReducedGoreEnabled)
                 ClearCrimsonBloodOnly();
         }
 
         private void OnDisable()
         {
+            CoopBallisticProjectilePool.Instance?.UnregisterImpactListener(this);
             UnsubscribeEvents();
             ResetAllPools();
             if (Instance == this)
@@ -445,6 +451,7 @@ namespace LastSignal.CoopZombies.Runtime
             _rapidShotHeatCount = 0;
             _lastShotSimulatedTime = -10f;
             _lastCasingBounceAudioTime = -10f;
+            _lastFiredWasShotgunOrHeavy = false;
             CasingFloorBounceCount = 0;
             LastMuzzleSmokeAlpha = 0f;
             LastMuzzleSmokePuffAlpha = 0f;
@@ -453,6 +460,7 @@ namespace LastSignal.CoopZombies.Runtime
             LastSparkWasArmorRicochet = false;
             ExitWoundDecalCount = 0;
             HeadPopBloodBurstCount = 0;
+            SurfaceEnvironmentVfxCount = 0;
         }
 
         public void SetLocalShooterContext(Vector3 playerVelocity, float adsAmount01)
@@ -460,6 +468,8 @@ namespace LastSignal.CoopZombies.Runtime
             _localPlayerVelocity = playerVelocity;
             _localAdsAmount01 = Mathf.Clamp01(adsAmount01);
         }
+
+        private float EffectiveBloodDecalDurationSeconds => _isLowQualityPreset ? 60.0f : BloodDecalDurationSeconds;
 
         public void SetLowQualityPreset(bool isLowQuality)
         {
@@ -612,6 +622,7 @@ namespace LastSignal.CoopZombies.Runtime
                 ? endPoint
                 : muzzleOrigin + dir * 35f;
 
+            _lastFiredWasShotgunOrHeavy = IsHeavySmokeWeapon(weaponId);
             SpawnCasing(weaponId, muzzleOrigin, dir, ejectionPort);
             SpawnMuzzleAndTracer(weaponId, overclockTier, muzzleOrigin, dir, safeEnd);
             EmitMuzzleSmoke(weaponId, muzzleOrigin, dir);
@@ -657,9 +668,26 @@ namespace LastSignal.CoopZombies.Runtime
 
             LastImpactUsedReducedGoreDust = false;
             SpawnCrimsonBloodBurst(hitPoint, normal, tier);
-            SpawnBloodDecal(hitPoint, normal, tier);
+            if (CoopExpandingBloodDecalPool.Instance == null)
+                SpawnBloodDecal(hitPoint, normal, tier);
             if (tier == HitFeedbackTier.CriticalHead || tier == HitFeedbackTier.KillOrDismember)
                 TrySpawnExitWoundDecal(hitPoint, -normal, tier == HitFeedbackTier.KillOrDismember);
+
+            switch (tier)
+            {
+                case HitFeedbackTier.Body:
+                    TryScheduleBallisticSpray(hitPoint, -normal, 1, 5.8f, 0.35f, isCastOffArc: false, isShotgunOrExplosive: _lastFiredWasShotgunOrHeavy);
+                    CoopArterialSprayPool.Instance?.SpawnBallisticSprayBurst(hitPoint, -normal, 3, isCriticalOrSever: false, holdSec: -1f, fadeSec: -1f);
+                    break;
+                case HitFeedbackTier.CriticalHead:
+                    TryScheduleBallisticSpray(hitPoint, -normal, 1, 8.0f, 0.72f, isCastOffArc: false, isShotgunOrExplosive: _lastFiredWasShotgunOrHeavy);
+                    CoopArterialSprayPool.Instance?.SpawnBallisticSprayBurst(hitPoint, -normal, 5, isCriticalOrSever: true, holdSec: -1f, fadeSec: -1f);
+                    break;
+                case HitFeedbackTier.KillOrDismember:
+                    TryScheduleBallisticSpray(hitPoint, -normal, 2, 9.5f, 1.0f, isCastOffArc: false, isShotgunOrExplosive: _lastFiredWasShotgunOrHeavy);
+                    CoopArterialSprayPool.Instance?.SpawnBallisticSprayBurst(hitPoint, -normal, 8, isCriticalOrSever: true, holdSec: -1f, fadeSec: -1f);
+                    break;
+            }
         }
 
         public void SpawnDismembermentBloodFountain(Vector3 worldPos, Vector3 shotDirection, bool isHeadPop)
@@ -680,8 +708,20 @@ namespace LastSignal.CoopZombies.Runtime
 
             Vector3 burstNormal = shotDirection.sqrMagnitude > 0.0001f ? shotDirection.normalized : Vector3.up;
             SpawnCrimsonBloodBurst(worldPos, Vector3.up, HitFeedbackTier.KillOrDismember);
-            SpawnBloodDecal(worldPos, Vector3.up, HitFeedbackTier.KillOrDismember);
+            CoopArterialSprayPool.Instance?.SpawnBallisticSprayBurst(
+                worldPos,
+                burstNormal,
+                isHeadPop ? 10 : 8,
+                isCriticalOrSever: true);
             TrySpawnExitWoundDecal(worldPos, burstNormal, isKillOrHeadPop: true);
+            TryScheduleBallisticSpray(
+                worldPos,
+                burstNormal,
+                isHeadPop ? 4 : 2,
+                isHeadPop ? 9.2f : 7.0f,
+                isHeadPop ? 1.0f : 0.78f,
+                isCastOffArc: !isHeadPop,
+                isShotgunOrExplosive: isHeadPop);
         }
 
         /// <summary>
@@ -735,7 +775,37 @@ namespace LastSignal.CoopZombies.Runtime
             Vector3 fountainAxis = (Vector3.up * 0.72f + dir * 0.68f).normalized;
             EmitStochasticBloodSlot(slot, headWorldPos, Vector3.up, fountainAxis, severityTier: 2, forcedArchetype: BloodBurstArchetype.ExplosiveVaporCloud);
 
-            SpawnBloodDecal(headWorldPos, Vector3.up, HitFeedbackTier.KillOrDismember);
+            if (CoopExpandingBloodDecalPool.Instance == null)
+                SpawnBloodDecal(headWorldPos, Vector3.up, HitFeedbackTier.KillOrDismember);
+            TryScheduleBallisticSpray(headWorldPos, dir, 4, 9.6f, 1.0f, isCastOffArc: false, isShotgunOrExplosive: true);
+        }
+
+        private void TryScheduleBallisticSpray(
+            Vector3 hitPoint,
+            Vector3 exitDirection,
+            int rayCount,
+            float exitSpeedMps,
+            float severity01,
+            bool isCastOffArc = false,
+            bool isShotgunOrExplosive = false)
+        {
+            CoopExpandingBloodDecalPool decalPool = CoopExpandingBloodDecalPool.Instance;
+            if (decalPool == null || CoopGoreSettings.ReducedGoreEnabled)
+                return;
+
+            Vector3 dir = exitDirection.sqrMagnitude > 0.0001f ? exitDirection.normalized : Vector3.forward;
+            Vector3 velocity = dir * exitSpeedMps + Vector3.up * (0.45f + 0.65f * severity01);
+            _ballisticSeed = BloodSplatterKinematicsDomain.MixSeed(_ballisticSeed, rayCount * 17 + 5);
+            decalPool.ScheduleBallisticBloodSpray(
+                hitPoint,
+                velocity,
+                rayCount,
+                severity01,
+                _ballisticSeed,
+                holdDurationSec: -1f,
+                fadeDurationSec: -1f,
+                isCastOffArc: isCastOffArc,
+                isShotgunOrExplosive: isShotgunOrExplosive);
         }
 
         public bool TrySpawnExitWoundDecal(Vector3 hitPoint, Vector3 shotDirection, bool isKillOrHeadPop)
@@ -772,7 +842,24 @@ namespace LastSignal.CoopZombies.Runtime
             float minScale = isKillOrHeadPop ? 0.85f : 0.55f;
             float maxScale = isKillOrHeadPop ? 1.15f : 0.88f;
 
-            ProjectBloodDecalOnSurface(decalPoint, decalNormal, minScale, maxScale);
+            CoopExpandingBloodDecalPool unifiedPool = CoopExpandingBloodDecalPool.Instance;
+            if (unifiedPool == null)
+            {
+                ProjectBloodDecalOnSurface(decalPoint, decalNormal, minScale, maxScale);
+            }
+            else if (BloodDripAndCoagulationDomain.IsVerticalWallSurface(decalNormal.y))
+            {
+                unifiedPool.HandlePhysicalBloodParticleImpact(
+                    hit.point,
+                    decalNormal,
+                    dir * 8.0f,
+                    volumeAreaM2: isKillOrHeadPop ? 0.048f : 0.032f,
+                    sizeScale: isKillOrHeadPop ? 1.00f : 0.76f,
+                    preferAnimatedWallDrip: true,
+                    distanceFromWoundM: hit.distance,
+                    isCastOffArc: false,
+                    isShotgunOrExplosive: isKillOrHeadPop || _lastFiredWasShotgunOrHeavy);
+            }
             ExitWoundDecalCount++;
             return true;
         }
@@ -1014,6 +1101,140 @@ namespace LastSignal.CoopZombies.Runtime
             slot.Ps.Play(false);
         }
 
+        public void OnBallisticSurfaceImpact(in BallisticSurfaceImpactEvent impact)
+        {
+            PresentBallisticEnvironmentImpact(in impact);
+        }
+
+        public void PresentBallisticEnvironmentImpact(in BallisticSurfaceImpactEvent impact)
+        {
+            if (!IsInitialized)
+                Initialize(_themeCatalog);
+
+            if (_sparkPool == null)
+                return;
+
+            Vector3 normal = impact.Normal.sqrMagnitude > 0.0001f ? impact.Normal.normalized : Vector3.up;
+            WeaponCaliberPhysicsSpec caliber = WeaponImpactCaliberDomain.Resolve(
+                impact.WeaponId, impact.OverclockTier, impact.AmmoMod);
+
+            LastEnvironmentVfxSurface = impact.SurfaceKind;
+            SurfaceEnvironmentVfxCount++;
+
+            if (impact.SurfaceKind == BallisticSurfaceKind.Wood)
+            {
+                SpawnBarricadeWoodImpactBurst(
+                    impact.Point,
+                    impact.Role == BallisticImpactRole.PenetrationExit && impact.IncomingDirection.sqrMagnitude > 0.0001f
+                        ? impact.IncomingDirection.normalized
+                        : normal,
+                    isTear: impact.Role == BallisticImpactRole.ShotgunClusterCenter || impact.Role == BallisticImpactRole.PenetrationExit);
+                return;
+            }
+
+            bool isArc = caliber.IsEnergyScorch || impact.AmmoMod == AmmoModType.ArcChain;
+            bool isRicochet = impact.Role == BallisticImpactRole.RicochetGouge;
+            bool isMetal = impact.SurfaceKind == BallisticSurfaceKind.Metal;
+
+            SparkBurstSlot slot = _sparkPool.AcquireNext(SimulatedTime, SparkDurationSeconds, out _);
+            slot.Root.SetActive(true);
+            slot.Ps.Clear(false);
+
+            Vector3 burstDir = isRicochet && impact.ReflectedDirection.sqrMagnitude > 0.0001f
+                ? impact.ReflectedDirection.normalized
+                : (impact.Role == BallisticImpactRole.PenetrationExit && impact.IncomingDirection.sqrMagnitude > 0.0001f
+                    ? impact.IncomingDirection.normalized
+                    : normal);
+
+            Color primary;
+            Color secondary;
+            int count;
+            float speedMin;
+            float speedMax;
+            float sizeMin;
+            float sizeMax;
+            float spread;
+
+            if (isArc)
+            {
+                primary = ArcElectricCyanColor;
+                secondary = Color.white;
+                count = 10;
+                speedMin = 2.8f;
+                speedMax = 6.2f;
+                sizeMin = 0.040f;
+                sizeMax = 0.072f;
+                spread = 0.65f;
+            }
+            else if (isRicochet || isMetal)
+            {
+                primary = ArmorRicochetColor;
+                secondary = ArmorRicochetCoreColor;
+                count = isRicochet ? 12 : 8;
+                speedMin = isRicochet ? 4.8f : 3.2f;
+                speedMax = isRicochet ? 8.6f : 5.8f;
+                sizeMin = 0.032f;
+                sizeMax = 0.056f;
+                spread = isRicochet ? 0.34f : 0.52f;
+            }
+            else if (impact.SurfaceKind == BallisticSurfaceKind.Glass)
+            {
+                primary = new Color(0.84f, 0.95f, 1.0f, 0.88f);
+                secondary = Color.white;
+                count = 9;
+                speedMin = 2.2f;
+                speedMax = 4.6f;
+                sizeMin = 0.035f;
+                sizeMax = 0.065f;
+                spread = 0.62f;
+            }
+            else
+            {
+                // Concrete / Asphalt / Plaster / Dirt dust puff
+                primary = impact.SurfaceKind == BallisticSurfaceKind.Plaster
+                    ? new Color(0.80f, 0.78f, 0.74f, 0.85f)
+                    : (impact.SurfaceKind == BallisticSurfaceKind.Dirt
+                        ? new Color(0.45f, 0.36f, 0.26f, 0.85f)
+                        : ReducedGoreDustColor);
+                secondary = new Color(0.64f, 0.62f, 0.58f, 0.75f);
+                count = impact.Role == BallisticImpactRole.ShotgunClusterCenter ? 14 : 7;
+                speedMin = 1.4f;
+                speedMax = 3.6f;
+                sizeMin = 0.055f;
+                sizeMax = 0.115f;
+                spread = 0.72f;
+            }
+
+            slot.Block.SetColor(BaseColorId, primary);
+            slot.Block.SetColor(ColorId, primary);
+            slot.Renderer.SetPropertyBlock(slot.Block);
+
+            Vector3 tangentA = Vector3.Cross(burstDir, Mathf.Abs(burstDir.y) > 0.9f ? Vector3.right : Vector3.up);
+            if (tangentA.sqrMagnitude < 0.0001f)
+                tangentA = Vector3.right;
+            else
+                tangentA.Normalize();
+            Vector3 tangentB = Vector3.Cross(burstDir, tangentA);
+
+            ParticleSystem.EmitParams emit = default;
+            emit.position = impact.Point + normal * 0.02f;
+            emit.applyShapeToPosition = false;
+
+            for (int i = 0; i < count; i++)
+            {
+                float angle = (i / (float)count) * Mathf.PI * 2f;
+                Vector3 velDir = (burstDir + (tangentA * Mathf.Cos(angle) + tangentB * Mathf.Sin(angle)) * spread).normalized;
+                float t = (i % 4) / 3f;
+                emit.velocity = velDir * Mathf.Lerp(speedMin, speedMax, t);
+                emit.startLifetime = isRicochet || isMetal ? 0.24f : 0.34f;
+                emit.startSize = Mathf.Lerp(sizeMin, sizeMax, (i % 3) * 0.5f);
+                emit.startColor = (i & 1) == 0 ? primary : secondary;
+                slot.Ps.Emit(emit, 1);
+            }
+
+            slot.Ps.Play(false);
+        }
+
         private void SpawnSparkBurst(Vector3 hitPoint, Vector3 normal, bool isArmorRicochet)
         {
             SparkBurstSlot slot = _sparkPool.AcquireNext(SimulatedTime, SparkDurationSeconds, out _);
@@ -1212,8 +1433,8 @@ namespace LastSignal.CoopZombies.Runtime
                 decalNormal = Vector3.up;
             }
 
-            float minSize = tier == HitFeedbackTier.KillOrDismember ? 0.72f : (tier == HitFeedbackTier.CriticalHead ? 0.58f : 0.42f);
-            float maxSize = tier == HitFeedbackTier.KillOrDismember ? 1.05f : (tier == HitFeedbackTier.CriticalHead ? 0.85f : 0.68f);
+            float minSize = tier == HitFeedbackTier.KillOrDismember ? 0.20f : (tier == HitFeedbackTier.CriticalHead ? 0.24f : 0.20f);
+            float maxSize = tier == HitFeedbackTier.KillOrDismember ? 0.32f : (tier == HitFeedbackTier.CriticalHead ? 0.36f : 0.30f);
             ProjectBloodDecalOnSurface(decalPoint, decalNormal, minSize, maxSize);
         }
 
@@ -1230,7 +1451,7 @@ namespace LastSignal.CoopZombies.Runtime
             Quaternion spin = Quaternion.AngleAxis(rollDeg, decalNormal);
             float size = Mathf.Lerp(minSize, maxSize, DeterministicBallisticsPrng.NextUnitFloat(ref _decalRollSeed));
 
-            BloodDecalSlot slot = _bloodDecalPool.AcquireNext(SimulatedTime, BloodDecalDurationSeconds, out _);
+            BloodDecalSlot slot = _bloodDecalPool.AcquireNext(SimulatedTime, EffectiveBloodDecalDurationSeconds, out _);
             slot.SpawnTime = SimulatedTime;
             slot.LastAlpha = 1.0f;
             slot.Transform.SetPositionAndRotation(decalPoint, spin * baseRot);
@@ -1459,7 +1680,7 @@ namespace LastSignal.CoopZombies.Runtime
 
                 BloodDecalSlot slot = _bloodDecalPool.GetItem(i);
                 float remaining = _bloodDecalPool.GetExpiry(i) - SimulatedTime;
-                float remRatio = Mathf.Clamp01(remaining / BloodDecalDurationSeconds);
+                float remRatio = Mathf.Clamp01(remaining / EffectiveBloodDecalDurationSeconds);
                 float alpha = remRatio < 0.40f ? (remRatio / 0.40f) : 1.0f;
 
                 if (Mathf.Approximately(slot.LastAlpha, alpha))
@@ -1969,7 +2190,13 @@ namespace LastSignal.CoopZombies.Runtime
             if (ownedSlot.HasProperty("_Metallic"))
                 ownedSlot.SetFloat("_Metallic", 0.0f);
             if (ownedSlot.HasProperty("_Smoothness"))
-                ownedSlot.SetFloat("_Smoothness", 0.85f);
+                ownedSlot.SetFloat("_Smoothness", 0.86f);
+            if (ownedSlot.HasProperty("_SpecularHighlights"))
+                ownedSlot.SetFloat("_SpecularHighlights", 1.0f);
+            if (ownedSlot.HasProperty("_EnvironmentReflections"))
+                ownedSlot.SetFloat("_EnvironmentReflections", 1.0f);
+            ownedSlot.DisableKeyword("_SPECULARHIGHLIGHTS_OFF");
+            ownedSlot.DisableKeyword("_ENVIRONMENTREFLECTIONS_OFF");
             CoopBloodAssetLibrary.ConfigureTransparentRenderState(ownedSlot);
             return ownedSlot;
         }
@@ -2278,10 +2505,11 @@ namespace LastSignal.CoopZombies.Runtime
             var bloodGo = new GameObject("BloodParticles");
             bloodGo.layer = VfxLayer;
             bloodGo.transform.SetParent(root.transform, false);
-            ParticleSystem bloodPs = ConfigureBurstParticleSystem(bloodGo, activeBloodMat, 0.45f, 0.14f, 0.95f, maxParticles: 64);
+            ParticleSystem bloodPs = ConfigureBurstParticleSystem(bloodGo, activeBloodMat, 1.65f, 0.14f, 1.45f, maxParticles: 128);
             CoopBloodAssetLibrary.ConfigureTextureSheet4x4(bloodPs);
-            CoopBloodAssetLibrary.ApplyOrganicSizeOverLifetime(bloodPs, 0.62f);
+            CoopBloodAssetLibrary.ApplyOrganicSizeOverLifetime(bloodPs, 0.78f);
             CoopBloodAssetLibrary.ApplyAirDrag(bloodPs, 2.2f, 0.18f);
+            AttachPhysicsBloodRelay(bloodGo, bloodPs, volumeAreaPerHitM2: 0.018f, dropletSizeScale: 0.80f, minImpactIntervalSec: 0.008f);
             var bloodRenderer = bloodPs.GetComponent<ParticleSystemRenderer>();
             if (bloodRenderer != null)
             {
@@ -2292,15 +2520,16 @@ namespace LastSignal.CoopZombies.Runtime
             var streamGo = new GameObject("BloodStreamDroplets");
             streamGo.layer = VfxLayer;
             streamGo.transform.SetParent(root.transform, false);
-            ParticleSystem streamPs = ConfigureBurstParticleSystem(streamGo, activeBloodMat, 0.48f, 0.06f, 1.95f, maxParticles: 64);
+            ParticleSystem streamPs = ConfigureBurstParticleSystem(streamGo, activeBloodMat, 1.95f, 0.06f, 1.65f, maxParticles: 128);
             CoopBloodAssetLibrary.ConfigureTextureSheet4x4(streamPs);
-            CoopBloodAssetLibrary.ApplyOrganicSizeOverLifetime(streamPs, 0.55f);
+            CoopBloodAssetLibrary.ApplyOrganicSizeOverLifetime(streamPs, 0.72f);
+            AttachPhysicsBloodRelay(streamGo, streamPs, volumeAreaPerHitM2: 0.022f, dropletSizeScale: 0.88f, minImpactIntervalSec: 0.008f);
             var streamRenderer = streamPs.GetComponent<ParticleSystemRenderer>();
             if (streamRenderer != null)
             {
                 streamRenderer.renderMode = ParticleSystemRenderMode.Stretch;
-                streamRenderer.velocityScale = 0.024f;
-                streamRenderer.lengthScale = 1.25f;
+                streamRenderer.velocityScale = 0.045f;
+                streamRenderer.lengthScale = 2.05f;
             }
             streamGo.SetActive(false);
 
@@ -2330,6 +2559,32 @@ namespace LastSignal.CoopZombies.Runtime
             return slot;
         }
 
+        private static void AttachPhysicsBloodRelay(
+            GameObject hostGo,
+            ParticleSystem ps,
+            float volumeAreaPerHitM2,
+            float dropletSizeScale,
+            float minImpactIntervalSec)
+        {
+            if (hostGo == null || ps == null)
+                return;
+
+            int collisionMask = ProbeLayerMask & ~((1 << 2) | (1 << 8) | (1 << 9) | (1 << 29) | (1 << 30) | (1 << 31));
+            var relay = hostGo.GetComponent<CoopPhysicsBloodCollisionRelay>();
+            if (relay == null)
+                relay = hostGo.AddComponent<CoopPhysicsBloodCollisionRelay>();
+            relay.Configure(
+                ps,
+                collisionMask,
+                volumeAreaPerHitM2,
+                dropletSizeScale,
+                minImpactIntervalSec,
+                preferAnimatedWallDrip: true,
+                bounce: 0.015f,
+                dampen: 0.94f,
+                lifetimeLoss: 0.84f);
+        }
+
         private void AttachBloodPrefabToSlot(BloodBurstSlot slot, GameObject bloodPrefab)
         {
             GameObject instance = Instantiate(bloodPrefab, slot.Root.transform, false);
@@ -2339,11 +2594,17 @@ namespace LastSignal.CoopZombies.Runtime
             Renderer[] renderers = instance.GetComponentsInChildren<Renderer>(true);
             for (int i = 0; i < renderers.Length; i++)
             {
-                if (renderers[i] != null)
-                {
-                    renderers[i].shadowCastingMode = ShadowCastingMode.Off;
-                    renderers[i].receiveShadows = false;
-                }
+                Renderer rend = renderers[i];
+                if (rend == null)
+                    continue;
+
+                rend.shadowCastingMode = ShadowCastingMode.Off;
+                rend.receiveShadows = false;
+
+                Material sharedMat = rend.sharedMaterial;
+                string shaderName = sharedMat != null && sharedMat.shader != null ? sharedMat.shader.name : string.Empty;
+                if (sharedMat == null || shaderName.StartsWith("Vefects/", StringComparison.OrdinalIgnoreCase))
+                    rend.enabled = false;
             }
 
             ParticleSystem[] systems = instance.GetComponentsInChildren<ParticleSystem>(true);
@@ -2355,6 +2616,16 @@ namespace LastSignal.CoopZombies.Runtime
                 var main = ps.main;
                 main.playOnAwake = false;
                 ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+                Renderer psRend = ps.GetComponent<Renderer>();
+                if (psRend != null && !psRend.enabled)
+                {
+                    var emission = ps.emission;
+                    emission.enabled = false;
+                    continue;
+                }
+
+                AttachPhysicsBloodRelay(ps.gameObject, ps, volumeAreaPerHitM2: 0.036f, dropletSizeScale: 0.78f, minImpactIntervalSec: 0.040f);
             }
 
             instance.SetActive(false);

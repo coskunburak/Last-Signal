@@ -187,6 +187,9 @@ namespace LastSignal.CoopZombies.Editor
             navSurface.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
             navSurface.BuildNavMesh();
 
+            // P3-S05: Enclose arena ceiling & perimeter light-seal outside Environment_LowPolyArena
+            CoopBunkerCeilingAuthoringUtility.BuildOrUpdateTempCeilingInActiveScene();
+
             // Buyable Zone Doors
             var interactablesRoot = new GameObject("Interactables_CoopZombies");
             CreateZoneDoor(interactablesRoot.transform, "Door_NorthSignalYard", "north_yard", "North Signal Yard", 1000,
@@ -522,6 +525,7 @@ namespace LastSignal.CoopZombies.Editor
                 powerUpManager.Initialize(matchCtrl, catalog, 2026);
             var hud = matchGo.AddComponent<CoopZombiesHud>();
             var hitmarkerPresenter = matchGo.AddComponent<CoopHitmarkerPresenter>();
+            matchGo.AddComponent<CoopBallisticsRuntimeBootstrap>();
 
             playerCtrl.ConfigureHitmarkerPresenter(hitmarkerPresenter);
             BindPlayerControllerReferences(playerCtrl, visualCamRootGo.transform, cam, flashlight, weaponHolderGo.transform, weaponGrip, vmCamRig, hitmarkerPresenter, predictionCtrl);

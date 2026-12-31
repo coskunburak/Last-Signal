@@ -204,12 +204,31 @@ namespace LastSignal.CoopZombies.Bridge
                 out int hitCount,
                 hasHollowPoint);
 
-            ApplyShotRecoil(shotId, ballistics);
-
             Vector3 dir = eyeDirection.sqrMagnitude > 0.000001f ? eyeDirection.normalized : Vector3.forward;
             Vector3 muzzleOrigin = (_owner != null && _owner.ActiveMuzzleSocket != null)
                 ? _owner.ActiveMuzzleSocket.position
                 : eyeOrigin;
+
+            CoopBallisticProjectilePool projectilePool = CoopBallisticProjectilePool.Instance;
+            int envHitCount = _ballistics.LastEnvironmentHitCount;
+            if (projectilePool != null && envHitCount > 0)
+            {
+                projectilePool.BeginResolvedShot(
+                    shotId,
+                    muzzleOrigin,
+                    ballistics,
+                    slot.OverclockTier,
+                    slot.AmmoMod,
+                    _hitMask,
+                    gameObject,
+                    envHitCount);
+                for (int e = 0; e < envHitCount; e++)
+                    projectilePool.StageResolvedEnvironmentHit(e, _ballistics.GetEnvironmentHit(e));
+                projectilePool.CommitResolvedShot();
+            }
+
+            ApplyShotRecoil(shotId, ballistics);
+
             Transform ejectionPort = _owner != null ? _owner.ActiveEjectionPort : null;
             DispatchWeaponFired(
                 slot.Spec.Id,

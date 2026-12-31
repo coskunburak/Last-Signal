@@ -106,12 +106,12 @@ namespace LastSignal.CoopZombies.Domain
     {
         public const float MaxStepDtSec = 0.05f;
 
-        public const float DefaultFloorHoldSec = 5.5f;
-        public const float DefaultFloorFadeSec = 3.0f;
-        public const float ExplosiveFloorHoldSec = 7.0f;
-        public const float ExplosiveFloorFadeSec = 3.5f;
-        public const float DripSplatterHoldSec = 4.5f;
-        public const float DripSplatterFadeSec = 2.5f;
+        public const float DefaultFloorHoldSec = 150.0f;
+        public const float DefaultFloorFadeSec = 30.0f;
+        public const float ExplosiveFloorHoldSec = 180.0f;
+        public const float ExplosiveFloorFadeSec = 35.0f;
+        public const float DripSplatterHoldSec = 120.0f;
+        public const float DripSplatterFadeSec = 25.0f;
 
         public const float LensMaxTriggerDistanceMeters = 2.2f;
         public const float LensCloseDistanceMeters = 2.2f;
@@ -344,18 +344,18 @@ namespace LastSignal.CoopZombies.Domain
                     return new FloorBloodPersistencePlan(
                         holdDurationSec: ExplosiveFloorHoldSec,
                         fadeDurationSec: ExplosiveFloorFadeSec,
-                        initialRadiusM: 0.28f,
+                        initialRadiusM: 0.26f,
                         maxRadiusM: 1.25f,
-                        expandDurationSec: 1.6f,
+                        expandDurationSec: 1.8f,
                         dripSubSplatterCount: 4);
 
                 case BloodSplatterEventKind.LimbSever:
                     return new FloorBloodPersistencePlan(
-                        holdDurationSec: 6.0f,
-                        fadeDurationSec: 3.0f,
+                        holdDurationSec: 165.0f,
+                        fadeDurationSec: 30.0f,
                         initialRadiusM: 0.24f,
                         maxRadiusM: 1.10f,
-                        expandDurationSec: 1.6f,
+                        expandDurationSec: 1.7f,
                         dripSubSplatterCount: 3);
 
                 case BloodSplatterEventKind.StandardKill:
@@ -363,8 +363,8 @@ namespace LastSignal.CoopZombies.Domain
                         holdDurationSec: DefaultFloorHoldSec,
                         fadeDurationSec: DefaultFloorFadeSec,
                         initialRadiusM: 0.22f,
-                        maxRadiusM: 0.95f,
-                        expandDurationSec: 1.5f,
+                        maxRadiusM: 0.92f,
+                        expandDurationSec: 1.6f,
                         dripSubSplatterCount: 2);
 
                 case BloodSplatterEventKind.MeleeImpact:
@@ -376,7 +376,7 @@ namespace LastSignal.CoopZombies.Domain
                         holdDurationSec: DripSplatterHoldSec,
                         fadeDurationSec: DripSplatterFadeSec,
                         initialRadiusM: 0.16f,
-                        maxRadiusM: 0.48f,
+                        maxRadiusM: 0.45f,
                         expandDurationSec: 1.0f,
                         dripSubSplatterCount: 1);
             }

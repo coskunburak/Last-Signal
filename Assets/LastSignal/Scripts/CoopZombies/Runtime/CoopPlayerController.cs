@@ -219,7 +219,7 @@ namespace LastSignal.CoopZombies.Runtime
             || _thirdPersonCombatFaceTimer > 0f
             || IsQuickMeleeSwinging
             || (_match != null && _match.GetLocalLedger() != null && _match.GetLocalLedger().IsDowned);
-        public bool IsThirdPersonFreeRoamActive => IsThirdPersonCameraActive && !IsThirdPersonCombatLocked;
+        public bool IsThirdPersonFreeRoamActive => false;
         public bool IsDowned => _match != null && (_match.GetLocalLedger()?.IsDowned ?? false);
         public Transform CameraPitchPivot => _cameraPitchPivot;
         public Transform HeadBobPivot => _cameraBobPivot;
@@ -1211,7 +1211,7 @@ namespace LastSignal.CoopZombies.Runtime
             CombatActionFrameInput input = CoopCombatActionStateCoordinator.SampleDeviceInput(
                 Time.deltaTime, CursorLocked, blocked, IsQuickMeleeSwinging, CanSwapWeapon,
                 _stamina.CanSprint, _externalQuickMeleeInputActive, isAuto, _fireCooldown,
-                allowOmnidirectionalSprint: IsThirdPersonCameraActive && !IsThirdPersonCombatLocked);
+                allowOmnidirectionalSprint: false);
             _combatFrameResult = _combatCoordinator.TickCombatStep(
                 in input,
                 Loadout,
@@ -1397,6 +1397,25 @@ namespace LastSignal.CoopZombies.Runtime
                 if (_match != null)
                     ApplyPostureCapsuleAndEyeHeight(remoteDowned, IsCrouching, Time.deltaTime, instant: false);
                 _lastHorizontalVelocity = new Vector3(predicted.Velocity.X, 0f, predicted.Velocity.Z);
+                if (useThirdPersonOrbit && _thirdPersonCameraController != null && !IsRolling)
+                {
+                    if (ThirdPersonCameraDomain.ResolveTacticalThirdPersonBodyOrientation(
+                        transform.eulerAngles.y,
+                        _thirdPersonCameraController.CameraYawDegrees,
+                        _thirdPersonCameraController.MovementBasisYawDegrees,
+                        _thirdPersonCameraController.IsFreeLooking,
+                        IsThirdPersonCombatLocked || remoteDowned,
+                        IsProne || remoteDowned,
+                        out float predTargetYaw,
+                        out float predTurnSpeed))
+                    {
+                        float predNextYaw = ThirdPersonCameraDomain.MoveTowardsAngleDegrees(
+                            transform.eulerAngles.y,
+                            predTargetYaw,
+                            predTurnSpeed * Time.deltaTime);
+                        transform.rotation = Quaternion.Euler(0f, predNextYaw, 0f);
+                    }
+                }
                 if (!IsGrounded)
                     _preLandVerticalVelocity = Mathf.Min(_preLandVerticalVelocity, predicted.Velocity.Y);
                 else if (!_wasGroundedForGrip)
@@ -1437,12 +1456,11 @@ namespace LastSignal.CoopZombies.Runtime
             {
                 if (!IsRolling)
                 {
-                    if (ThirdPersonCameraDomain.ResolveSurroundeadBodyOrientation(
+                    if (ThirdPersonCameraDomain.ResolveTacticalThirdPersonBodyOrientation(
                         transform.eulerAngles.y,
                         _thirdPersonCameraController.CameraYawDegrees,
                         moveBasisYaw,
-                        moveX,
-                        moveZ,
+                        _thirdPersonCameraController.IsFreeLooking,
                         combatLocked,
                         IsProne || downed,
                         out float targetBodyYaw,
@@ -1514,7 +1532,7 @@ namespace LastSignal.CoopZombies.Runtime
                     IsCrouching = exitToCrouch || kb.leftCtrlKey.isPressed;
             }
 
-            bool fallbackSprintDir = (!useThirdPersonOrbit || combatLocked) ? (moveZ > 0.2f) : (wish.sqrMagnitude > 0.04f);
+            bool fallbackSprintDir = moveZ > 0.2f;
             bool sprinting = !downed && !IsProne && !IsRolling && (_combatCoordinator != null
                 ? _combatFrameResult.ShouldSprint
                 : (_stamina.CanSprint && kb.leftShiftKey.isPressed && fallbackSprintDir && !IsAiming));
@@ -2094,6 +2112,16 @@ namespace LastSignal.CoopZombies.Runtime
                     fallbackEndPoint = hit.point;
                     fallbackEndNormal = hit.normal;
                     fallbackHitEnv = true;
+                    CoopBallisticProjectilePool.Instance?.EmitFallbackEnvironmentHit(
+                        _shotSequence,
+                        p,
+                        pellets,
+                        slot.Spec.Id,
+                        slot.OverclockTier,
+                        slot.AmmoMod,
+                        fallbackMuzzle,
+                        dir,
+                        in hit);
                 }
 
                 // Also consult LagCompensationBuffer for moving target validation
@@ -2366,6 +2394,7 @@ namespace LastSignal.CoopZombies.Runtime
                 eyeOrigin, rangeMeters, _fallbackMeleeColliders, safeMask, QueryTriggerInteraction.Ignore);
 
             CoopZombieAgent nearestAgent = null;
+            HitZoneKind nearestZone = HitZoneKind.Torso;
             Vector3 nearestPoint = eyeOrigin;
             float nearestDist = float.MaxValue;
             int shoveCount = 0;
@@ -2404,6 +2433,9 @@ namespace LastSignal.CoopZombies.Runtime
                     nearestDist = dist;
                     nearestAgent = agent;
                     nearestPoint = closest;
+                    nearestZone = (hitbox != null && (hitbox.Zone == HitZoneKind.Head || hitbox.Zone == HitZoneKind.BossNodule))
+                        ? hitbox.Zone
+                        : HitZoneKind.Torso;
                 }
             }
 
@@ -2414,11 +2446,20 @@ namespace LastSignal.CoopZombies.Runtime
                 return false;
             }
 
+            if (nearestZone != HitZoneKind.Head && nearestZone != HitZoneKind.BossNodule)
+            {
+                if (Vector3.Distance(nearestPoint, nearestAgent.HeadWorldCenter) <= 0.42f
+                    || (nearestAgent.IsCrawler && forward.y < -0.20f))
+                {
+                    nearestZone = HitZoneKind.Head;
+                }
+            }
+
             _lastFallbackImpactPoint = nearestPoint;
             ushort zombieId = unchecked((ushort)(nearestAgent.EntityId != 0
                 ? nearestAgent.EntityId
                 : RuntimeHelpers.GetHashCode(nearestAgent)));
-            bool killed = nearestAgent.ApplyMeleeDamage(damage, this, staggerSeconds, forward);
+            bool killed = nearestAgent.ApplyMeleeDamage(damage, this, staggerSeconds, forward, nearestZone);
 
             int staggeredCount = (!killed && staggerSeconds > 0f && nearestAgent.Archetype != ZombieArchetype.SignalHusk) ? 1 : 0;
             int secondaryApplied = 0;
@@ -4245,8 +4286,8 @@ namespace LastSignal.CoopZombies.Runtime
                         flags,
                         Time.deltaTime,
                         IsQuickMeleeSwinging,
-                        IsThirdPersonFreeRoamActive,
-                        isThirdPersonCombatStrafe: IsThirdPersonCameraActive && IsThirdPersonCombatLocked && !IsSprinting);
+                        isThirdPersonFreeRoam: false,
+                        isThirdPersonCombatStrafe: IsThirdPersonCameraActive && !IsSprinting && !downed3p);
 
                     if (!_wasReloadingFor3P && IsReloading)
                         _thirdPersonBodyController.TriggerReload();

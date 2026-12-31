@@ -192,7 +192,7 @@ namespace LastSignal.CoopZombies.PlayModeTests
                 .GetComponent<CoopZombieDeathCorpsePool>();
             pool.ClearAll();
 
-            agent.ApplyDamage(500, HitZoneKind.Torso, isHeadshot: false, AmmoModType.None, attacker: null);
+            agent.ApplyDamage(500, HitZoneKind.Head, isHeadshot: true, AmmoModType.None, attacker: null);
             yield return null;
 
             pool.StepAll(0.90f);

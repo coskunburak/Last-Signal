@@ -308,6 +308,28 @@ namespace LastSignal.CoopZombies.Domain
             return NormalizeDegrees360(currentCameraYawDeg + safeDelta);
         }
 
+        public static bool ResolveTacticalThirdPersonBodyOrientation(
+            float currentBodyYawDeg,
+            float cameraYawDeg,
+            float moveBasisYawDeg,
+            bool isFreeLooking,
+            bool isCombatLocked,
+            bool isProne,
+            out float targetBodyYawDeg,
+            out float turnSpeedDegPerSec)
+        {
+            if (isFreeLooking && !isCombatLocked)
+            {
+                targetBodyYawDeg = NormalizeDegrees360(moveBasisYawDeg);
+                turnSpeedDegPerSec = 0f;
+                return false;
+            }
+
+            targetBodyYawDeg = NormalizeDegrees360(cameraYawDeg);
+            turnSpeedDegPerSec = isProne ? 320f : 1440f;
+            return true;
+        }
+
         public static bool ResolveSurroundeadBodyOrientation(
             float currentBodyYawDeg,
             float cameraYawDeg,
@@ -319,27 +341,15 @@ namespace LastSignal.CoopZombies.Domain
             out float targetBodyYawDeg,
             out float turnSpeedDegPerSec)
         {
-            float safeX = SanitizeFinite(moveInputX, 0f);
-            float safeZ = SanitizeFinite(moveInputZ, 0f);
-
-            if (isCombatLocked)
-            {
-                targetBodyYawDeg = NormalizeDegrees360(cameraYawDeg);
-                turnSpeedDegPerSec = isProne ? 320f : 1080f;
-                return true;
-            }
-
-            if ((safeX * safeX + safeZ * safeZ) > 0.0004f)
-            {
-                float localMoveYawDeg = (float)(Math.Atan2(safeX, safeZ) * (180.0 / Math.PI));
-                targetBodyYawDeg = NormalizeDegrees360(moveBasisYawDeg + localMoveYawDeg);
-                turnSpeedDegPerSec = isProne ? 260f : 760f;
-                return true;
-            }
-
-            targetBodyYawDeg = NormalizeDegrees360(currentBodyYawDeg);
-            turnSpeedDegPerSec = 0f;
-            return false;
+            return ResolveTacticalThirdPersonBodyOrientation(
+                currentBodyYawDeg,
+                cameraYawDeg,
+                moveBasisYawDeg,
+                isFreeLooking: false,
+                isCombatLocked: isCombatLocked,
+                isProne: isProne,
+                out targetBodyYawDeg,
+                out turnSpeedDegPerSec);
         }
 
         public static ThirdPersonCameraSolveResult Step(

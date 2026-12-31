@@ -106,7 +106,10 @@ namespace LastSignal.Rendering
             var data = EnsureUrpCameraData(camera);
             if (!data) return false;
 
+            camera.allowHDR = true;
             data.renderPostProcessing = true;
+            data.dithering = true;
+            data.stopNaN = true;
             data.volumeTrigger = volumeTrigger != null ? volumeTrigger : camera.transform;
 
             if (VolumeManager.instance == null || !VolumeManager.instance.isInitialized)

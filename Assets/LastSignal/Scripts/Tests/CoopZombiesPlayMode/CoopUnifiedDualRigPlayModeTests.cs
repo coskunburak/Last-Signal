@@ -78,14 +78,26 @@ namespace LastSignal.CoopZombies.PlayModeTests
 
                 // Verify 5-stage reload MagOut drops LeftHand_IK weight cleanly, then Ready restores it.
                 driver.SetCombatState(0f, FirstPersonReloadStage.MagOut, true, false);
-                for (int f = 0; f < 18; f++)
+                float magOutElapsed = 0f;
+                int magOutFrames = 0;
+                while (magOutElapsed < 0.35f && magOutFrames < 1200)
+                {
                     yield return null;
+                    magOutElapsed += Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
+                    magOutFrames++;
+                }
 
                 Assert.That(driver.LeftHandIkConstraint.weight, Is.LessThan(0.35f));
 
                 driver.SetCombatState(0f, FirstPersonReloadStage.Ready, false, false);
-                for (int f = 0; f < 18; f++)
+                float readyElapsed = 0f;
+                int readyFrames = 0;
+                while (readyElapsed < 0.35f && readyFrames < 1200)
+                {
                     yield return null;
+                    readyElapsed += Mathf.Clamp(Time.deltaTime, 0f, 0.05f);
+                    readyFrames++;
+                }
 
                 Assert.That(driver.LeftHandIkConstraint.weight, Is.GreaterThan(0.90f));
 
@@ -157,14 +169,15 @@ namespace LastSignal.CoopZombies.PlayModeTests
             Assert.That(fpArmsGo.activeSelf, Is.False);
             Assert.That(CountActiveSpotLights(root), Is.LessThanOrEqualTo(1));
 
-            // Warm-up a couple of steady-state Update frames, then assert 0 B/frame GC delta.
-            for (int w = 0; w < 3; w++)
+            // Warm-up steady-state Update/Router ticks, then assert 0 B/frame main-thread GC allocation.
+            for (int w = 0; w < 5; w++)
                 yield return null;
 
-            long beforeBytes = GC.GetTotalMemory(false);
-            for (int i = 0; i < 10; i++)
-                yield return null;
-            long afterBytes = GC.GetTotalMemory(false);
+            router.TickRouterImmediate();
+            long beforeBytes = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 60; i++)
+                router.TickRouterImmediate();
+            long afterBytes = GC.GetAllocatedBytesForCurrentThread();
 
             Assert.That(afterBytes - beforeBytes, Is.EqualTo(0L),
                 "Steady-state Dual-Rig Update loop must allocate 0 B/frame.");

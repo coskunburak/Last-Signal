@@ -310,8 +310,8 @@ namespace LastSignal.CoopZombies.PlayModeTests
 
             int spBeforeKill = match.GetLocalLedger().SignalPoints;
             CoopZombieAgent dsTarget = SpawnTestZombie("WP01_DoubleSignalTarget", new Vector3(-4f, 0f, 4f), 101, ZombieArchetype.Shambler, 100f, match, player.transform);
-            Assert.That(dsTarget.ApplyDamage(150, HitZoneKind.Torso, isHeadshot: false, AmmoModType.None, player), Is.True);
-            Assert.That(match.GetLocalLedger().SignalPoints, Is.EqualTo(spBeforeKill + BalanceCatalog.BodyKillSpReward * 2),
+            Assert.That(dsTarget.ApplyDamage(150, HitZoneKind.Head, isHeadshot: true, AmmoModType.None, player), Is.True);
+            Assert.That(match.GetLocalLedger().SignalPoints, Is.EqualTo(spBeforeKill + BalanceCatalog.HeadshotKillSpReward * 2),
                 "DoubleSignal must grant exact 2x SP (never 4x stack on refresh).");
 
             // 4. InstaDismember: 1-hit dismember on non-boss + 2.5x on SignalHusk

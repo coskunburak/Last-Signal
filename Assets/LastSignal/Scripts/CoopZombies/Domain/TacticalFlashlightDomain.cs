@@ -62,10 +62,10 @@ namespace LastSignal.CoopZombies.Domain
     /// </summary>
     public sealed class TacticalFlashlightDomain
     {
-        public const float HipSpotAngleDegrees = 60f;
-        public const float AdsSpotAngleDegrees = 42f;
-        public const float HipRangeMeters = 30f;
-        public const float AdsRangeMeters = 36f;
+        public const float HipSpotAngleDegrees = 64f;
+        public const float AdsSpotAngleDegrees = 44f;
+        public const float HipRangeMeters = 32f;
+        public const float AdsRangeMeters = 40f;
         public const float MinToggleCooldownSeconds = 0.12f;
         public const float HipIntensityMultiplier = 1.00f;
         public const float AdsIntensityMultiplier = 1.18f;

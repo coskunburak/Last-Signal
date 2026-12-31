@@ -26,8 +26,8 @@ namespace LastSignal.CoopZombies.Runtime
         private const int StateCount = 4;
         private const float DefaultFloodlightBaseIntensity = 45f;
         private const float DefaultExfilBeaconBaseIntensity = 4.5f;
-        private const float DefaultEmergencySconceBaseIntensity = 3.8f;
-        private const float DefaultLocalFlashlightIntensity = 210f;
+        private const float DefaultEmergencySconceBaseIntensity = 2.6f;
+        private const float DefaultLocalFlashlightIntensity = CoopTacticalFlashlightController.DefaultBaseIntensity;
         private const float DefaultRemoteFlashlightIntensity = 18f;
 
         public static CoopLightingController Instance { get; private set; }
@@ -220,7 +220,10 @@ namespace LastSignal.CoopZombies.Runtime
             if (_cachedCameraData == null)
                 _cachedCameraData = _targetCamera.gameObject.AddComponent<UniversalAdditionalCameraData>();
 
+            _targetCamera.allowHDR = true;
             _cachedCameraData.renderPostProcessing = true;
+            _cachedCameraData.dithering = true;
+            _cachedCameraData.stopNaN = true;
             _cachedCameraData.volumeTrigger = _volumeTrigger != null ? _volumeTrigger : _targetCamera.transform;
 
             if (VolumeManager.instance != null && VolumeManager.instance.isInitialized)
@@ -398,6 +401,9 @@ namespace LastSignal.CoopZombies.Runtime
                 _volumetricAtmosphereDirector.SetQualityTier(spec.VolumetricQualityTier);
             }
 
+            CoopExpandingBloodDecalPool.Instance?.ApplyQualityPreset(preset);
+            CoopBulletImpactDecalPool.Instance?.ApplyQualityPreset(preset);
+            CoopImpactDebrisPool.Instance?.ApplyQualityPreset(preset);
             _pendingVolumeStackUpdate = true;
         }
 
@@ -415,9 +421,19 @@ namespace LastSignal.CoopZombies.Runtime
             spot.range = spec.RangeMeters;
             spot.spotAngle = spec.SpotAngleDegrees;
             spot.innerSpotAngle = spec.SpotAngleDegrees * 0.46f;
-            spot.shadows = spec.ShadowsEnabled ? LightShadows.Soft : LightShadows.None;
+            spot.shadows = (isLocal && spec.ShadowsEnabled) ? LightShadows.Soft : LightShadows.None;
             if (isLocal)
                 spot.cullingMask &= ~(1 << CoopViewModelCameraSetup.ResolveViewModelLayer());
+
+            if (spot.TryGetComponent<UniversalAdditionalLightData>(out UniversalAdditionalLightData urpData))
+            {
+                if (!isLocal || preset == LightingQualityPreset.Low)
+                    urpData.additionalLightsShadowResolutionTier = UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierLow;
+                else if (preset == LightingQualityPreset.Medium)
+                    urpData.additionalLightsShadowResolutionTier = UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierMedium;
+                else
+                    urpData.additionalLightsShadowResolutionTier = UniversalAdditionalLightData.AdditionalLightsShadowResolutionTierHigh;
+            }
 
             float baseIntensity = spot.intensity > 0.1f
                 ? spot.intensity
@@ -492,11 +508,12 @@ namespace LastSignal.CoopZombies.Runtime
             }
 
             RenderSettings.ambientMode = AmbientMode.Trilight;
+            RenderSettings.reflectionIntensity = 0.20f;
             RenderSettings.ambientIntensity = spec.AmbientIntensity;
             RenderSettings.ambientLight = ambientColor;
             RenderSettings.ambientSkyColor = ambientColor;
-            RenderSettings.ambientEquatorColor = ambientColor * 0.75f;
-            RenderSettings.ambientGroundColor = ambientColor * 0.46f;
+            RenderSettings.ambientEquatorColor = ambientColor * 0.68f;
+            RenderSettings.ambientGroundColor = ambientColor * 0.35f;
             RenderSettings.fogDensity = spec.FogDensity;
             RenderSettings.fogColor = fogColor;
             if (_targetCamera != null && _targetCamera.clearFlags == CameraClearFlags.SolidColor)
@@ -549,13 +566,15 @@ namespace LastSignal.CoopZombies.Runtime
             RenderSettings.ambientIntensity = Mathf.Lerp(_startAmbientIntensity, _targetSpec.AmbientIntensity, t);
             RenderSettings.ambientLight = interpAmbient;
             RenderSettings.ambientSkyColor = interpAmbient;
-            RenderSettings.ambientEquatorColor = interpAmbient * 0.75f;
-            RenderSettings.ambientGroundColor = interpAmbient * 0.46f;
+            RenderSettings.ambientEquatorColor = interpAmbient * 0.68f;
+            RenderSettings.ambientGroundColor = interpAmbient * 0.35f;
 
             float fogDensity = Mathf.Lerp(_startFogDensity, _targetSpec.FogDensity, t);
             Color fogColor = Color.Lerp(_startFogColor, targetFog, t);
             RenderSettings.fogDensity = fogDensity;
             RenderSettings.fogColor = fogColor;
+            if (_targetCamera != null && _targetCamera.clearFlags == CameraClearFlags.SolidColor)
+                _targetCamera.backgroundColor = fogColor;
             CurrentFogDensity = fogDensity;
             CurrentFogColor = fogColor;
 

@@ -632,6 +632,7 @@ namespace LastSignal.CoopZombies.Runtime
             if (_bodyController != null && _bodyController.TacticalRigDriver != null)
             {
                 bool shouldDriveBodyAimIk = _player == null
+                    || !_isFreeLooking
                     || _player.IsThirdPersonCombatLocked
                     || viewPhase == ThirdPersonCameraViewPhase.ThirdPersonAds;
                 _bodyController.TacticalRigDriver.SetWorldAimTargetOverride(

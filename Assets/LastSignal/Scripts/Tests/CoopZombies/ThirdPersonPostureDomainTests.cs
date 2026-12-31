@@ -226,5 +226,80 @@ namespace LastSignal.CoopZombies.Tests
             Assert.That(q.MoveYQuant, Is.EqualTo((sbyte)0));
             Assert.That(q.AimPitchQuant, Is.EqualTo((sbyte)0));
         }
+
+        [Test]
+        public void TacticalThirdPersonOrientation_AlwaysFacesCameraYawOnBackwardAndStrafe_AndLocksDuringFreeLook()
+        {
+            Assert.That(
+                ThirdPersonCameraDomain.ResolveTacticalThirdPersonBodyOrientation(
+                    0f,
+                    125f,
+                    0f,
+                    isFreeLooking: false,
+                    isCombatLocked: false,
+                    isProne: false,
+                    out float normalYaw,
+                    out float normalTurnSpeed),
+                Is.True);
+            Assert.That(normalYaw, Is.EqualTo(125f).Within(0.01f));
+            Assert.That(normalTurnSpeed, Is.EqualTo(1440f).Within(0.01f));
+
+            Assert.That(
+                ThirdPersonCameraDomain.ResolveTacticalThirdPersonBodyOrientation(
+                    0f,
+                    125f,
+                    0f,
+                    isFreeLooking: false,
+                    isCombatLocked: false,
+                    isProne: true,
+                    out float proneYaw,
+                    out float proneTurnSpeed),
+                Is.True);
+            Assert.That(proneYaw, Is.EqualTo(125f).Within(0.01f));
+            Assert.That(proneTurnSpeed, Is.EqualTo(320f).Within(0.01f));
+
+            Assert.That(
+                ThirdPersonCameraDomain.ResolveTacticalThirdPersonBodyOrientation(
+                    0f,
+                    125f,
+                    40f,
+                    isFreeLooking: true,
+                    isCombatLocked: false,
+                    isProne: false,
+                    out float freeLookYaw,
+                    out float freeLookTurnSpeed),
+                Is.False);
+            Assert.That(freeLookYaw, Is.EqualTo(40f).Within(0.01f));
+            Assert.That(freeLookTurnSpeed, Is.EqualTo(0f).Within(0.01f));
+
+            Assert.That(
+                ThirdPersonCameraDomain.ResolveTacticalThirdPersonBodyOrientation(
+                    0f,
+                    125f,
+                    40f,
+                    isFreeLooking: true,
+                    isCombatLocked: true,
+                    isProne: false,
+                    out float combatOverrideYaw,
+                    out float combatOverrideTurnSpeed),
+                Is.True);
+            Assert.That(combatOverrideYaw, Is.EqualTo(125f).Within(0.01f));
+            Assert.That(combatOverrideTurnSpeed, Is.EqualTo(1440f).Within(0.01f));
+
+            Assert.That(
+                ThirdPersonCameraDomain.ResolveSurroundeadBodyOrientation(
+                    0f,
+                    30f,
+                    30f,
+                    moveInputX: 0f,
+                    moveInputZ: -1f,
+                    isCombatLocked: false,
+                    isProne: false,
+                    out float backwardPressYaw,
+                    out _),
+                Is.True);
+            Assert.That(backwardPressYaw, Is.EqualTo(30f).Within(0.01f),
+                "Pressing S must keep 3P character aligned with camera yaw instead of flipping 180 degrees.");
+        }
     }
 }

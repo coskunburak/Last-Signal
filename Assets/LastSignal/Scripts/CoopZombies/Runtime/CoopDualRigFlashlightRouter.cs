@@ -18,7 +18,9 @@ namespace LastSignal.CoopZombies.Runtime
     {
         private static readonly int ConeColorId = Shader.PropertyToID("_Color");
         private static readonly int ConeIntensityId = Shader.PropertyToID("_Intensity");
-        private static readonly Color DefaultBeamColor = new Color(1.0f, 0.949f, 0.863f, 1.0f);
+        private static readonly int ConeIsFirstPersonId = Shader.PropertyToID("_IsFirstPerson");
+        private static readonly int ConeClampUvMaxId = Shader.PropertyToID("_BeamClampUvMax");
+        private static readonly Color DefaultBeamColor = new Color(1.0f, 0.953f, 0.871f, 1.0f);
 
         [SerializeField] private CoopTacticalFlashlightController _tacticalFlashlight;
         [SerializeField] private Light _spotLight;
@@ -26,16 +28,24 @@ namespace LastSignal.CoopZombies.Runtime
         [SerializeField] private Transform _tpFlashlightSocket;
         [SerializeField] private MeshRenderer _fpVolumetricCone;
         [SerializeField] private MeshRenderer _tpVolumetricCone;
-        [SerializeField, Range(0f, 1.5f)] private float _baseConeIntensity = 0.85f;
+        [SerializeField, Range(0f, 1.5f)] private float _baseConeIntensity = CoopTacticalFlashlightController.DefaultConeBaseIntensity;
 
         private static Mesh _sharedProceduralConeMesh;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetStatics()
+        {
+            _sharedProceduralConeMesh = null;
+        }
 
         private Material _runtimeConeMaterial;
         private MaterialPropertyBlock _coneMpb;
         private DualRigVisibilityPlan _activePlan;
+        private FlashlightSocketSource _lastActiveSocketSource = FlashlightSocketSource.None;
         private bool _isFlashlightEnabled;
+        private bool _isRemoteAvatar;
         private float _manualFlickerMultiplier = 1f;
-        private float _baseSpotIntensity = 210f;
+        private float _baseSpotIntensity = CoopTacticalFlashlightController.DefaultBaseIntensity;
         private int _lastTickFrame = -1;
 
         public static Mesh SharedProceduralConeMesh => _sharedProceduralConeMesh;
@@ -47,6 +57,7 @@ namespace LastSignal.CoopZombies.Runtime
         public MeshRenderer TpVolumetricCone => _tpVolumetricCone;
         public bool IsFpConeActive => _fpVolumetricCone != null && _fpVolumetricCone.enabled && _fpVolumetricCone.gameObject.activeInHierarchy;
         public bool IsTpConeActive => _tpVolumetricCone != null && _tpVolumetricCone.enabled && _tpVolumetricCone.gameObject.activeInHierarchy;
+        public bool IsRemoteAvatar => _isRemoteAvatar;
         public int ActiveSpotLightCount => (_spotLight != null && _spotLight.enabled) ? 1 : 0;
 
         private void Awake()
@@ -134,14 +145,34 @@ namespace LastSignal.CoopZombies.Runtime
 
             if (_tpFlashlightSocket != null)
             {
+                int tpLayer = (_activePlan.TpUseLocalHiddenLayer && CoopDualRigLayers.TpLocalBodyLayer >= 0)
+                    ? CoopDualRigLayers.TpLocalBodyLayer
+                    : CoopDualRigLayers.DefaultWorldLayer;
                 _tpVolumetricCone = EnsureConeMeshRenderer(
                     _tpVolumetricCone,
                     "TpVolumetricCone",
                     _tpFlashlightSocket,
-                    CoopDualRigLayers.DefaultWorldLayer);
+                    tpLayer);
             }
 
             ApplyVisibilityPlan(in _activePlan, _isFlashlightEnabled);
+        }
+
+        /// <summary>
+        /// Suppresses the non-shadow close-range bounce fill light on remote player avatars.
+        /// </summary>
+        public void SetRemoteAvatarMode(bool isRemoteAvatar)
+        {
+            _isRemoteAvatar = isRemoteAvatar;
+            if (_tacticalFlashlight != null)
+            {
+                _tacticalFlashlight.SetRemotePlayerMode(isRemoteAvatar);
+                Transform activeSocket = ResolveActiveSocketTransform(_activePlan.ActiveFlashlightSource);
+                bool hasActiveEmitter = _isFlashlightEnabled
+                    && activeSocket != null
+                    && _activePlan.ActiveFlashlightSource != FlashlightSocketSource.None;
+                _tacticalFlashlight.SetBounceFillSuppressed(_isRemoteAvatar || !hasActiveEmitter);
+            }
         }
 
         /// <summary>
@@ -149,6 +180,12 @@ namespace LastSignal.CoopZombies.Runtime
         /// </summary>
         public void ApplyVisibilityPlan(in DualRigVisibilityPlan plan, bool isFlashlightEnabled)
         {
+            if (_lastActiveSocketSource != plan.ActiveFlashlightSource)
+            {
+                _tacticalFlashlight?.ResetRotationSmoothing();
+                _lastActiveSocketSource = plan.ActiveFlashlightSource;
+            }
+
             _activePlan = plan;
             _isFlashlightEnabled = isFlashlightEnabled;
 
@@ -161,12 +198,15 @@ namespace LastSignal.CoopZombies.Runtime
                     _tacticalFlashlight.SetExternalSocketRouter(activeSocket, routerOwnsVolumetricCones: true, forceLightOff: false);
                 else
                     _tacticalFlashlight.SetExternalSocketRouter(null, routerOwnsVolumetricCones: true, forceLightOff: true);
+
+                _tacticalFlashlight.SetRemotePlayerMode(_isRemoteAvatar);
+                _tacticalFlashlight.SetBounceFillSuppressed(_isRemoteAvatar || !hasActiveEmitter);
             }
 
             if (_spotLight != null)
             {
                 _spotLight.enabled = hasActiveEmitter;
-                if (hasActiveEmitter)
+                if (hasActiveEmitter && _tacticalFlashlight == null)
                     _spotLight.transform.SetPositionAndRotation(activeSocket.position, activeSocket.rotation);
             }
 
@@ -182,12 +222,16 @@ namespace LastSignal.CoopZombies.Runtime
                     _fpVolumetricCone.gameObject.layer = CoopDualRigLayers.FpViewModelLayer;
             }
 
+            int tpLayer = (plan.TpUseLocalHiddenLayer && CoopDualRigLayers.TpLocalBodyLayer >= 0)
+                ? CoopDualRigLayers.TpLocalBodyLayer
+                : CoopDualRigLayers.DefaultWorldLayer;
+
             if (_tpVolumetricCone != null)
             {
                 _tpVolumetricCone.enabled = tpConeOn;
                 _tpVolumetricCone.shadowCastingMode = ShadowCastingMode.Off;
                 _tpVolumetricCone.receiveShadows = false;
-                _tpVolumetricCone.gameObject.layer = CoopDualRigLayers.DefaultWorldLayer;
+                _tpVolumetricCone.gameObject.layer = tpLayer;
             }
 
             TickRouterImmediate();
@@ -213,8 +257,14 @@ namespace LastSignal.CoopZombies.Runtime
             {
                 if (_spotLight.enabled != hasActiveEmitter)
                     _spotLight.enabled = hasActiveEmitter;
+
                 if (hasActiveEmitter)
-                    _spotLight.transform.SetPositionAndRotation(activeSocket.position, activeSocket.rotation);
+                {
+                    if (_tacticalFlashlight != null)
+                        _tacticalFlashlight.SyncRoutedPoseIfNeeded(activeSocket, Time.deltaTime);
+                    else
+                        _spotLight.transform.SetPositionAndRotation(activeSocket.position, activeSocket.rotation);
+                }
             }
 
             float mult = _tacticalFlashlight != null
@@ -228,17 +278,34 @@ namespace LastSignal.CoopZombies.Runtime
             float baseIntensity = _tacticalFlashlight != null ? _tacticalFlashlight.VolumetricConeIntensity : _baseConeIntensity;
             float coneIntensity = hasActiveEmitter ? baseIntensity * mult : 0f;
 
+            float clampScaleZ = 1.0f;
+            float clampUvMax = 1.0f;
+            if (_tacticalFlashlight != null)
+            {
+                BeamClampOutput clampOutput = _tacticalFlashlight.LastBeamClampOutput;
+                if (clampOutput.LengthScaleFactor > 0.001f)
+                    clampScaleZ = clampOutput.LengthScaleFactor;
+                if (clampOutput.ClampUvMax > 0.001f)
+                    clampUvMax = clampOutput.ClampUvMax;
+            }
+
             if (_fpVolumetricCone != null && _fpVolumetricCone.enabled && _coneMpb != null)
             {
+                _fpVolumetricCone.transform.localScale = new Vector3(1f, 1f, clampScaleZ);
                 _coneMpb.SetColor(ConeColorId, beamColor);
                 _coneMpb.SetFloat(ConeIntensityId, coneIntensity);
+                _coneMpb.SetFloat(ConeIsFirstPersonId, 1.0f);
+                _coneMpb.SetFloat(ConeClampUvMaxId, clampUvMax);
                 _fpVolumetricCone.SetPropertyBlock(_coneMpb);
             }
 
             if (_tpVolumetricCone != null && _tpVolumetricCone.enabled && _coneMpb != null)
             {
+                _tpVolumetricCone.transform.localScale = new Vector3(1f, 1f, clampScaleZ);
                 _coneMpb.SetColor(ConeColorId, beamColor);
                 _coneMpb.SetFloat(ConeIntensityId, coneIntensity);
+                _coneMpb.SetFloat(ConeIsFirstPersonId, 0.0f);
+                _coneMpb.SetFloat(ConeClampUvMaxId, clampUvMax);
                 _tpVolumetricCone.SetPropertyBlock(_coneMpb);
             }
         }
@@ -308,7 +375,7 @@ namespace LastSignal.CoopZombies.Runtime
 
             if (_sharedProceduralConeMesh == null)
             {
-                _sharedProceduralConeMesh = BuildConeMesh(length: 6.5f, nearRadius: 0.045f, farRadius: 1.55f, segments: 20);
+                _sharedProceduralConeMesh = CoopTacticalFlashlightController.BuildVolumetricConeMesh();
                 _sharedProceduralConeMesh.hideFlags = HideFlags.DontSave;
             }
 
@@ -322,63 +389,29 @@ namespace LastSignal.CoopZombies.Runtime
 
             if (_runtimeConeMaterial == null)
             {
-                Shader shader = Shader.Find("Universal Render Pipeline/Unlit");
-                if (shader == null)
-                    shader = Shader.Find("Universal Render Pipeline/Lit");
-                if (shader != null)
+                Shader coneShader = Shader.Find("LastSignal/FlashlightCone");
+                if (coneShader != null)
                 {
-                    _runtimeConeMaterial = new Material(shader) { name = "M_DualRig_VolumetricCone" };
-                    _runtimeConeMaterial.SetFloat("_Surface", 1f);
-                    _runtimeConeMaterial.SetFloat("_Blend", 2f);
-                    _runtimeConeMaterial.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
-                    _runtimeConeMaterial.SetInt("_DstBlend", (int)BlendMode.One);
-                    _runtimeConeMaterial.SetInt("_ZWrite", 0);
-                    _runtimeConeMaterial.renderQueue = (int)RenderQueue.Transparent;
-                    _runtimeConeMaterial.SetColor("_BaseColor", new Color(1.0f, 0.949f, 0.863f, 0.08f));
+                    _runtimeConeMaterial = new Material(coneShader) { name = "M_DualRig_VolumetricCone" };
+                }
+                else
+                {
+                    Shader fallback = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Universal Render Pipeline/Lit");
+                    if (fallback != null)
+                    {
+                        _runtimeConeMaterial = new Material(fallback) { name = "M_DualRig_VolumetricCone" };
+                        _runtimeConeMaterial.SetFloat("_Surface", 1f);
+                        _runtimeConeMaterial.SetFloat("_Blend", 2f);
+                        _runtimeConeMaterial.SetInt("_SrcBlend", (int)BlendMode.SrcAlpha);
+                        _runtimeConeMaterial.SetInt("_DstBlend", (int)BlendMode.One);
+                        _runtimeConeMaterial.SetInt("_ZWrite", 0);
+                        _runtimeConeMaterial.renderQueue = (int)RenderQueue.Transparent;
+                        _runtimeConeMaterial.SetColor("_BaseColor", new Color(1.0f, 0.953f, 0.871f, 0.08f));
+                    }
                 }
             }
 
             return _runtimeConeMaterial;
-        }
-
-        private static Mesh BuildConeMesh(float length, float nearRadius, float farRadius, int segments)
-        {
-            int vertCount = segments * 2;
-            var vertices = new Vector3[vertCount];
-            var uvs = new Vector2[vertCount];
-            var triangles = new int[segments * 6];
-
-            for (int i = 0; i < segments; i++)
-            {
-                float angle = (i / (float)segments) * Mathf.PI * 2f;
-                float cos = Mathf.Cos(angle);
-                float sin = Mathf.Sin(angle);
-
-                int idxNear = i * 2;
-                int idxFar = idxNear + 1;
-                vertices[idxNear] = new Vector3(cos * nearRadius, sin * nearRadius, 0.02f);
-                vertices[idxFar] = new Vector3(cos * farRadius, sin * farRadius, length);
-                uvs[idxNear] = new Vector2(i / (float)segments, 0f);
-                uvs[idxFar] = new Vector2(i / (float)segments, 1f);
-
-                int nextNear = ((i + 1) % segments) * 2;
-                int nextFar = nextNear + 1;
-                int t = i * 6;
-                triangles[t + 0] = idxNear;
-                triangles[t + 1] = nextNear;
-                triangles[t + 2] = idxFar;
-                triangles[t + 3] = nextNear;
-                triangles[t + 4] = nextFar;
-                triangles[t + 5] = idxFar;
-            }
-
-            var mesh = new Mesh { name = "DualRigVolumetricConeMesh" };
-            mesh.vertices = vertices;
-            mesh.uv = uvs;
-            mesh.triangles = triangles;
-            mesh.RecalculateNormals();
-            mesh.RecalculateBounds();
-            return mesh;
         }
 
         private static void DestroyEditOrPlay(Object obj)

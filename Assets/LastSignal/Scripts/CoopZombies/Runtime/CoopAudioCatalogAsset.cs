@@ -144,6 +144,15 @@ namespace LastSignal.CoopZombies.Runtime
         public AudioClip[] PowerUpPowerSurgeClips = Array.Empty<AudioClip>();
         public AudioClip[] ElectricTrapClips = Array.Empty<AudioClip>();
 
+        [Header("F3-S05 Surface Bullet Impact Audio (Tier 5)")]
+        public AudioClip[] ImpactConcreteClips = Array.Empty<AudioClip>();
+        public AudioClip[] ImpactMetalClips = Array.Empty<AudioClip>();
+        public AudioClip[] ImpactWoodClips = Array.Empty<AudioClip>();
+        public AudioClip[] ImpactGlassClips = Array.Empty<AudioClip>();
+        public AudioClip[] ImpactDirtClips = Array.Empty<AudioClip>();
+        public AudioClip[] ImpactRicochetClips = Array.Empty<AudioClip>();
+        public AudioClip[] ImpactGenericClips = Array.Empty<AudioClip>();
+
         [Header("S032F Dopamine SP Tick & Power-Up Stingers")]
         public AudioClip[] SpRegisterTickClips = Array.Empty<AudioClip>();
         [Range(0.05f, 1.0f)] public float SpTickGain = 0.28f;
@@ -206,6 +215,40 @@ namespace LastSignal.CoopZombies.Runtime
                 return selected;
 
             return DefaultFootstepClips;
+        }
+
+        public AudioClip[] GetSurfaceImpactClips(BallisticSurfaceKind surface, bool isRicochet)
+        {
+            if (isRicochet && HasValidClip(ImpactRicochetClips))
+                return ImpactRicochetClips;
+
+            AudioClip[] selected;
+            switch (surface)
+            {
+                case BallisticSurfaceKind.Metal:
+                    selected = ImpactMetalClips;
+                    break;
+                case BallisticSurfaceKind.Wood:
+                    selected = ImpactWoodClips;
+                    break;
+                case BallisticSurfaceKind.Glass:
+                    selected = ImpactGlassClips;
+                    break;
+                case BallisticSurfaceKind.Dirt:
+                    selected = ImpactDirtClips;
+                    break;
+                case BallisticSurfaceKind.Concrete:
+                case BallisticSurfaceKind.Asphalt:
+                case BallisticSurfaceKind.Plaster:
+                default:
+                    selected = ImpactConcreteClips;
+                    break;
+            }
+
+            if (HasValidClip(selected))
+                return selected;
+
+            return ImpactGenericClips;
         }
 
         public AudioClip[] GetHitmarkerClips(HitFeedbackTier tier)
